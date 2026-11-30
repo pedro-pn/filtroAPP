@@ -5,8 +5,8 @@ import type { ReviewViewMode } from './allocationReviewPresentation';
 export function AllocationReviewViewToggle({ view, onChange }: { view: ReviewViewMode; onChange: (view: ReviewViewMode) => void }) {
   return (
     <div className="efetivo-segmented allocation-review-view-toggle" role="group" aria-label="Visão">
-      {([['semana', 'Semana'], ['mes', 'Mês']] as const).map(([value, label]) => (
-        <button key={value} type="button" className={view === value ? 'active' : ''} aria-pressed={view === value} onClick={() => onChange(value)}>{label}</button>
+      {([['semana', 'Semana'], ['mes', 'Mês'], ['locais', 'Locais']] as const).map(([value, label]) => (
+        <button key={value} type="button" className={view === value ? 'active' : ''} aria-pressed={view === value} onClick={() => onChange(value)} data-allocation-review-work-sites={value === 'locais' ? '' : undefined}>{label}</button>
       ))}
     </div>
   );
@@ -34,6 +34,7 @@ export function AllocationReviewLegend({ showDots = false }: { showDots?: boolea
           <span><i className="allocation-review-dot is-confirms" aria-hidden="true" />confirma</span>
           <span><i className="allocation-review-dot is-diverges" aria-hidden="true" />diverge</span>
           <span><i className="allocation-review-dot is-none" aria-hidden="true" />sem dado</span>
+          <span><i className="allocation-review-dot allocation-review-dot--location is-location-confirms" aria-hidden="true" />quadradinho: localização das batidas</span>
         </li>
       ) : null}
     </ul>

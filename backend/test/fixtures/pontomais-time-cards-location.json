@@ -1,0 +1,55 @@
+{
+  "_comment": "Dados fictícios. Nomes, matrículas, endereços e coordenadas inventados ou de centro de cidade; nenhuma batida real.",
+  "employees": [
+    { "id": 9101, "name": "Colaborador Ficticio Um", "registration_number": "9001", "cpf": "000.000.000-91" },
+    { "id": 9102, "name": "Colaborador Ficticio Dois", "registration_number": "9002", "cpf": "000.000.000-92" }
+  ],
+  "collaborators": [
+    { "id": "collab-ficticio-1", "name": "Colaborador Ficticio Um", "registrationNumber": "9001", "cpf": "00000000091" }
+  ],
+  "externalLinks": [],
+  "timeCards": [
+    {
+      "employee_name": "Colaborador Ficticio Um", "registration_number": "9001", "date": "Qui, 26/11/2026", "time": "07:02",
+      "time_card_index": "1ª Entrada", "source": "Pontomais", "software_method": "Registro de ponto pelo aplicativo MiniApp",
+      "original_address": "Praça da Sé, s/n - Sé, São Paulo - SP, 01001-000, Brasil", "edited_address": null,
+      "accuracy": 18.5, "geolocation": "-23.55052,-46.63331", "original_geolocation": "-23.55052,-46.63331",
+      "tag_manager": "MISSÃO 9901 - CLIENTE FICTICIO"
+    },
+    {
+      "employee_name": "Colaborador Ficticio Um", "registration_number": "9001", "date": "Qui, 26/11/2026", "time": "12:00",
+      "time_card_index": "1ª Saída", "source": "Pontomais", "software_method": "Registro de ponto offline pelo aplicativo MiniApp",
+      "original_address": "8Q2W+2Q Curitiba, State of Paraná, Brazil", "edited_address": null,
+      "accuracy": 0.0, "geolocation": "-25.42840,-49.27330", "original_geolocation": "-25.42840,-49.27330",
+      "tag_manager": null
+    },
+    {
+      "employee_name": "Colaborador Ficticio Um", "registration_number": "9001", "date": "Qui, 26/11/2026", "time": "13:05",
+      "time_card_index": "2ª Entrada", "source": "Pontomais", "software_method": "Registro de ponto pelo WhatsApp",
+      "original_address": "Av. Fictícia, 100 - Centro, Campinas - SP, 13010-000, Brazil", "edited_address": null,
+      "accuracy": null, "geolocation": "-22.90560,-47.06080", "original_geolocation": "-22.90565,-47.06083",
+      "tag_manager": null
+    },
+    {
+      "employee_name": "Colaborador Ficticio Um", "registration_number": "9001", "date": "Qui, 26/11/2026", "time": "17:00",
+      "time_card_index": "2ª Saída", "source": "Ajuste de ponto", "software_method": "Inserido por ajuste de ponto",
+      "original_address": null, "edited_address": null,
+      "accuracy": null, "geolocation": null, "original_geolocation": null,
+      "tag_manager": null
+    },
+    {
+      "employee_name": "Colaborador Ficticio Dois", "registration_number": "9002", "date": "Sex, 27/11/2026", "time": "06:45",
+      "time_card_index": "1ª Entrada", "source": "Pontomais", "software_method": "Registro de ponto pelo aplicativo MiniApp",
+      "original_address": "", "edited_address": "RUA INVENTADA, 10 - BAIRRO FICTICIO, Cidade Exemplo - SC",
+      "accuracy": 0.0, "geolocation": "0.0,0.0", "original_geolocation": "0.0,0.0",
+      "tag_manager": "MISSÃO 9901 - CLIENTE FICTICIO"
+    },
+    {
+      "employee_name": "Colaborador Ficticio Dois", "registration_number": "9002", "date": "Sex, 27/11/2026", "time": "12:10",
+      "time_card_index": "1ª Saída", "source": "Pontomais", "software_method": "Registro de ponto pelo aplicativo MiniApp",
+      "original_address": "58C2X7P4+QH", "edited_address": null,
+      "accuracy": 2400.0, "geolocation": "-26.00000,-46.50000", "original_geolocation": "-26.00000,-46.50000",
+      "tag_manager": "EM VIAGEM"
+    }
+  ]
+}

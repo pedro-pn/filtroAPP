@@ -10,6 +10,7 @@ import { isCollaboratorActiveOn } from '../planning/capacity.js';
 import { isAppAdmin } from '../access.js';
 import { ABSENCE_ALERT_KINDS } from './schemas.js';
 import { PENDING_REASON, sameAllocation, sourceFingerprint, suggestDay } from './suggestion.js';
+import { locationEvidence } from './location.js';
 
 /*
  * Read-model da conferência semanal de alocação (feature 037).
@@ -162,6 +163,43 @@ async function loadReviewSources({ from, to, collaboratorIds = null }, deps) {
   return { trails, reports, effectiveIndex, overrides, absences, calendar };
 }
 
+/*
+ * Localização das batidas (feature 043). Só é lida quando a rota da conferência pede
+ * (`includeLocation`); exportação pela API, relatório mensal e custo nunca a carregam (FR-009).
+ */
+const PUNCH_SELECT = {
+  collaboratorId: true, workDate: true, sequence: true, punchTime: true, punchType: true, source: true,
+  latitude: true, longitude: true, accuracyM: true, noFix: true, detectedAddress: true,
+  declaredAddress: true, city: true, purgedAt: true, retainedSummary: true
+};
+const ACTIVE_SITE_WHERE = { status: { in: ['SUGGESTED', 'CONFIRMED'] } };
+
+async function loadLocationSources(database, { collaboratorIds, from, to }) {
+  const [punches, workSites] = await Promise.all([
+    collaboratorIds.length
+      ? database.pontoPunchLocation.findMany({
+        where: { collaboratorId: { in: collaboratorIds }, workDate: { gte: utcDate(from), lte: utcDate(to) } },
+        select: PUNCH_SELECT,
+        orderBy: [{ workDate: 'asc' }, { sequence: 'asc' }]
+      })
+      : [],
+    database.workSiteLocation.findMany({ where: ACTIVE_SITE_WHERE })
+  ]);
+  return { punches, workSites };
+}
+
+function indexPunches(punches, from, to) {
+  const byCollaborator = new Map();
+  for (const punch of punches) {
+    const date = dateKeyOf(punch.workDate);
+    if (!punch.collaboratorId || date < from || date > to) continue;
+    const days = byCollaborator.get(punch.collaboratorId) || new Map();
+    days.set(date, [...(days.get(date) || []), punch]);
+    byCollaborator.set(punch.collaboratorId, days);
+  }
+  return byCollaborator;
+}
+
 function sourcesForWeek(sources, from, to) {
   const padFrom = shiftKey(from, -NEIGHBOR_DAYS);
   const padTo = shiftKey(to, NEIGHBOR_DAYS);
@@ -184,7 +222,7 @@ function sourcesForWeek(sources, from, to) {
   };
 }
 
-export async function loadReviewWeekContext({ weekStart, collaboratorIds = null, includeExcluded = false }, deps = {}) {
+export async function loadReviewWeekContext({ weekStart, collaboratorIds = null, includeExcluded = false, includeLocation = false }, deps = {}) {
   const database = deps.database || prisma;
   const dates = weekDateKeys(weekStart);
   const [from, to] = [dates[0], dates[6]];
@@ -227,7 +265,16 @@ export async function loadReviewWeekContext({ weekStart, collaboratorIds = null,
         : null
   ]);
 
+  let location = {};
+  if (includeLocation) {
+    const loaded = deps.reviewSources
+      ? { punches: deps.reviewSources.punches || [], workSites: deps.reviewSources.workSites || [] }
+      : await loadLocationSources(database, { collaboratorIds: collaborators.map(item => item.id), from, to });
+    location = { punchLocations: indexPunches(loaded.punches, from, to), workSites: loaded.workSites };
+  }
+
   return {
+    ...location,
     weekStart: from,
     dates,
     sedeProjectIds: new Set(projects.filter(project => SEDE_CODES.has(String(project.code || '').trim())).map(project => project.id)),
@@ -299,7 +346,7 @@ function reviewProjectIds({ reports, trails, overrides, effectiveIndex, savedWee
   return referencedProjectIds;
 }
 
-async function loadReviewMonthSources(weekStarts, deps, collaboratorIds = null, includeExcluded = false) {
+async function loadReviewMonthSources(weekStarts, deps, collaboratorIds = null, includeExcluded = false, includeLocation = false) {
   const database = deps.database || prisma;
   const from = weekStarts[0];
   const to = shiftKey(weekStarts.at(-1), 6);
@@ -325,8 +372,11 @@ async function loadReviewMonthSources(weekStarts, deps, collaboratorIds = null, 
     }),
     userIds.length ? database.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true } }) : []
   ]);
+  const location = includeLocation
+    ? await loadLocationSources(database, { collaboratorIds: collaborators.map(item => item.id), from, to })
+    : {};
   return {
-    ...sources, collaborators, projects,
+    ...sources, ...location, collaborators, projects,
     savedWeeks: new Map(savedWeeks.map(week => [dateKeyOf(week.weekStart), week])),
     users: new Map(users.map(user => [user.id, user]))
   };
@@ -490,7 +540,18 @@ export function assembleReviewWeek(context, { now = new Date(), user = null } = 
         sourceFingerprint: fingerprint,
         sourceChangedAfterReview: confirmed && Boolean(saved?.sourceFingerprint) && saved.sourceFingerprint !== fingerprint,
         absenceAlert: Boolean(value) && ABSENCE_ALERT_KINDS.has(value.kind) && !input.absence
-          && !sameAllocation(value, result.suggestion)
+          && !sameAllocation(value, result.suggestion),
+        // Feature 043: só informativa (D2). Calculada depois de sugestão, pendência e
+        // fingerprint, sem alimentar nenhum deles.
+        ...(context.punchLocations ? {
+          location: locationEvidence({
+            dateKey: dayMeta.date,
+            punches: context.punchLocations.get(collaborator.id)?.get(dayMeta.date) || [],
+            sites: context.workSites || [],
+            value,
+            now
+          })
+        } : {})
       };
     });
     const pendingCount = rowDays.filter(day => day.pending).length;
@@ -556,18 +617,20 @@ export function assembleReviewWeek(context, { now = new Date(), user = null } = 
   };
 }
 
-export async function getReviewWeek({ weekStart, now = new Date(), user = null }, deps = {}) {
-  const context = await loadReviewWeekContext({ weekStart }, deps);
+export async function getReviewWeek({ weekStart, now = new Date(), user = null, includeLocation = false }, deps = {}) {
+  const context = await loadReviewWeekContext({ weekStart, includeLocation }, deps);
   return assembleReviewWeek(context, { now, user });
 }
 
 // A API e a visão mensal compartilham as mesmas regras e leem cada fonte uma
 // única vez por intervalo, inclusive nas semanas ainda não persistidas.
-export async function loadReviewRangeContexts({ from, to, collaboratorIds = null, includeExcluded = false }, deps = {}) {
+export async function loadReviewRangeContexts({ from, to, collaboratorIds = null, includeExcluded = false, includeLocation = false }, deps = {}) {
   const weekStarts = [];
   for (let monday = mondayOf(from); monday <= to; monday = shiftKey(monday, 7)) weekStarts.push(monday);
-  const reviewSources = await loadReviewMonthSources(weekStarts, deps, collaboratorIds, includeExcluded);
-  return Promise.all(weekStarts.map(weekStart => loadReviewWeekContext({ weekStart, collaboratorIds, includeExcluded }, { ...deps, reviewSources })));
+  const reviewSources = await loadReviewMonthSources(weekStarts, deps, collaboratorIds, includeExcluded, includeLocation);
+  return Promise.all(weekStarts.map(weekStart => loadReviewWeekContext(
+    { weekStart, collaboratorIds, includeExcluded, includeLocation }, { ...deps, reviewSources }
+  )));
 }
 
 // Contagem para o badge: semanas já encerradas, desde a primeira semana com conferência registrada
@@ -577,9 +640,11 @@ export async function getReviewPendingCount({ now = new Date() } = {}, deps = {}
   const database = deps.database || prisma;
   const today = saoPauloToday(now);
   const lastEndedMonday = mondayOf(new Date(utcDate(today).getTime() - 7 * DAY_MS).toISOString().slice(0, 10));
-  const [first, absenceAlertsOpen] = await Promise.all([
+  const [first, absenceAlertsOpen, workSiteReconciliationsOpen] = await Promise.all([
     database.allocationReviewWeek.findFirst({ orderBy: { weekStart: 'asc' }, select: { weekStart: true } }),
-    database.allocationReviewAbsenceAlert.count({ where: { status: 'OPEN' } })
+    database.allocationReviewAbsenceAlert.count({ where: { status: 'OPEN' } }),
+    // Feature 043: conciliações de local pendentes também entram no aviso da conferência.
+    database.workSiteReconciliation?.count ? database.workSiteReconciliation.count({ where: { status: 'OPEN' } }) : 0
   ]);
   const earliest = first ? dateKeyOf(first.weekStart) : lastEndedMonday;
   const mondays = [];
@@ -597,7 +662,8 @@ export async function getReviewPendingCount({ now = new Date() } = {}, deps = {}
   const closedSet = new Set(closed.map(item => dateKeyOf(item.weekStart)));
   return {
     openWeeks: mondays.filter(monday => !closedSet.has(monday)).map(weekStart => ({ weekStart })),
-    absenceAlertsOpen
+    absenceAlertsOpen,
+    workSiteReconciliationsOpen
   };
 }
 
@@ -605,17 +671,17 @@ export async function getReviewPendingCount({ now = new Date() } = {}, deps = {}
  * Visão do mês inteiro: junta as semanas (seg–dom) que tocam o mês e devolve só os dias do mês.
  * Lê as fontes do período uma vez e recorta o contexto de cada semana antes de montá-la.
  */
-export async function getReviewMonth({ yearMonth, now = new Date(), user = null }, deps = {}) {
+export async function getReviewMonth({ yearMonth, now = new Date(), user = null, includeLocation = false }, deps = {}) {
   const [year, month] = yearMonth.split('-').map(Number);
   const first = `${yearMonth}-01`;
   const last = new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
   const weekStarts = [];
   for (let monday = mondayOf(first); monday <= last; monday = shiftKey(monday, 7)) weekStarts.push(monday);
 
-  const reviewSources = await loadReviewMonthSources(weekStarts, deps);
+  const reviewSources = await loadReviewMonthSources(weekStarts, deps, null, false, includeLocation);
   const weeks = [];
   for (const weekStart of weekStarts) {
-    weeks.push(await getReviewWeek({ weekStart, now, user }, { ...deps, reviewSources }));
+    weeks.push(await getReviewWeek({ weekStart, now, user, includeLocation }, { ...deps, reviewSources }));
   }
   const inMonth = date => date >= first && date <= last;
   const days = weeks.flatMap(week => week.days).filter(day => inMonth(day.date));
@@ -642,7 +708,8 @@ export async function getReviewMonth({ yearMonth, now = new Date(), user = null 
           attendanceWarning: day.attendanceWarning,
           edited: day.edited,
           confirmed: row.confirmed,
-          weekStart: week.week.weekStart
+          weekStart: week.week.weekStart,
+          ...(day.location ? { locationState: day.location.state } : {})
         });
         if (day.pending) entry.pendingCount += 1;
       }

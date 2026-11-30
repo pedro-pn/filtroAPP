@@ -51,6 +51,10 @@ este arquivo no mesmo PR (pilar 13.7/13.8).
 | **HH (homem-hora)** | Unidade de esforço: horas trabalhadas por pessoa. Base dos custos de mão de obra e da produtividade. | `backend/src/lib/acompanhamento/labor-cost.js`, `docs/HORAS_PREVISTAS_COMERCIAIS.md` |
 | **Ausência** | Férias, atestado, folga etc. de um colaborador; bloqueia alocação no período. | `model CollaboratorAbsence` |
 | **Classificação da força de trabalho** | Categoria do colaborador (operacional, engenharia, administrativo…) que define em quais módulos ele aparece. | `backend/src/lib/collaborators/workforce-classification.js`, `docs/workforce-classification.md` |
+| **Batida confiável** | Batida de ponto que conta como evidência de localização: tem coordenada, veio do app ou do app offline e tem precisão de até 1 km (a do app offline sem precisão informada também conta). WhatsApp, ajuste manual e batida sem GPS aparecem no painel, mas não contam. | `isReliablePunch` em `backend/src/lib/efetivo/allocation-review/location.js`, `model PontoPunchLocation` |
+| **Local da obra** | Onde fica uma obra (ou a Sede) para comparar com o GPS das batidas: centro e raio (2 km se preciso, 30 km se só a região). Vem do orçamento no Precifica, do cadastro do projeto, do GPS observado ou de cadastro manual; quem confere confirma ou descarta. | `model WorkSiteLocation`, `backend/src/lib/work-sites/`, Efetivo › Conferência › Locais |
+| **Local observado** | Onde as batidas confiáveis de uma obra se concentram nos últimos 60 dias (mínimo de 5 batidas em 2 dias, com RDO ou dia conferido). Centro pela mediana, dispersão pelo p90. | `model WorkSiteObservation`, `backend/src/lib/work-sites/observations.js` |
+| **Conciliação de local** | Pendência aberta quando o local observado não bate com o local da obra (longe dele, obra sem local ou local só da região). Quem confere decide: usar o observado, manter o atual, manter os dois ou ajustar à mão. | `model WorkSiteReconciliation`, `resolveReconciliation` em `backend/src/lib/work-sites/service.js` |
 
 ## Logística, qualidade e segurança
 

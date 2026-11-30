@@ -1,0 +1,99 @@
+/* Locais das obras (feature 043): lista de obras e da Sede com seus locais de referência. */
+
+.work-sites__summary,
+.work-sites__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.work-sites__toolbar > :first-child { flex: 1 1 260px; min-width: 0; }
+.work-sites__warnings { margin: 0; padding-left: var(--space-4); }
+.work-sites__projects { display: grid; gap: var(--space-3); min-width: 0; }
+.work-sites__card { min-width: 0; }
+
+.work-site-project {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-3);
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.work-site-project__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.work-site-project__title { display: grid; flex: 1 1 220px; min-width: 0; }
+.work-site-project__title strong { color: var(--ink); overflow-wrap: anywhere; }
+.work-site-project__title span { color: var(--muted); font-size: var(--text-sm); overflow-wrap: anywhere; }
+.work-site-project__badges { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+
+.work-site-observations { display: grid; gap: 2px; margin: 0; padding-left: var(--space-4); color: var(--muted); font-size: var(--text-sm); overflow-wrap: anywhere; }
+
+.work-site-reconciliation__compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: var(--space-3); margin-bottom: var(--space-3); }
+.work-site-reconciliation__compare section { display: grid; gap: 2px; min-width: 0; padding: var(--space-2) var(--space-3); border: var(--border-width) solid var(--line); border-radius: var(--radius-md); }
+.work-site-reconciliation__compare h3 { margin: 0; color: var(--ink); font-size: var(--text-sm); }
+.work-site-reconciliation__compare p { margin: 0; color: var(--muted); font-size: var(--text-sm); overflow-wrap: anywhere; }
+.work-site-reconciliation__compare a { color: var(--link); font-size: var(--text-xs); }
+
+.work-site-list { display: grid; gap: var(--space-2); min-width: 0; margin: 0; padding: 0; list-style: none; }
+
+.work-site-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  align-items: start;
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius-md);
+}
+
+.work-site-item.is-dismissed { opacity: 0.7; }
+.work-site-item__main { display: grid; gap: 2px; min-width: 0; }
+.work-site-item__label { color: var(--ink); overflow-wrap: anywhere; }
+.work-site-item__badges { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+
+.work-site-item__address,
+.work-site-item__note {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.work-site-item__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.work-site-item__coords { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.work-site-item__meta a { color: var(--link); }
+.work-site-item__meta a:hover { color: var(--link-hover); }
+
+.work-site-item__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-1);
+}
+
+@media (max-width: 480px) {
+  .work-site-item { grid-template-columns: minmax(0, 1fr); }
+  .work-site-item__actions { justify-content: stretch; }
+  .work-site-item__actions > * { flex: 1 1 auto; }
+}
+
+/* Descrição das decisões da conciliação: texto corrido, não o CNPJ das opções da conferência. */
+.allocation-review-option .work-site-decision__detail { font-family: inherit; font-size: var(--text-sm); }

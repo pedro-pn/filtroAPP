@@ -748,6 +748,65 @@ Prazos (opcional, padrões já valem): `SESSION_ABSOLUTE_HOURS=168`,
 `SESSION_REMEMBER_DAYS=30`, `SESSION_IDLE_HOURS=12` (sessões paradas além do limite
 caem com `SESSION_IDLE` e são apagadas pela rotina de retenção).
 
+## GPS das batidas na Conferência de alocação (spec 043)
+
+A Conferência passa a mostrar onde cada batida do Ponto Mais foi feita, como 4ª fonte
+informativa. Também ganha a visão Locais das obras, com conciliação. A coordenada de cada batida
+fica 90 dias; depois disso fica só o resumo derivado (cidade, local casado, distância). A
+migration `20261130120000_punch_locations_work_sites` só acrescenta tabelas, enums e colunas
+anuláveis, sem `DROP`, então a volta de versão continua compatível.
+
+**Ordem**: primeiro o Precifica, depois o filtroAPP.
+
+1. **Precifica.** Publique a versão com a rota `POST /api/integrations/filtroapp/localizacoes`,
+   o `geo` do destino e a tela "Localizado em…", pelo deploy normal dele. Não há migração. A
+   rota usa o mesmo `FILTROAPP_API_TOKEN` já configurado. Com `GOOGLE_MAPS_MODE=off`, ela responde
+   sem coordenada, e o filtroAPP segue só com os locais cadastrados à mão.
+2. **filtroAPP.** O deploy normal aplica a migration e rebuilda backend, worker e frontend.
+   `COMERCIALAPP_API_URL` e `COMERCIALAPP_SERVICE_TOKEN` são os mesmos de hoje.
+
+**Rode no servidor:**
+
+```bash
+cd ~/apps/filtroAPP && git pull --ff-only && deploy/deploy-prod.sh
+```
+
+**Preenchimento inicial.** É automático: na primeira manutenção diária do job do Ponto Mais
+(worker), o app busca as batidas desde 25/11/2026 e em seguida prepara as sugestões de locais.
+Para conferir (rode no servidor):
+
+```bash
+docker compose --env-file backend/.env.production -f docker-compose.prod.yml exec -T postgres \
+  psql -U postgres -d filtrovali -c 'SELECT "punchLocationsBackfilledAt", "workSitesPreparedAt", "workSiteObservationsAt", "lastPunchPurgeDate" FROM "PontoSyncState";'
+```
+
+`punchLocationsBackfilledAt` preenchido quer dizer que o preenchimento terminou. Os avisos da
+preparação (endereço não localizado, cota) ficam em `workSitesPreparationWarnings` e também
+aparecem na visão Locais. Com mais de 25 endereços pendentes, a preparação continua nos dias
+seguintes; o botão "Atualizar sugestões" antecipa.
+
+**Contingência**, só se o preenchimento falhar dias seguidos. É idempotente e respeita o corte de
+90 dias. Primeiro rode sem `--apply` (só conta) e depois com ele (rode no servidor):
+
+```bash
+docker compose --env-file backend/.env.production -f docker-compose.prod.yml exec -T backend \
+  node scripts/pontomais-punch-locations-backfill.mjs --from 2026-11-25
+docker compose --env-file backend/.env.production -f docker-compose.prod.yml exec -T backend \
+  node scripts/pontomais-punch-locations-backfill.mjs --from 2026-11-25 --apply
+```
+
+**Calibração**, depois de cerca de 2 semanas de uso. O relatório é somente leitura e sai em JSON
+agregado, sem nomes nem coordenadas: estados por semana, acerto do selo "GPS aqui", distâncias e
+conciliações por tipo. Os números servem para revisar os limiares de
+`backend/src/lib/work-sites/thresholds.js`. Rode no servidor:
+
+```bash
+docker compose --env-file backend/.env.production -f docker-compose.prod.yml exec -T backend \
+  node scripts/allocation-review-location-calibration.mjs --from 2026-12-01 --to 2026-12-14
+```
+
+A comunicação aos colaboradores sobre o uso da localização fica com o DP.
+
 ## Retenção LGPD
 
 O worker roda um job diário de retenção quando `DATA_RETENTION_JOB_ENABLED=true`. A rotina base só apaga sessões e

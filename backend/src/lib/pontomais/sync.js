@@ -22,6 +22,7 @@ import {
   normalizeProjectTag,
   normalizeRegistrationNumber
 } from './normalize.js';
+import { buildPunchLocations, replacePunchLocations } from './punch-locations.js';
 
 const RUN_STALE_AFTER_MS = 15 * 60 * 1000;
 const SYNC_ADVISORY_LOCK_ID = 1_948_211_307;
@@ -447,6 +448,25 @@ export function createPontoMaisSyncService({
     return new Set(existing.filter(item => item.ignoredAt).map(item => String(item.externalEmployeeId)));
   }
 
+  /*
+   * Grava a localização das batidas da janela sincronizada. Falha aqui nunca derruba a
+   * sincronização de horas: o resultado vai para o resumo da execução (FR-004).
+   */
+  async function writePunchLocations({ startDate, endDate, timeCards, employees, collaborators, externalLinks }) {
+    try {
+      const { punches } = buildPunchLocations({ timeCards, employees, collaborators, externalLinks });
+      const result = await replacePunchLocations(db, { startDate, endDate, punches, now: now() });
+      return { status: result.window ? 'OK' : 'SKIPPED', written: result.written, window: result.window, errorCode: null };
+    } catch (error) {
+      return {
+        status: 'FAILED',
+        written: 0,
+        window: null,
+        errorCode: typeof error?.code === 'string' ? error.code.slice(0, 40) : 'PUNCH_LOCATIONS_WRITE_FAILED'
+      };
+    }
+  }
+
   async function expireStaleRuns(currentTime, client = db) {
     const cutoff = new Date(currentTime.getTime() - RUN_STALE_AFTER_MS);
     await client.pontoSyncRun.updateMany({
@@ -625,9 +645,14 @@ export function createPontoMaisSyncService({
       const pendingCount = normalized.pending.employees.length
         + normalized.pending.projectTags.length
         + normalized.pending.ambiguousDays.length;
+      // Feature 043: localização das batidas, gravada à parte do snapshot (não entra no hash).
+      const punchLocations = await writePunchLocations({
+        startDate, endDate, timeCards, employees, collaborators, externalLinks
+      });
       const summary = {
         collaboratorsTotal: normalized.collaboratorsTotal,
-        pending: normalized.pending
+        pending: normalized.pending,
+        punchLocations
       };
 
       const existing = await db.pontoImport.findFirst({
@@ -1124,6 +1149,8 @@ export function createPontoMaisSyncService({
         },
         data: { collaboratorId }
       });
+      // Feature 043: batidas já guardadas do mesmo colaborador externo passam a aparecer.
+      await tx.pontoPunchLocation.updateMany({ where: { externalEmployeeId }, data: { collaboratorId } });
       return { externalEmployeeId, collaboratorId, normalizedName: normalizedName || null, relinked: result.count };
     });
   }

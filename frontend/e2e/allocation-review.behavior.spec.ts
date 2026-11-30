@@ -209,3 +209,266 @@ test('clicar nas pendências do resumo filtra a grade', async ({ page }) => {
   await expect(page.getByRole('table', { name: 'Alocação da semana por colaborador' }).locator('tbody tr')).toHaveCount(2);
   await expect(page.getByText('Para fechar: Faltam 3 colaboradores para conferir.')).toBeVisible();
 });
+
+// Feature 043: fonte "Localização" no painel do dia. Endereços e coordenadas fictícios.
+function withLocation() {
+  const response = weekResponse();
+  const day = response.rows[0].days[0] as Record<string, unknown>;
+  day.location = {
+    state: 'inconclusive',
+    reason: 'Ainda não há local cadastrado para comparar com a alocação do dia.',
+    unconfirmedSite: false, gpsProjectIds: [], gpsSede: false, sharedCandidates: [], travel: null,
+    punches: [
+      {
+        sequence: 0, time: '07:02', type: '1ª Entrada', source: 'APP',
+        city: 'Cidade Exemplo Com Um Nome Bem Comprido Para Testar Quebra - SC',
+        address: 'Rua Fictícia Muito Longa Para Testar o Corte do Texto, 1234 - Bairro Inventado, Cidade Exemplo - SC',
+        declaredAddress: null, latitude: -23.55052, longitude: -46.63331, accuracyM: 18,
+        reliable: true, flags: [], nearest: null
+      },
+      {
+        sequence: 1, time: '12:10', type: '1ª Saída', source: 'WHATSAPP', city: 'Cidade Exemplo - SC', address: null,
+        declaredAddress: null, latitude: -23.551, longitude: -46.634, accuracyM: null,
+        reliable: false, flags: ['WHATSAPP'], nearest: null
+      },
+      {
+        sequence: 2, time: '13:05', type: '2ª Entrada', source: 'APP', city: null, address: null,
+        declaredAddress: 'RUA INVENTADA, 10 - BAIRRO FICTICIO, CIDADE EXEMPLO - SC', latitude: null, longitude: null,
+        accuracyM: null, reliable: false, flags: ['NO_FIX', 'DECLARED_ADDRESS'], nearest: null
+      }
+    ]
+  };
+  return response;
+}
+
+for (const viewport of [{ width: 360, height: 780, name: 'mobile' }, { width: 1366, height: 900, name: 'desktop' }]) {
+  test(`043: painel do dia mostra a Localização sem rolagem horizontal (${viewport.name})`, async ({ page }) => {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    await mockApi(page, ['efetivo:allocation-review']);
+    await page.route(`**/api/efetivo/conferencia-alocacao/semanas/${WEEK}`, route => route.fulfill({ json: withLocation() }));
+    await page.goto(`/efetivo?section=conferencia&semana=${WEEK}`);
+    const cell = viewport.width < 640
+      ? page.locator('.allocation-review-card').first().getByRole('button', { name: /26\/10/ })
+      : page.getByRole('button', { name: /Ana Teixeira, 26\/10/ }).first();
+    await cell.click();
+    const dialog = page.getByRole('dialog', { name: 'Ana Teixeira' });
+    const location = dialog.locator('.allocation-review-location');
+    await expect(location).toBeVisible();
+    await expect(location.getByRole('list', { name: 'Batidas do dia' }).getByRole('listitem')).toHaveCount(3);
+    const map = location.getByRole('link', { name: 'Ver no mapa a batida das 07:02' });
+    await expect(map).toHaveAttribute('href', 'https://www.google.com/maps/search/?api=1&query=-23.55052,-46.63331');
+    await expect(map).toHaveAttribute('target', '_blank');
+    await expect(map).toHaveAttribute('rel', 'noopener noreferrer');
+    await expect(location.getByText('WhatsApp: confiança baixa')).toBeVisible();
+    await expect(location.getByText('Informado pelo colaborador: RUA INVENTADA')).toBeVisible();
+    await expect(location.getByRole('link', { name: /13:05/ })).toHaveCount(0);
+    await expectNoHorizontalOverflow(page);
+    const overflow = await location.evaluate(element => element.scrollWidth - element.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(1);
+    await location.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `../output/playwright/allocation-review/043-location-${viewport.name}.png` });
+  });
+}
+
+// Feature 043, US3: locais das obras na visão "Locais" da conferência. Dados fictícios.
+function workSitesResponse() {
+  const site = (id: string, extra: Record<string, unknown> = {}) => ({
+    id, scope: 'PROJECT', projectId: 'p5620', origin: 'BUDGET', status: 'SUGGESTED', precision: 'PRECISE',
+    latitude: -23.55052, longitude: -46.63331, radiusM: 2000, label: 'Orçamento: Obra principal com um nome bastante comprido para testar',
+    referenceAddress: 'Rua Fictícia Muito Longa Para Testar a Quebra de Linha, 1234 - Bairro Inventado, Cidade Exemplo - SC, 88000-000, Brasil',
+    geocodeConfidence: 'exata', sourceDetail: null, decidedBy: null, decidedAt: null, updatedAt: null, ...extra
+  });
+  return {
+    sede: [site('sede', { scope: 'SEDE', projectId: null, status: 'CONFIRMED', label: 'Sede', decidedBy: { id: 'u', name: 'Equipe Alocação' } })],
+    projects: [
+      { project: { id: 'p5620', code: '5620', name: 'Thyssenkrupp Laminação', clientName: 'Thyssenkrupp', isActive: true, offshore: false },
+        sites: [site('s1'), site('s2', { origin: 'REGISTRATION', precision: 'REGION', radiusM: 30000, geocodeConfidence: 'regiao', label: 'Cadastro: Cidade Exemplo - SC' })],
+        observations: [], openReconciliation: null },
+      { project: { id: 'p5484', code: '5484', name: 'Missão 5484', clientName: 'Cliente Fictício', isActive: true, offshore: false },
+        sites: [], observations: [], openReconciliation: null }
+    ],
+    counts: { suggested: 2, confirmed: 1, reconciliationsOpen: 0, projectsWithoutSite: 1 },
+    lastPreparedAt: '2026-11-30T09:00:00.000Z',
+    preparationWarnings: [{ projectId: 'p5484', message: 'Não foi possível localizar "Lugar Fictício": Não encontrei.' }]
+  };
+}
+
+for (const viewport of [{ width: 360, height: 780, name: 'mobile' }, { width: 1366, height: 900, name: 'desktop' }]) {
+  test(`043: locais das obras sem rolagem horizontal e formulário com campos em vermelho (${viewport.name})`, async ({ page }) => {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    await mockApi(page, ['efetivo:allocation-review']);
+    const writes: unknown[] = [];
+    await page.route('**/api/efetivo/conferencia-alocacao/locais**', route => {
+      if (route.request().method() !== 'GET') { writes.push(route.request().postDataJSON()); return route.fulfill({ status: 500, json: { error: 'não deveria salvar' } }); }
+      return route.fulfill({ json: workSitesResponse() });
+    });
+    await page.goto('/efetivo?section=conferencia&visao=locais');
+    const section = page.locator('[data-work-sites]');
+    await expect(section).toBeVisible();
+    await expect(page.getByRole('group', { name: 'Visão' }).getByRole('button', { name: 'Locais' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(section.locator('[data-work-site-project="5620"]').getByRole('listitem')).toHaveCount(2);
+    await expect(section.getByText('Sem local', { exact: true })).toBeVisible();
+    await expect(section.getByText('Avisos da última atualização')).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+    await page.screenshot({ path: `../output/playwright/allocation-review/043-work-sites-${viewport.name}.png`, fullPage: true });
+
+    await page.reload();
+    await expect(page.getByRole('group', { name: 'Visão' }).getByRole('button', { name: 'Locais' })).toHaveAttribute('aria-pressed', 'true');
+
+    await section.locator('[data-work-site-project="5484"]').getByRole('button', { name: 'Acrescentar local' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Novo local de 5484' });
+    await dialog.getByRole('button', { name: 'Salvar local' }).click();
+    await expect(dialog.locator('.field-invalid')).toHaveCount(2);
+    await expect(dialog.getByText('Informe a coordenada ou cole o link do mapa.')).toBeVisible();
+    await expect(dialog.getByText('Informe um nome para o local.')).toBeVisible();
+    await dialog.getByLabel(/Coordenada ou link do mapa/).fill('Rua Tal, 10');
+    await dialog.getByRole('button', { name: 'Salvar local' }).click();
+    await expect(dialog.getByText('Use "latitude, longitude" ou cole o link do Google Maps.')).toBeVisible();
+    expect(writes).toEqual([]);
+    await expectNoHorizontalOverflow(page);
+    await page.screenshot({ path: `../output/playwright/allocation-review/043-work-site-form-${viewport.name}.png` });
+  });
+}
+
+// Feature 043, US2: estados da Localização na grade, filtro "GPS diverge" e selo "GPS aqui".
+function withLocationStates() {
+  const response = weekResponse();
+  const location = (state: string, extra: Record<string, unknown> = {}) => ({
+    state, reason: 'Motivo fictício.', unconfirmedSite: false, gpsProjectIds: [], gpsSede: false,
+    sharedCandidates: [], travel: null, punches: [], ...extra
+  });
+  for (const row of response.rows) {
+    for (const day of row.days as Array<Record<string, unknown>>) day.location = location('confirms');
+  }
+  const bruno = response.rows.find(row => row.collaborator.id === 'c-bruno')!;
+  (bruno.days[2] as Record<string, unknown>).location = location('diverges', {
+    reason: 'Há batida no local de outra obra ou da Sede, e nenhuma no local da alocação.', gpsProjectIds: ['p5484']
+  });
+  return response;
+}
+
+for (const viewport of [{ width: 360, height: 780, name: 'mobile' }, { width: 1366, height: 900, name: 'desktop' }]) {
+  test(`043: filtro "GPS diverge", 4º ponto e selo "GPS aqui" (${viewport.name})`, async ({ page }) => {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    await mockApi(page, ['efetivo:allocation-review']);
+    await page.route(`**/api/efetivo/conferencia-alocacao/semanas/${WEEK}`, route => route.fulfill({ json: withLocationStates() }));
+    await page.goto(`/efetivo?section=conferencia&semana=${WEEK}`);
+    await page.getByRole('button', { name: 'GPS diverge' }).click();
+    await expect(page).toHaveURL(/mostrar=gps/);
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'GPS diverge' })).toHaveAttribute('aria-pressed', 'true');
+    const cells = viewport.width < 640 ? page.locator('.allocation-review-card') : page.locator('.allocation-review-table tbody tr');
+    await expect(cells.filter({ hasText: 'Bruno Cavalcanti' })).toHaveCount(1);
+    await expect(cells.filter({ hasText: 'Ana Teixeira' })).toHaveCount(0);
+    await expect(page.locator('.allocation-review-dot--location.is-location-diverges').first()).toBeAttached();
+    await expectNoHorizontalOverflow(page);
+    await page.screenshot({ path: `../output/playwright/allocation-review/043-gps-filter-${viewport.name}.png`, fullPage: true });
+
+    const bruno = viewport.width < 640
+      ? page.locator('.allocation-review-card').filter({ hasText: 'Bruno Cavalcanti' }).getByRole('button', { name: /28\/10/ })
+      : page.getByRole('button', { name: /Bruno Cavalcanti, 28\/10/ }).first();
+    await bruno.click();
+    const dialog = page.getByRole('dialog', { name: 'Bruno Cavalcanti' });
+    await expect(dialog.locator('.allocation-review-location').getByText('diverge', { exact: true })).toBeVisible();
+    const option = dialog.locator('.allocation-review-option').filter({ hasText: '5484' }).first();
+    await expect(option.getByText('GPS aqui')).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+    await page.screenshot({ path: `../output/playwright/allocation-review/043-gps-aqui-${viewport.name}.png` });
+  });
+}
+
+// Feature 043, US4: conciliação entre o local do orçamento e o observado pelo GPS. Dados fictícios.
+function workSitesWithReconciliation() {
+  const response = workSitesResponse();
+  response.projects[0].observations = [{
+    id: 'obs-1', latitude: -23.2, longitude: -46.63331, spreadM: 1800, punchCount: 12, dayCount: 4,
+    periodStart: '2026-11-25', periodEnd: '2026-11-29', nearestSiteId: 's1', nearestDistanceM: 39_000
+  }] as never[];
+  (response.projects[0] as Record<string, unknown>).openReconciliation = {
+    id: 'rec-1', projectId: 'p5620', kind: 'FAR_FROM_SITE', status: 'OPEN', siteId: 's1', recommendedDecision: null,
+    observedLatitude: -23.2, observedLongitude: -46.63331, observedSpreadM: 1800, punchCount: 12, dayCount: 4,
+    distanceM: 39_000, decision: null, createdAt: '2026-11-30T09:00:00.000Z'
+  };
+  response.counts.reconciliationsOpen = 1;
+  return response;
+}
+
+for (const viewport of [{ width: 360, height: 780, name: 'mobile' }, { width: 1366, height: 900, name: 'desktop' }]) {
+  test(`043: conciliação de local com filtro de pendentes e decisões (${viewport.name})`, async ({ page }) => {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    await mockApi(page, ['efetivo:allocation-review']);
+    const resolutions: unknown[] = [];
+    await page.route('**/api/efetivo/conferencia-alocacao/pendencias/contagem', route => route.fulfill({ json: { openWeeks: [], absenceAlertsOpen: 0, workSiteReconciliationsOpen: 1 } }));
+    await page.route('**/api/efetivo/conferencia-alocacao/locais**', route => {
+      if (route.request().url().includes('/conciliacoes/')) {
+        resolutions.push(route.request().postDataJSON());
+        return route.fulfill({ json: { reconciliation: { id: 'rec-1', status: 'RESOLVED' }, sites: [] } });
+      }
+      return route.fulfill({ json: workSitesWithReconciliation() });
+    });
+
+    await page.goto(`/efetivo?section=conferencia&semana=${WEEK}`);
+    const alert = page.getByText('Há 1 conciliação(ões) de local pendente(s)');
+    await expect(alert).toBeVisible();
+    await page.getByRole('button', { name: 'Ver conciliações' }).click();
+    await expect(page).toHaveURL(/visao=locais/);
+    await expect(page).toHaveURL(/locais=pendentes/);
+    await page.reload();
+    await expect(page.getByRole('switch', { name: 'Só pendentes' }).or(page.getByLabel('Só pendentes'))).toBeChecked();
+
+    const project = page.locator('[data-work-site-project="5620"]');
+    await expect(project.getByText('Conciliação pendente', { exact: true })).toBeVisible();
+    await expect(project.getByText(/Observado pelo GPS a 39 km/)).toBeVisible();
+    await project.getByRole('button', { name: /resolver 5620/ }).click();
+    const dialog = page.getByRole('dialog', { name: 'Local divergente · 5620' });
+    await expect(dialog).toBeVisible();
+    await dialog.getByText('Ajustar manualmente').click();
+    await dialog.getByRole('button', { name: 'Confirmar decisão' }).click();
+    // O raio já vem preenchido (2 km); coordenada e nome ficam em vermelho.
+    await expect(dialog.locator('.field-invalid')).toHaveCount(2);
+    expect(resolutions).toEqual([]);
+    await expectNoHorizontalOverflow(page);
+    await page.screenshot({ path: `../output/playwright/allocation-review/043-reconciliation-${viewport.name}.png` });
+
+    await dialog.getByText('Usar o local observado').click();
+    await dialog.getByRole('button', { name: 'Confirmar decisão' }).click();
+    await page.getByRole('alertdialog').or(page.getByRole('dialog', { name: 'Usar o local observado?' })).getByRole('button', { name: 'Usar o observado' }).click();
+    await expect.poll(() => resolutions.length).toBe(1);
+    expect(resolutions[0]).toEqual({ decision: 'USE_OBSERVED' });
+  });
+}
+
+// Feature 043: novidade + tutorial do GPS, no primeiro acesso dentro da janela de 10 dias.
+for (const viewport of [{ width: 360, height: 780, name: 'mobile' }, { width: 1366, height: 900, name: 'desktop' }]) {
+  test(`043: tutorial do GPS aparece uma vez, aponta os controles e não bloqueia (${viewport.name})`, async ({ page }) => {
+    // Dentro da janela da novidade, com o relógio correndo (a animação do destaque usa Date.now).
+    await page.clock.install({ time: new Date('2026-12-01T15:00:00.000Z') });
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    await mockApi(page, ['efetivo:allocation-review']);
+    // Usuário que ainda não viu a novidade do GPS (o setup comum a marca como vista).
+    await page.addInitScript(() => localStorage.removeItem('filtrovali:allocation-review-location-novelty:v1:u-review'));
+    await page.route(`**/api/efetivo/conferencia-alocacao/semanas/${WEEK}`, route => route.fulfill({ json: withLocationStates() }));
+    await page.goto(`/efetivo?section=conferencia&semana=${WEEK}`);
+
+    const popover = page.locator('.driver-popover');
+    await expect(popover.getByText('✨ GPS das batidas na conferência')).toBeVisible();
+    await expect(popover.getByText('1 de 5')).toBeVisible();
+    expect(await page.evaluate(() => localStorage.getItem('filtrovali:allocation-review-location-novelty:v1:u-review'))).toBe('1');
+    await page.screenshot({ path: `../output/playwright/allocation-review/043-novelty-${viewport.name}.png` });
+    for (const title of ['Fonte Localização', 'O 4º ponto', 'GPS diverge', 'Locais das obras']) {
+      await popover.getByRole('button', { name: 'Próximo' }).click();
+      await expect(popover.locator('.driver-popover-title')).toHaveText(title);
+      if (title === 'O 4º ponto') {
+        await expect(page.locator('.driver-active-element')).toBeInViewport();
+        await expect(popover).toBeInViewport({ ratio: 1 });
+        await page.waitForTimeout(600); // fim da transição do destaque, só para a captura
+        await page.screenshot({ path: `../output/playwright/allocation-review/043-novelty-dot-${viewport.name}.png` });
+      }
+    }
+    await popover.getByRole('button', { name: 'Entendi' }).click();
+    await expect(popover).toHaveCount(0);
+    await page.getByRole('button', { name: 'GPS diverge' }).click();
+    await expect(page).toHaveURL(/mostrar=gps/);
+    await expectNoHorizontalOverflow(page);
+  });
+}

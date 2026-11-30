@@ -416,6 +416,15 @@ td.allocation-review-table__end > * {
 .allocation-review-dot.is-confirms { background: var(--brand); border-color: var(--brand); }
 .allocation-review-dot.is-diverges { background: var(--warning); border-color: var(--warning); }
 .allocation-review-dot.is-none { background: transparent; }
+/* Feature 043: 4º ponto (localização). Quadrado, para não confundir com as outras fontes. */
+.allocation-review-dot--location { border-radius: 2px; }
+.allocation-review-dot.is-location-confirms { background: var(--brand); border-color: var(--brand); }
+.allocation-review-dot.is-location-diverges { background: var(--warning); border-color: var(--warning); }
+.allocation-review-dot.is-location-ambiguous { background: var(--info); border-color: var(--info); }
+.allocation-review-dot.is-location-inconclusive,
+.allocation-review-dot.is-location-no_gps,
+.allocation-review-dot.is-location-unavailable { background: transparent; }
+.allocation-review-mcell__gps { margin-left: 2px; color: var(--warning); font-weight: var(--font-semibold); }
 
 /* Cards (celular) */
 .allocation-review-cards { display: none; gap: var(--space-4); }
@@ -456,6 +465,11 @@ td.allocation-review-table__end > * {
   background: var(--surface);
   box-shadow: var(--shadow-e3);
   transform: translateX(-50%);
+}
+
+/* Espaço da barra fixa no fim da conferência (altura medida pela própria barra). */
+.allocation-review[data-bulk-open] {
+  padding-bottom: calc(var(--allocation-review-bulk-space) + var(--space-5) + var(--space-3));
 }
 
 .allocation-review-bulk__count { font-weight: var(--font-semibold); }
@@ -500,6 +514,42 @@ td.allocation-review-table__end > * {
 .allocation-review-source.is-confirms .allocation-review-source__icon { background: var(--brand-soft); color: var(--brand-text); }
 .allocation-review-source.is-diverges .allocation-review-source__icon { background: var(--warning-bg); color: var(--warning); }
 
+/* Fonte "Localização" (feature 043): lista de batidas dentro do cartão da fonte. */
+.allocation-review-location__body { display: grid; gap: var(--space-1); min-width: 0; }
+.allocation-review-location__heading { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.allocation-review-location__unconfirmed { font-style: italic; }
+.allocation-review-location__list { display: grid; gap: var(--space-2); min-width: 0; margin: 0; padding: 0; list-style: none; }
+.allocation-review-location__punch {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 2px var(--space-2);
+  align-items: baseline;
+  min-width: 0;
+  font-size: var(--text-sm);
+}
+.allocation-review-location__time { color: var(--ink); font-variant-numeric: tabular-nums; font-weight: 600; }
+.allocation-review-location__place {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.allocation-review-location__map { color: var(--link); font-size: var(--text-xs); white-space: nowrap; }
+.allocation-review-location__map:hover { color: var(--link-hover); }
+.allocation-review-location__meta,
+.allocation-review-location__declared {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 2 / -1;
+  gap: var(--space-1);
+  min-width: 0;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
 .allocation-review-options,
 .allocation-review-repeat { display: grid; gap: var(--space-1); min-width: 0; margin: 0; padding: 0; border: 0; }
 
@@ -525,6 +575,11 @@ td.allocation-review-table__end > * {
 .allocation-review-chip span { padding: var(--space-1) var(--space-3); border: var(--border-width) solid var(--line-strong); border-radius: var(--radius-pill); font-size: var(--text-sm); cursor: pointer; }
 .allocation-review-chip input:checked + span { border-color: var(--brand); background: var(--brand-soft); color: var(--brand-text); font-weight: var(--font-semibold); }
 .allocation-review-chip input:focus-visible + span { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: var(--focus-ring-offset); }
+
+@media (max-width: 420px) {
+  .allocation-review-location__punch { grid-template-columns: auto minmax(0, 1fr); }
+  .allocation-review-location__map { grid-column: 2 / -1; }
+}
 
 @media (max-width: 640px) {
   .allocation-review-summary__progress { flex-basis: 100%; max-width: none; margin-left: 0; }

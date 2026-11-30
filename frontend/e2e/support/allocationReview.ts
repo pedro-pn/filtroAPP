@@ -127,6 +127,7 @@ export async function mockApi(page: Page, moduleRoles: string[], { weekCopies = 
     localStorage.setItem('filtrovali-theme', 'light');
     // O tutorial de novidade é validado à parte; aqui ele já foi visto para não cobrir a tela.
     localStorage.setItem('filtrovali:allocation-review-novelty:v1:u-review', '1');
+    localStorage.setItem('filtrovali:allocation-review-location-novelty:v1:u-review', '1');
   });
   await page.route('**/api/**', async route => {
     const request = route.request();

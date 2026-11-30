@@ -7,6 +7,38 @@ export type AllocationReviewValueKind = AllocationReviewKind | 'NONE';
 export type SourceState = 'confirms' | 'diverges' | 'none';
 export type PendingReason = 'DIVERGENCE' | 'NO_INFORMATION' | 'PLAN_ONLY';
 
+// Localização das batidas (feature 043). Só informativa: não muda sugestão nem pendência.
+export type ReviewLocationState = 'confirms' | 'diverges' | 'ambiguous' | 'inconclusive' | 'no_gps' | 'unavailable';
+export type ReviewPunchSource = 'APP' | 'APP_OFFLINE' | 'WHATSAPP' | 'ADJUSTMENT' | 'OTHER';
+export type ReviewLocationFlag = 'NO_FIX' | 'LOW_ACCURACY' | 'WHATSAPP' | 'DECLARED_ADDRESS' | 'OFFLINE' | 'ADJUSTMENT' | 'PURGED';
+
+export interface ReviewLocationPunch {
+  sequence: number;
+  time: string;
+  type: string | null;
+  source: ReviewPunchSource;
+  city: string | null;
+  address: string | null;
+  declaredAddress: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  accuracyM: number | null;
+  reliable: boolean;
+  flags: ReviewLocationFlag[];
+  nearest: { siteId: string; projectId: string | null; isSede: boolean; distanceM: number | null; inside: boolean } | null;
+}
+
+export interface ReviewLocation {
+  state: ReviewLocationState;
+  reason: string | null;
+  unconfirmedSite: boolean;
+  gpsProjectIds: string[];
+  gpsSede: boolean;
+  sharedCandidates: Array<{ projectId: string | null; isSede: boolean }>;
+  travel: { fromCity: string | null; toCity: string | null } | null;
+  punches: ReviewLocationPunch[];
+}
+
 export interface AllocationReviewValue {
   kind: AllocationReviewValueKind;
   projectIds: string[];
@@ -37,6 +69,7 @@ export interface ReviewDayView {
   candidateProjectIds: string[];
   sourceChangedAfterReview: boolean;
   absenceAlert: boolean;
+  location?: ReviewLocation;
 }
 
 export interface ReviewRowView {
@@ -141,7 +174,7 @@ export async function reopenAllocationReviewWeek(weekStart: string, version: num
 }
 
 export async function getAllocationReviewPendingCount() {
-  const { data } = await apiClient.get<{ openWeeks: Array<{ weekStart: string }>; absenceAlertsOpen: number }>(`${base}/pendencias/contagem`);
+  const { data } = await apiClient.get<{ openWeeks: Array<{ weekStart: string }>; absenceAlertsOpen: number; workSiteReconciliationsOpen?: number }>(`${base}/pendencias/contagem`);
   return data;
 }
 
@@ -156,6 +189,7 @@ export interface ReviewMonthDay {
   edited: boolean;
   confirmed: boolean;
   weekStart: string;
+  locationState?: ReviewLocationState;
 }
 
 export interface AllocationReviewMonthResponse {

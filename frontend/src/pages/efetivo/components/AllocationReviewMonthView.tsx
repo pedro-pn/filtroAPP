@@ -17,8 +17,10 @@ import {
   monthLabel,
   pendingText,
   projectShortLabel,
+  rowHasGpsDivergence,
   rowMatchesSearch,
   valueText,
+  type ReviewShowFilter,
   type ReviewViewMode
 } from './allocationReviewPresentation';
 import './AllocationReviewBoard.css';
@@ -26,6 +28,9 @@ import './AllocationReviewBoard.css';
 interface Props {
   yearMonth: string;
   search: string;
+  // Feature 043: o mesmo `?mostrar=gps` da semana filtra o mês.
+  show?: ReviewShowFilter;
+  onShowChange?: (show: ReviewShowFilter) => void;
   onMonthChange: (yearMonth: string) => void;
   onViewChange: (view: ReviewViewMode) => void;
   onOpenWeek: (weekStart: string) => void;
@@ -38,12 +43,15 @@ function weekdayIndex(date: string) {
   return new Date(`${date}T00:00:00.000Z`).getUTCDay();
 }
 
-export function AllocationReviewMonthView({ yearMonth, search, onMonthChange, onViewChange, onOpenWeek }: Props) {
+export function AllocationReviewMonthView({ yearMonth, search, show = 'all', onShowChange, onMonthChange, onViewChange, onOpenWeek }: Props) {
   const month = useQuery({ queryKey: ['allocation-review-month', yearMonth], queryFn: () => getAllocationReviewMonth(yearMonth) });
   useUsefulQueryContent('efetivo:conferencia', 'AllocationReviewMonthView', [month]);
   const data = month.data;
   const projectsById = useMemo(() => new Map((data?.projects || []).map(project => [project.id, project])), [data?.projects]);
-  const rows = useMemo(() => (data?.rows || []).filter(row => rowMatchesSearch(row, search, projectsById)), [data?.rows, projectsById, search]);
+  const gpsOnly = show === 'gps';
+  const rows = useMemo(() => (data?.rows || [])
+    .filter(row => rowMatchesSearch(row, search, projectsById))
+    .filter(row => !gpsOnly || rowHasGpsDivergence(row)), [data?.rows, gpsOnly, projectsById, search]);
   const gridKeys = useMemo(() => rows.flatMap((row, rowIndex) => row.days
     .map((day, colIndex) => (day.eligible ? gridCellKey(rowIndex, colIndex) : null))
     .filter((key): key is string => Boolean(key))), [rows]);
@@ -63,7 +71,8 @@ export function AllocationReviewMonthView({ yearMonth, search, onMonthChange, on
       day.confirmed ? 'is-confirmed' : '',
       compact ? 'is-compact' : ''
     ].filter(Boolean).join(' ');
-    const label = `${row.collaborator.name}, ${formatDayMonth(day.date)}: ${day.eligible ? valueText(day.value, projectsById) : 'fora do vínculo'}${day.pending ? `, pendente (${pendingText(day)})` : ''}${day.confirmed ? ', conferido' : ''}${day.attendanceWarning ? ', aviso: Falta com ponto batido' : ''}. Abrir a semana.`;
+    const gpsDiverges = day.locationState === 'diverges';
+    const label = `${row.collaborator.name}, ${formatDayMonth(day.date)}: ${day.eligible ? valueText(day.value, projectsById) : 'fora do vínculo'}${day.pending ? `, pendente (${pendingText(day)})` : ''}${day.confirmed ? ', conferido' : ''}${day.attendanceWarning ? ', aviso: Falta com ponto batido' : ''}${gpsDiverges ? ', GPS diverge' : ''}. Abrir a semana.`;
     return (
       <button
         type="button"
@@ -77,6 +86,7 @@ export function AllocationReviewMonthView({ yearMonth, search, onMonthChange, on
       >
         {day.eligible ? monthCellLabel(day.value, projectsById) : '–'}
         {day.attendanceWarning ? <span className="allocation-review-mcell__warning" aria-hidden="true">!</span> : null}
+        {gpsDiverges ? <span className="allocation-review-mcell__gps" aria-hidden="true">⌖</span> : null}
       </button>
     );
   }
@@ -89,6 +99,14 @@ export function AllocationReviewMonthView({ yearMonth, search, onMonthChange, on
         <span className="allocation-review-week__label allocation-review-month__label">{monthLabel(yearMonth)}</span>
         <Button size="sm" variant="ghost" aria-label="Próximo mês" onClick={() => onMonthChange(addMonths(yearMonth, 1))}>›</Button>
       </div>
+      {onShowChange ? (
+        <div className="allocation-review-header__actions">
+          <Button size="sm" variant={gpsOnly ? 'primary' : 'secondary'} aria-pressed={gpsOnly}
+            onClick={() => onShowChange(gpsOnly ? 'all' : 'gps')}>
+            GPS diverge
+          </Button>
+        </div>
+      ) : null}
     </div>
   );
 

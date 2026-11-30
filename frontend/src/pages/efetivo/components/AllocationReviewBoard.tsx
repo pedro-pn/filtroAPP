@@ -58,7 +58,7 @@ interface Props {
   onViewChange: (view: ReviewViewMode) => void;
 }
 
-const SHOW_OPTIONS: Array<[ReviewShowFilter, string]> = [['all', 'Todos'], ['pend', 'Com pendência'], ['todo', 'Não conferidos']];
+const SHOW_OPTIONS: Array<[ReviewShowFilter, string]> = [['all', 'Todos'], ['pend', 'Com pendência'], ['todo', 'Não conferidos'], ['gps', 'GPS diverge']];
 const GROUP_OPTIONS: Array<[ReviewGroupMode, string]> = [['name', 'Por nome'], ['proj', 'Por projeto']];
 const SOURCE_ORDER = ['ponto', 'rdo', 'efetivo'] as const;
 
@@ -66,6 +66,8 @@ function SourceDots({ day }: { day: ReviewDayView }) {
   return (
     <span className="allocation-review-cell__dots" aria-hidden="true">
       {SOURCE_ORDER.map(source => <span key={source} className={`allocation-review-dot is-${day.sources[source].state}`} />)}
+      {/* Feature 043: 4º ponto, da localização das batidas. */}
+      {day.location ? <span className={`allocation-review-dot allocation-review-dot--location is-location-${day.location.state}`} /> : null}
     </span>
   );
 }
@@ -364,7 +366,7 @@ export function AllocationReviewBoard({ weekStart, show, group, search, onWeekCh
       <div className="allocation-review-toolbar">
         <SearchInput size="sm" value={search} onChange={onSearchChange} label="Buscar colaborador ou projeto" placeholder="Buscar colaborador ou projeto" resultCount={{ shown: visibleRows.length, total: data.rows.length }} />
         <div className="efetivo-segmented" role="group" aria-label="Mostrar">
-          {SHOW_OPTIONS.map(([value, label]) => <button key={value} type="button" className={show === value ? 'active' : ''} aria-pressed={show === value} onClick={() => onShowChange(value)}>{label}</button>)}
+          {SHOW_OPTIONS.map(([value, label]) => <button key={value} type="button" className={show === value ? 'active' : ''} aria-pressed={show === value} onClick={() => onShowChange(value)} data-allocation-review-gps-filter={value === 'gps' ? '' : undefined}>{label}</button>)}
         </div>
         <div className="efetivo-segmented" role="group" aria-label="Agrupar">
           {GROUP_OPTIONS.map(([value, label]) => <button key={value} type="button" className={group === value ? 'active' : ''} aria-pressed={group === value} onClick={() => onGroupChange(value)}>{label}</button>)}

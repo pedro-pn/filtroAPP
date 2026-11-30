@@ -5,7 +5,7 @@ import { useSearchParams } from 'react-router';
 import { listPlanningJobRoles } from '../../api/efetivoPlanning';
 import { getAllocationReviewPendingCount } from '../../api/allocationReview';
 import { useAuth } from '../../auth/AuthContext';
-import { Button, Card, Field, Select, Skeleton } from '../../components/ui/ds';
+import { Alert, Button, Card, Field, Select, Skeleton } from '../../components/ui/ds';
 import { DateInput } from '../../components/ui/DateInput';
 import { PageHeader } from '../../layout/PageHeader';
 import { usePersistentSearch } from '../../hooks/usePersistentSearch';
@@ -19,6 +19,7 @@ import { EfetivoPlanningNovelty } from './EfetivoPlanningNovelty';
 import { EfetivoSectionNavigation } from './EfetivoSectionNavigation';
 import { EfetivoTutorial } from './EfetivoTutorial';
 import { ProjectWorkflowNovelty } from './ProjectWorkflowNovelty';
+import { AllocationReviewLocationNovelty } from './AllocationReviewLocationNovelty';
 import { AllocationReviewNovelty } from './AllocationReviewNovelty';
 import { canReviewAllocation, canViewEfetivoModule } from '../../utils/allocationReviewAccess';
 import './efetivo.css';
@@ -31,6 +32,7 @@ const AbsencesBoard = lazy(() => import('./components/AbsencesBoard').then(modul
 const AdministrationBoard = lazy(() => import('./components/AdministrationBoard').then(module => ({ default: module.AdministrationBoard })));
 const AllocationReviewBoard = lazy(() => import('./components/AllocationReviewBoard').then(module => ({ default: module.AllocationReviewBoard })));
 const AllocationReviewMonthView = lazy(() => import('./components/AllocationReviewMonthView').then(module => ({ default: module.AllocationReviewMonthView })));
+const WorkSitesSection = lazy(() => import('./components/WorkSitesSection').then(module => ({ default: module.WorkSitesSection })));
 const AvailabilityBoard = lazy(() => import('./components/AvailabilityBoard').then(module => ({ default: module.AvailabilityBoard })));
 const CollaboratorsBoard = lazy(() => import('./components/CollaboratorsBoard').then(module => ({ default: module.CollaboratorsBoard })));
 const OperationalCalendar = lazy(() => import('./components/OperationalCalendar').then(module => ({ default: module.OperationalCalendar })));
@@ -61,7 +63,8 @@ export function EfetivoPage() {
   const canReview = canReviewAllocation(user);
   // Quem tem só o papel de conferência vê só a seção Conferência (o restante exige leitura do Efetivo).
   const reviewPending = useQuery({ queryKey: ['allocation-review-pending'], queryFn: getAllocationReviewPendingCount, enabled: canReview, staleTime: 60_000 });
-  const reviewBadge = reviewPending.data?.openWeeks.length || 0;
+  const workSiteReconciliationsOpen = reviewPending.data?.workSiteReconciliationsOpen || 0;
+  const reviewBadge = (reviewPending.data?.openWeeks.length || 0) + workSiteReconciliationsOpen;
   const visibleSections = useMemo(() => SECTIONS
     .filter(item => (item.id === 'conferencia' ? canReview : canView))
     .map(item => (item.id === 'conferencia' && reviewBadge ? { ...item, badge: reviewBadge } : item)), [canReview, canView, reviewBadge]);
@@ -94,13 +97,18 @@ export function EfetivoPage() {
   const reviewGroup = parseGroupMode(searchParams.get('agrupar'));
   const reviewView = parseViewMode(searchParams.get('visao'));
   const reviewMonth = parseYearMonth(searchParams.get('mes'), reviewWeek);
-  const setReviewView = useCallback((view: 'semana' | 'mes') => {
+  const setReviewView = useCallback((view: 'semana' | 'mes' | 'locais') => {
     setSearchParams(current => {
       const next = new URLSearchParams(current);
       if (view === 'mes') {
         next.set('visao', 'mes');
         if (!next.get('mes')) next.set('mes', reviewMonth);
+      } else if (view === 'locais') {
+        // Locais das obras (feature 043): visão própria, sem semana nem mês.
+        next.set('visao', 'locais');
+        next.delete('mes');
       } else {
+        next.delete('locais');
         next.delete('visao');
         next.delete('mes');
       }
@@ -236,9 +244,30 @@ export function EfetivoPage() {
               <AllocationReviewMonthView
                 yearMonth={reviewMonth}
                 search={searchParams.get('q') || ''}
+                show={reviewShow}
+                onShowChange={value => updateParam('mostrar', value === 'all' ? undefined : value)}
                 onMonthChange={value => updateParam('mes', value, false)}
                 onViewChange={setReviewView}
                 onOpenWeek={openReviewWeek}
+              />
+            ) : null}
+            {section === 'conferencia' && reviewView !== 'locais' && workSiteReconciliationsOpen > 0 ? (
+              <Alert tone="info" title={`Há ${workSiteReconciliationsOpen} conciliação(ões) de local pendente(s)`}>
+                O local de alguma obra não bate com onde as batidas confirmadas se concentram.{' '}
+                <Button size="sm" variant="secondary" onClick={() => setSearchParams(current => {
+                  const next = new URLSearchParams(current);
+                  next.set('visao', 'locais');
+                  next.set('locais', 'pendentes');
+                  next.delete('mes');
+                  return next;
+                }, { replace: false })}>Ver conciliações</Button>
+              </Alert>
+            ) : null}
+            {section === 'conferencia' && reviewView === 'locais' ? (
+              <WorkSitesSection
+                onViewChange={setReviewView}
+                pendingOnly={searchParams.get('locais') === 'pendentes'}
+                onPendingOnlyChange={value => updateParam('locais', value ? 'pendentes' : undefined)}
               />
             ) : null}
             {section === 'conferencia' && reviewView === 'semana' ? (
@@ -261,6 +290,7 @@ export function EfetivoPage() {
       <EfetivoTutorial userKey={user?.id || ''} ready={Boolean(user) && canView} goToSection={setSection} triggerRef={tutorialTrigger} />
       <EfetivoPlanningNovelty userId={canView ? user?.id || '' : ''} />
       <AllocationReviewNovelty userId={user?.id || ''} enabled={canReview && section === 'conferencia'} />
+      <AllocationReviewLocationNovelty userId={user?.id || ''} enabled={canReview && section === 'conferencia' && reviewView === 'semana'} />
       <ProjectWorkflowNovelty userId={user?.id || ''} enabled={section === 'evolucao'} />
     </EfetivoAppShell>
   );

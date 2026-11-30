@@ -3,16 +3,19 @@ import type {
   AllocationReviewValue,
   AllocationReviewValueKind,
   ReviewDayView,
+  ReviewLocationFlag,
+  ReviewLocationState,
   ReviewProject,
+  ReviewPunchSource,
   ReviewRowView,
   SourceState
 } from '../../../api/allocationReview';
 
 // Apresentação da conferência semanal de alocação (feature 037).
 
-export type ReviewShowFilter = 'all' | 'pend' | 'todo';
+export type ReviewShowFilter = 'all' | 'pend' | 'todo' | 'gps';
 export type ReviewGroupMode = 'proj' | 'name';
-export type ReviewViewMode = 'semana' | 'mes';
+export type ReviewViewMode = 'semana' | 'mes' | 'locais';
 
 export const KIND_LABELS: Record<AllocationReviewValueKind, string> = {
   PROJECT: 'Projeto',
@@ -32,8 +35,68 @@ export const ABSENCE_ALERT_KINDS = new Set<AllocationReviewValueKind>(['FOLGA', 
 export const SOURCE_LABELS = { ponto: 'Ponto Mais', rdo: 'RDO', efetivo: 'Efetivo' } as const;
 export const SOURCE_STATE_LABELS: Record<SourceState, string> = { confirms: 'confirma', diverges: 'diverge', none: 'sem dado' };
 
+// Fonte "Localização" (feature 043).
+export const LOCATION_STATE_LABELS: Record<ReviewLocationState, string> = {
+  confirms: 'confirma',
+  diverges: 'diverge',
+  ambiguous: 'ambíguo',
+  inconclusive: 'inconclusivo',
+  no_gps: 'sem GPS',
+  unavailable: 'não disponível'
+};
+
+export const LOCATION_FLAG_LABELS: Record<ReviewLocationFlag, string> = {
+  NO_FIX: 'Sem GPS',
+  LOW_ACCURACY: 'Precisão baixa',
+  WHATSAPP: 'WhatsApp: confiança baixa',
+  DECLARED_ADDRESS: 'Endereço digitado pelo colaborador',
+  OFFLINE: 'Registrada offline',
+  ADJUSTMENT: 'Ajuste de ponto, sem localização',
+  PURGED: 'Coordenada removida após 90 dias'
+};
+
+export const PUNCH_SOURCE_LABELS: Record<ReviewPunchSource, string> = {
+  APP: 'app',
+  APP_OFFLINE: 'app offline',
+  WHATSAPP: 'WhatsApp',
+  ADJUSTMENT: 'ajuste de ponto',
+  OTHER: 'outra origem'
+};
+
+// Estado da fonte para o ícone das fontes (confirma/diverge/neutro).
+export function locationSourceState(state: ReviewLocationState | undefined): SourceState {
+  if (state === 'confirms') return 'confirms';
+  if (state === 'diverges') return 'diverges';
+  return 'none';
+}
+
+export function mapUrl(latitude: number | null, longitude: number | null) {
+  if (latitude == null || longitude == null || !Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
+  return `https://www.google.com/maps/search/?api=1&query=${latitude},${longitude}`;
+}
+
+export function formatDistance(meters: number | null | undefined) {
+  if (meters == null || !Number.isFinite(meters)) return null;
+  if (meters < 1000) return `${Math.round(meters / 10) * 10} m`;
+  const km = meters / 1000;
+  return `${km.toLocaleString('pt-BR', { maximumFractionDigits: km < 10 ? 1 : 0 })} km`;
+}
+
 export function parseShowFilter(value: string | null): ReviewShowFilter {
-  return value === 'pend' || value === 'todo' ? value : 'all';
+  return value === 'pend' || value === 'todo' || value === 'gps' ? value : 'all';
+}
+
+// Tom do estado da fonte Localização (feature 043) para selos e indicadores.
+export function locationStateTone(state: ReviewLocationState | undefined): 'success' | 'warning' | 'info' | 'neutral' {
+  if (state === 'confirms') return 'success';
+  if (state === 'diverges') return 'warning';
+  if (state === 'ambiguous') return 'info';
+  return 'neutral';
+}
+
+// Linha com algum dia em que a localização diverge da alocação (filtro "GPS diverge").
+export function rowHasGpsDivergence(row: { days: Array<{ location?: { state: ReviewLocationState }; locationState?: ReviewLocationState }> }) {
+  return row.days.some(day => (day.location?.state ?? day.locationState) === 'diverges');
 }
 
 // "Por nome" é o padrão; "Por projeto" é opcional.
@@ -42,7 +105,7 @@ export function parseGroupMode(value: string | null): ReviewGroupMode {
 }
 
 export function parseViewMode(value: string | null): ReviewViewMode {
-  return value === 'mes' ? 'mes' : 'semana';
+  return value === 'mes' || value === 'locais' ? value : 'semana';
 }
 
 export function parseYearMonth(value: string | null, fallbackDate: string) {
@@ -212,6 +275,7 @@ export function filterRows(rows: ReviewRowView[], show: ReviewShowFilter, query:
   return rows.filter(row => {
     if (show === 'pend' && row.pendingCount === 0) return false;
     if (show === 'todo' && row.confirmed) return false;
+    if (show === 'gps' && !rowHasGpsDivergence(row)) return false;
     return rowMatchesSearch(row, query, projectsById);
   });
 }
@@ -244,8 +308,9 @@ export function dayCellKey(collaboratorId: string, date: string) {
 }
 
 // Texto do tooltip dos pontinhos: o que cada fonte diz sobre a sugestão.
-export function sourcesText(day: Pick<ReviewDayView, 'sources'>) {
-  return `Ponto: ${SOURCE_STATE_LABELS[day.sources.ponto.state]}; RDO: ${SOURCE_STATE_LABELS[day.sources.rdo.state]}; Efetivo: ${SOURCE_STATE_LABELS[day.sources.efetivo.state]}`;
+export function sourcesText(day: Pick<ReviewDayView, 'sources'> & { location?: { state: ReviewLocationState } }) {
+  const location = day.location ? `; Localização: ${LOCATION_STATE_LABELS[day.location.state]}` : '';
+  return `Ponto: ${SOURCE_STATE_LABELS[day.sources.ponto.state]}; RDO: ${SOURCE_STATE_LABELS[day.sources.rdo.state]}; Efetivo: ${SOURCE_STATE_LABELS[day.sources.efetivo.state]}${location}`;
 }
 
 export function pendingText(day: Pick<ReviewDayView, 'pendingReason'>) {

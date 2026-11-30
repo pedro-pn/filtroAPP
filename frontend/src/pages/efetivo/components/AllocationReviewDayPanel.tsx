@@ -13,6 +13,7 @@ import type {
 } from '../../../api/allocationReview';
 import { Alert, Badge, Button, Field, Textarea } from '../../../components/ui/ds';
 import { Modal } from '../../../components/ui/Modal';
+import { AllocationReviewLocationSource } from './AllocationReviewLocationSource';
 import { SearchCombobox } from '../../../components/ui/SearchCombobox';
 import {
   ABSENCE_ALERT_KINDS,
@@ -62,6 +63,9 @@ function cnpjLabel(projectIds: string[], projectsById: Map<string, ReviewProject
   return values.length ? `CNPJ ${values.join(' · ')}` : 'CNPJ não cadastrado';
 }
 
+// Feature 043: opção cujo local contém, com exclusividade, batida confiável do dia.
+const GPS_TAG = 'GPS aqui';
+
 function buildChoiceOptions(day: ReviewDayView, projectsById: Map<string, ReviewProject>): ChoiceOption[] {
   const options = new Map<string, ChoiceOption>();
   const push = (value: AllocationReviewValue | null, tag: string) => {
@@ -91,6 +95,8 @@ function buildChoiceOptions(day: ReviewDayView, projectsById: Map<string, Review
   for (const id of day.sources.efetivo.projectIds) push({ kind: 'PROJECT', projectIds: [id] }, 'pelo Efetivo');
   if (day.sources.manualProjectIds.length) push({ kind: 'PROJECT', projectIds: day.sources.manualProjectIds }, 'ajuste manual');
   for (const id of day.candidateProjectIds) push({ kind: 'PROJECT', projectIds: [id] }, 'nas fontes');
+  for (const id of day.location?.gpsProjectIds || []) push({ kind: 'PROJECT', projectIds: [id] }, GPS_TAG);
+  if (day.location?.gpsSede) push({ kind: 'SEDE', projectIds: [] }, GPS_TAG);
   for (const kind of IDLE_KINDS) push({ kind, projectIds: [] }, '');
   const list = [...options.values()].map(option => ({ ...option, tags: option.tags.filter(Boolean) }));
   list.push({ key: 'TRAVEL_OTHER', value: null, label: 'Viagem para outro projeto…', detail: null, tags: [], special: 'TRAVEL_OTHER' });
@@ -252,7 +258,8 @@ export function AllocationReviewDayPanel({ open, row, day, weekClosed, projects,
           {efetivo.projectIds.length ? `Alocado em ${projectsLabel(efetivo.projectIds, projectsById)}` : 'Sem alocação planejada'}
           {absence ? ` · ${KIND_LABELS[(absence.type === 'FADIGA_OFFSHORE' || absence.type === 'ASO' ? 'AFASTAMENTO' : absence.type) as AllocationReviewKind] || absence.type} cadastrada` : ''}
         </SourceLine>
-        <p className="allocation-review-panel__hint">Horário de entrada e saída não fica guardado no app; só as horas e as etiquetas do ponto.</p>
+        <AllocationReviewLocationSource location={day.location} projectsById={projectsById} />
+        <p className="allocation-review-panel__hint">As horas do dia vêm do Ponto Mais; a Localização mostra o horário e o local de cada batida desde 25/11/2026.</p>
       </section>
 
       <form id="allocation-review-day-form" className="efetivo-dialog-form" noValidate onSubmit={handleSubmit(submit)}>
@@ -265,7 +272,7 @@ export function AllocationReviewDayPanel({ open, row, day, weekClosed, projects,
                   aria-describedby={choice === option.key && option.value?.kind === 'FALTA' && faltaDaysWithPoint.length ? 'allocation-review-falta-warning' : undefined} />
                 <span className="allocation-review-option__label">
                   {option.label}
-                  {option.tags.map(tag => <Badge key={tag} tone="brand">{tag}</Badge>)}
+                  {option.tags.map(tag => <Badge key={tag} tone={tag === GPS_TAG ? 'info' : 'brand'}>{tag}</Badge>)}
                 </span>
                 {option.detail ? <span className="allocation-review-option__detail">{option.detail}</span> : null}
               </label>

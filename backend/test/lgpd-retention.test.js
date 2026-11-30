@@ -35,7 +35,7 @@ function collaboratorTx({ collaborator, aggregates = [], hold = null }) {
   });
   const tx = {};
   for (const model of ['collaborator', 'collaboratorAbsence', 'pontoNameAlias', 'pontoExternalEmployeeLink',
-    'pontoPeriodSummary', 'conectaRhAggregate', 'dataRetentionHold']) tx[model] = record(model);
+    'pontoPeriodSummary', 'pontoPunchLocation', 'conectaRhAggregate', 'dataRetentionHold']) tx[model] = record(model);
   return { tx, calls };
 }
 
@@ -65,7 +65,10 @@ test('collaborator with EPI or RDO history keeps name/CPF but loses contacts, si
   const result = await anonymizeCollaborator(tx, 'c1', { now: NOW });
 
   assert.deepEqual(result, { keepIdentity: true, absencesDeleted: 2, pontoAliasesDeleted: 4,
-    pontoSummariesAnonymized: 0, conectaAggregatesRedacted: 2 });
+    pontoSummariesAnonymized: 0, punchLocationsDeleted: 2, conectaAggregatesRedacted: 2 });
+  // Feature 043: o resumo derivado das batidas segue o ciclo do colaborador.
+  const punches = calls.find(([model, action]) => model === 'pontoPunchLocation' && action === 'deleteMany')[2];
+  assert.deepEqual(punches, { where: { collaboratorId: 'c1' } });
   const update = calls.find(([model, action]) => model === 'collaborator' && action === 'update')[2];
   assert.deepEqual(update.data, { email: null, efetivoNote: null, signatureImage: null, privacyAnonymizedAt: NOW });
   assert.equal(calls.some(([model]) => model === 'pontoPeriodSummary'), false);
@@ -132,13 +135,15 @@ test('collaborator retention runs one transaction per collaborator and totals th
     pontoNameAlias: { deleteMany: async () => ({ count: 0 }) },
     pontoExternalEmployeeLink: { deleteMany: async () => ({ count: 0 }) },
     pontoPeriodSummary: { updateMany: async () => ({ count: 5 }) },
+    pontoPunchLocation: { deleteMany: async () => ({ count: 3 }) },
     dataRetentionHold: { findMany: async () => [], findUnique: async () => null },
     $transaction: async callback => callback(prismaClient)
   };
   let locks = 0;
   const totals = await runCollaboratorRetention({ prismaClient, now: NOW, batchSize: 10, lock: async () => { locks += 1; } });
   assert.deepEqual(totals, { collaboratorsAnonymized: 2, collaboratorsIdentityKept: 1, collaboratorAbsencesDeleted: 2,
-    pontoAliasesDeleted: 0, pontoSummariesAnonymized: 5, conectaAggregatesRedacted: 0, collaboratorBatches: 1 });
+    pontoAliasesDeleted: 0, pontoSummariesAnonymized: 5, pontoPunchLocationsDeleted: 6, conectaAggregatesRedacted: 0,
+    collaboratorBatches: 1 });
   assert.equal(locks, 2);
 });
 
