@@ -1,4 +1,4 @@
-import type { ReviewViewMode } from './allocationReviewPresentation';
+import type { ReviewViewMode } from './allocationReviewParams';
 
 // Peças comuns às visões de semana e de mês da conferência de alocação.
 

@@ -44,6 +44,7 @@ O NewRDO é um SaaS B2B de gestão de relatórios diários de obras (RDO) com m�
 | `ClientReportReview` | `ipAddress`, `userAgent` | Na revisão do cliente | Banco de dados |
 | `SatisfactionSurvey` | `submittedIp`, `submittedUserAgent` | No envio da pesquisa | Banco de dados |
 | `ReportAuditLog` | `ipAddress`, `userAgent` | Em ações de auditoria do relatório | Banco de dados |
+| `PontoPunchLocation` | `latitude`, `longitude`, `accuracyM`, `detectedAddress`, `declaredAddress`, `city` | Na sincronização com o VR Ponto Mais (GPS de cada batida) | Banco de dados; coordenada e endereços expurgados após 90 dias, ficam cidade e `retainedSummary` (local casado e distância) |
 
 ### 2.3 Dados de assinatura (pessoais comuns)
 
@@ -492,6 +493,7 @@ Legenda: `[ ]` pendente, `[x]` concluído. Manter este checklist no repositório
 - [x] Aplicar a regra de 2 anos das respostas de pesquisa (`lib/privacy/survey-retention.js`), atrás de `SURVEY_RESPONSE_RETENTION_ENABLED`.
 - [x] Remover fotos e anexos dos RDOs 10 anos após o encerramento do projeto (`lib/privacy/project-file-retention.js`), atrás de `PROJECT_FILE_RETENTION_ENABLED`, mantendo PDFs emitidos/assinados e respeitando as exceções.
 - [x] Exceções (legal hold) por projeto ou colaborador no painel de Operações (`/api/operations/retention-holds`, só administrador).
+- [x] Expurgar coordenada e endereços das batidas de ponto após 90 dias (`lib/pontomais/punch-locations.js`, manutenção diária do job do Ponto Mais, sem depender de `DATA_RETENTION_JOB_ENABLED`), mantendo cidade e o resumo derivado e respeitando `DataRetentionHold`; a anonimização do colaborador apaga as batidas (feature 043).
 
 **Execução manual:** em homologação/produção, executar `npm run retention:dry-run` para contagens (a saída inclui o bloco `lgpd` com as contagens de colaboradores e pesquisas e o estado das flags) e `npm run retention:apply` para aplicar anonimização/limpeza não destrutiva. Para excluir rascunhos antigos, usar somente execução operacional explícita com backup: `npm run retention:apply -- --delete-abandoned-drafts`.
 

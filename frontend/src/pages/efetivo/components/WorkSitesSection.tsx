@@ -16,7 +16,7 @@ import { useConfirmDialog } from '../../../components/ui/useConfirmDialog';
 import { useUsefulQueryContent } from '../../../observability/useUsefulContent';
 import { AllocationReviewViewToggle } from './AllocationReviewShared';
 import { mapUrl } from './allocationReviewPresentation';
-import type { ReviewViewMode } from './allocationReviewPresentation';
+import type { ReviewViewMode } from './allocationReviewParams';
 import { WorkSiteFormModal, type WorkSiteFormTarget } from './WorkSiteFormModal';
 import { WorkSiteReconciliationModal } from './WorkSiteReconciliationModal';
 import {

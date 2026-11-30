@@ -9,10 +9,10 @@ import {
   locationSourceState,
   locationStateTone,
   mapUrl,
-  parseShowFilter,
   PUNCH_SOURCE_LABELS,
   rowHasGpsDivergence
 } from '../src/pages/efetivo/components/allocationReviewPresentation.ts';
+import { parseShowFilter } from '../src/pages/efetivo/components/allocationReviewParams.ts';
 
 // Fonte "Localização" da conferência (feature 043). Coordenadas fictícias.
 

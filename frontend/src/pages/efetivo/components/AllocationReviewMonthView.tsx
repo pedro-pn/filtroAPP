@@ -19,10 +19,9 @@ import {
   projectShortLabel,
   rowHasGpsDivergence,
   rowMatchesSearch,
-  valueText,
-  type ReviewShowFilter,
-  type ReviewViewMode
+  valueText
 } from './allocationReviewPresentation';
+import type { ReviewShowFilter, ReviewViewMode } from './allocationReviewParams';
 import './AllocationReviewBoard.css';
 
 interface Props {

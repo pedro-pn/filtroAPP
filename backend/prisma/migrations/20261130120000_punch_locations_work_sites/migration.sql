@@ -187,3 +187,25 @@ ALTER TABLE "WorkSiteReconciliation" ADD CONSTRAINT "WorkSiteReconciliation_proj
 -- AddForeignKey
 ALTER TABLE "WorkSiteReconciliation" ADD CONSTRAINT "WorkSiteReconciliation_siteId_fkey" FOREIGN KEY ("siteId") REFERENCES "WorkSiteLocation"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
+
+-- Feature 043: as tabelas novas entram no contrato compartilhado de revisão das leituras
+-- derivadas (a semana e o mês da conferência carregam a localização).
+CREATE TRIGGER performance_read_revision
+AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ON public."PontoPunchLocation"
+FOR EACH STATEMENT EXECUTE FUNCTION public.bump_performance_read_revision();
+
+CREATE TRIGGER performance_read_revision
+AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ON public."WorkSiteLocation"
+FOR EACH STATEMENT EXECUTE FUNCTION public.bump_performance_read_revision();
+
+CREATE TRIGGER performance_read_revision
+AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ON public."WorkSiteLocationEvent"
+FOR EACH STATEMENT EXECUTE FUNCTION public.bump_performance_read_revision();
+
+CREATE TRIGGER performance_read_revision
+AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ON public."WorkSiteObservation"
+FOR EACH STATEMENT EXECUTE FUNCTION public.bump_performance_read_revision();
+
+CREATE TRIGGER performance_read_revision
+AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ON public."WorkSiteReconciliation"
+FOR EACH STATEMENT EXECUTE FUNCTION public.bump_performance_read_revision();

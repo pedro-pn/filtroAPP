@@ -13,14 +13,12 @@ import { addDateOnlyDays, parseDateOnly, todayDateOnly } from '../../utils/calen
 import { groupJobRoles } from '../../utils/jobRoleDisplay';
 import { parsePlanningSection, setPlanningSectionParams, type EfetivoPlanningSection } from '../../utils/planningNavigation';
 import { PROJECT_KANBAN_STAGES, type ProjectKanbanStage } from '../../utils/projectWorkflow';
-import { parseGroupMode, parseShowFilter, parseViewMode, parseWeekStart, parseYearMonth } from './components/allocationReviewPresentation';
+import { parseGroupMode, parseShowFilter, parseViewMode, parseWeekStart, parseYearMonth } from './components/allocationReviewParams';
 import { EfetivoAppShell, type EfetivoSectionDefinition } from './EfetivoAppShell';
 import { EfetivoPlanningNovelty } from './EfetivoPlanningNovelty';
 import { EfetivoSectionNavigation } from './EfetivoSectionNavigation';
 import { EfetivoTutorial } from './EfetivoTutorial';
 import { ProjectWorkflowNovelty } from './ProjectWorkflowNovelty';
-import { AllocationReviewLocationNovelty } from './AllocationReviewLocationNovelty';
-import { AllocationReviewNovelty } from './AllocationReviewNovelty';
 import { canReviewAllocation, canViewEfetivoModule } from '../../utils/allocationReviewAccess';
 import './efetivo.css';
 import './EfetivoPage.ds.css';
@@ -33,6 +31,9 @@ const AdministrationBoard = lazy(() => import('./components/AdministrationBoard'
 const AllocationReviewBoard = lazy(() => import('./components/AllocationReviewBoard').then(module => ({ default: module.AllocationReviewBoard })));
 const AllocationReviewMonthView = lazy(() => import('./components/AllocationReviewMonthView').then(module => ({ default: module.AllocationReviewMonthView })));
 const WorkSitesSection = lazy(() => import('./components/WorkSitesSection').then(module => ({ default: module.WorkSitesSection })));
+// Tutoriais da Conferência: só carregam quando a seção está aberta para quem confere.
+const AllocationReviewNovelty = lazy(() => import('./AllocationReviewNovelty').then(module => ({ default: module.AllocationReviewNovelty })));
+const AllocationReviewLocationNovelty = lazy(() => import('./AllocationReviewLocationNovelty').then(module => ({ default: module.AllocationReviewLocationNovelty })));
 const AvailabilityBoard = lazy(() => import('./components/AvailabilityBoard').then(module => ({ default: module.AvailabilityBoard })));
 const CollaboratorsBoard = lazy(() => import('./components/CollaboratorsBoard').then(module => ({ default: module.CollaboratorsBoard })));
 const OperationalCalendar = lazy(() => import('./components/OperationalCalendar').then(module => ({ default: module.OperationalCalendar })));
@@ -289,8 +290,12 @@ export function EfetivoPage() {
       </main>
       <EfetivoTutorial userKey={user?.id || ''} ready={Boolean(user) && canView} goToSection={setSection} triggerRef={tutorialTrigger} />
       <EfetivoPlanningNovelty userId={canView ? user?.id || '' : ''} />
-      <AllocationReviewNovelty userId={user?.id || ''} enabled={canReview && section === 'conferencia'} />
-      <AllocationReviewLocationNovelty userId={user?.id || ''} enabled={canReview && section === 'conferencia' && reviewView === 'semana'} />
+      {canReview && section === 'conferencia' ? (
+        <Suspense fallback={null}>
+          <AllocationReviewNovelty userId={user?.id || ''} enabled />
+          <AllocationReviewLocationNovelty userId={user?.id || ''} enabled={reviewView === 'semana'} />
+        </Suspense>
+      ) : null}
       <ProjectWorkflowNovelty userId={user?.id || ''} enabled={section === 'evolucao'} />
     </EfetivoAppShell>
   );

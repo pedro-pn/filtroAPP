@@ -10,12 +10,12 @@ import type {
   ReviewRowView,
   SourceState
 } from '../../../api/allocationReview';
+// Parsers da URL e datas da semana ficam em allocationReviewParams: a página do Efetivo os
+// importa sem carregar esta apresentação, que só vem com as telas da conferência.
+import type { ReviewGroupMode, ReviewShowFilter } from './allocationReviewParams';
 
 // Apresentação da conferência semanal de alocação (feature 037).
 
-export type ReviewShowFilter = 'all' | 'pend' | 'todo' | 'gps';
-export type ReviewGroupMode = 'proj' | 'name';
-export type ReviewViewMode = 'semana' | 'mes' | 'locais';
 
 export const KIND_LABELS: Record<AllocationReviewValueKind, string> = {
   PROJECT: 'Projeto',
@@ -82,10 +82,6 @@ export function formatDistance(meters: number | null | undefined) {
   return `${km.toLocaleString('pt-BR', { maximumFractionDigits: km < 10 ? 1 : 0 })} km`;
 }
 
-export function parseShowFilter(value: string | null): ReviewShowFilter {
-  return value === 'pend' || value === 'todo' || value === 'gps' ? value : 'all';
-}
-
 // Tom do estado da fonte Localização (feature 043) para selos e indicadores.
 export function locationStateTone(state: ReviewLocationState | undefined): 'success' | 'warning' | 'info' | 'neutral' {
   if (state === 'confirms') return 'success';
@@ -97,20 +93,6 @@ export function locationStateTone(state: ReviewLocationState | undefined): 'succ
 // Linha com algum dia em que a localização diverge da alocação (filtro "GPS diverge").
 export function rowHasGpsDivergence(row: { days: Array<{ location?: { state: ReviewLocationState }; locationState?: ReviewLocationState }> }) {
   return row.days.some(day => (day.location?.state ?? day.locationState) === 'diverges');
-}
-
-// "Por nome" é o padrão; "Por projeto" é opcional.
-export function parseGroupMode(value: string | null): ReviewGroupMode {
-  return value === 'proj' ? 'proj' : 'name';
-}
-
-export function parseViewMode(value: string | null): ReviewViewMode {
-  return value === 'mes' || value === 'locais' ? value : 'semana';
-}
-
-export function parseYearMonth(value: string | null, fallbackDate: string) {
-  if (value && /^\d{4}-(0[1-9]|1[0-2])$/.test(value)) return value;
-  return fallbackDate.slice(0, 7);
 }
 
 export function addMonths(yearMonth: string, months: number) {
@@ -144,31 +126,6 @@ const DAY_MS = 86400000;
 
 function utc(dateKey: string) {
   return new Date(`${dateKey}T00:00:00.000Z`);
-}
-
-export function mondayOf(dateKey: string) {
-  const date = utc(dateKey);
-  const weekday = date.getUTCDay();
-  const offset = weekday === 0 ? 6 : weekday - 1;
-  return new Date(date.getTime() - offset * DAY_MS).toISOString().slice(0, 10);
-}
-
-export function addWeeks(weekStart: string, weeks: number) {
-  return new Date(utc(weekStart).getTime() + weeks * 7 * DAY_MS).toISOString().slice(0, 10);
-}
-
-export function todaySaoPaulo(now = new Date()) {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
-}
-
-// Por padrão abre a última semana encerrada, que é a que o responsável confere.
-export function defaultWeekStart(now = new Date()) {
-  return addWeeks(mondayOf(todaySaoPaulo(now)), -1);
-}
-
-export function parseWeekStart(value: string | null, now = new Date()) {
-  if (value && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(utc(value).getTime())) return mondayOf(value);
-  return defaultWeekStart(now);
 }
 
 export function isoWeekNumber(weekStart: string) {

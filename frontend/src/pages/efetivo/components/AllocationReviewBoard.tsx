@@ -25,8 +25,8 @@ import { AllocationReviewBulkBar } from './AllocationReviewBulkBar';
 import { AllocationReviewDayPanel } from './AllocationReviewDayPanel';
 import { AllocationReviewLegend, AllocationReviewViewToggle } from './AllocationReviewShared';
 import { gridCellKey, useAllocationReviewGrid } from './useAllocationReviewGrid';
+import { addWeeks, type ReviewGroupMode, type ReviewShowFilter, type ReviewViewMode } from './allocationReviewParams';
 import {
-  addWeeks,
   cellDisplay,
   dayCellKey,
   filterRows,
@@ -37,10 +37,7 @@ import {
   pendingText,
   sourcesText,
   valueText,
-  weekRangeLabel,
-  type ReviewGroupMode,
-  type ReviewShowFilter,
-  type ReviewViewMode
+  weekRangeLabel
 } from './allocationReviewPresentation';
 import './AllocationReviewBoard.css';
 
