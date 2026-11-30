@@ -24,7 +24,7 @@ import { ProjectWorkflowCategory } from './ProjectWorkflowCategory';
 import { ProjectWorkflowBooleanChoice } from './ProjectWorkflowBooleanChoice';
 import { ProjectWorkflowIcon } from './ProjectWorkflowIcon';
 import { ProjectWorkflowStatusToggle } from './ProjectWorkflowStatusToggle';
-import { initialsOf } from '../../../utils/projectWorkflowPresentation';
+import { initialsOf, preJobAwaitingCompletionConfirmation } from '../../../utils/projectWorkflowPresentation';
 import { CollaboratorSkillTags } from '../../../components/efetivo/CollaboratorSkillTags';
 
 function sectionProgress(workflow: ProjectWorkflow, key: 'D15_TEAM' | 'D15_CLIENT' | 'D15_EQUIPMENT' | 'D15_MATERIALS' | 'D15_PRE_JOB' | 'D15_TRAVEL' | 'D15_QSMS') {
@@ -145,57 +145,117 @@ export function ProjectWorkflowEquipmentPreparation({ workflow, saving, onPatch 
   );
 }
 
+// A realização nunca é preenchida sozinha: a data agendada vira apenas a sugestão, e a pessoa confirma que o
+// pré-job aconteceu nela ou informa a data real. Ambas as datas continuam editáveis depois de registradas.
 export function ProjectWorkflowPreJobPanel({ workflow, saving, onPatch }: {
   workflow: ProjectWorkflow;
   saving: boolean;
   onPatch: (payload: ProjectWorkflowPatch) => void;
 }) {
+  const preJob = workflow.preJob;
   const progress = sectionProgress(workflow, 'D15_PRE_JOB');
   const complete = progress.total > 0 && progress.percentage === 100;
+  const today = todayDateOnly();
+  const disabled = saving || !preJob.canEdit || preJob.notApplicable;
+  const awaitingConfirmation = preJobAwaitingCompletionConfirmation(preJob, today);
+  const scheduledInFuture = Boolean(preJob.scheduledDate && preJob.scheduledDate > today);
+  const [informingOtherDate, setInformingOtherDate] = useState(false);
+  const [otherDate, setOtherDate] = useState('');
+  useEffect(() => {
+    setInformingOtherDate(false);
+    setOtherDate('');
+  }, [preJob.scheduledDate, preJob.completedDate, preJob.notApplicable]);
+  const patch = (fields: { scheduledDate?: string | null; completedDate?: string | null; notApplicable?: boolean }) => onPatch({ action: 'pre_job', version: workflow.version, ...fields });
+  const status = preJob.notApplicable ? 'Não aplicável' : awaitingConfirmation ? 'Confirmar realização' : preparationStatusLabel(progress);
+  const completionStatus = preJob.completedDate ? 'Realizado' : awaitingConfirmation ? 'Confirmar data' : preJob.scheduledDate ? 'Aguardando a data' : 'Aguardando agendamento';
   return (
     <ProjectWorkflowCategory
       title="Pré-job"
-      description="Registre o agendamento e a realização ou marque como não aplicável. Cada alteração é salva automaticamente."
+      description="Informe a data agendada e confirme a data em que o pré-job foi realizado, ou marque como não aplicável. Cada alteração é salva automaticamente."
       area="Operações"
       progress={progress}
-      status={workflow.preJob.notApplicable ? 'Não aplicável' : preparationStatusLabel(progress)}
+      status={status}
       complete={complete}
       data-project-workflow-pre-job
     >
-      <div className="project-workflow-client-release-fields">
+      <div className="project-workflow-pre-job-not-applicable">
         <ProjectWorkflowStatusToggle
-          checked={workflow.preJob.notApplicable}
-          disabled={saving || !workflow.preJob.canEdit}
+          checked={preJob.notApplicable}
+          disabled={saving || !preJob.canEdit}
           label="Não aplicável"
-          onChange={notApplicable => onPatch({
-            action: 'pre_job',
-            version: workflow.version,
-            notApplicable
-          })}
-        />
-        <ProjectWorkflowStatusToggle
-          checked={Boolean(workflow.preJob.scheduledDate)}
-          disabled={saving || !workflow.preJob.canEdit || workflow.preJob.notApplicable}
-          label={`Agendado${workflow.preJob.scheduledDate ? ` em ${displayDateOnly(workflow.preJob.scheduledDate)}` : ''}`}
-          onChange={checked => onPatch({
-            action: 'pre_job',
-            version: workflow.version,
-            scheduledDate: checked ? todayDateOnly() : null,
-            ...(checked ? {} : { completedDate: null })
-          })}
-        />
-        <ProjectWorkflowStatusToggle
-          checked={Boolean(workflow.preJob.completedDate)}
-          disabled={saving || !workflow.preJob.canEdit || workflow.preJob.notApplicable || !workflow.preJob.scheduledDate}
-          label={`Realizado${workflow.preJob.completedDate ? ` em ${displayDateOnly(workflow.preJob.completedDate)}` : ''}`}
-          onChange={checked => onPatch({
-            action: 'pre_job',
-            version: workflow.version,
-            completedDate: checked ? todayDateOnly() : null
-          })}
+          onChange={notApplicable => patch({ notApplicable })}
         />
       </div>
-      {workflow.preJob.canEdit ? <small className="project-workflow-autosave-label">Salvamento automático</small> : null}
+      {preJob.notApplicable ? null : (
+        <div className="project-workflow-client-release-list">
+          <article className={`project-workflow-client-attendance${preJob.scheduledDate ? ' is-complete' : ''}`} data-project-workflow-pre-job-schedule>
+            <header><div><strong>Agendamento</strong><span>Data prevista para o pré-job.</span></div><span>{preJob.scheduledDate ? 'Agendado' : 'Pendente'}</span></header>
+            <div className="project-workflow-client-release-fields">
+              <div className="field-group">
+                <label htmlFor="workflow-pre-job-scheduled-date">Data agendada</label>
+                <DateInput
+                  id="workflow-pre-job-scheduled-date"
+                  value={preJob.scheduledDate || ''}
+                  max={preJob.completedDate || undefined}
+                  disabled={disabled}
+                  // Sem agendamento não há realização: limpar a data agendada limpa também a realizada.
+                  onCommit={value => patch(value ? { scheduledDate: value } : { scheduledDate: null, completedDate: null })}
+                />
+              </div>
+            </div>
+          </article>
+
+          <article className={`project-workflow-client-attendance${preJob.completedDate ? ' is-complete' : ''}${awaitingConfirmation ? ' is-awaiting-confirmation' : ''}`} data-project-workflow-pre-job-completion>
+            <header><div><strong>Realização</strong><span>Data em que o pré-job aconteceu de fato.</span></div><span>{completionStatus}</span></header>
+            {preJob.completedDate ? (
+              <div className="project-workflow-client-release-fields">
+                <div className="field-group">
+                  <label htmlFor="workflow-pre-job-completed-date">Data da realização</label>
+                  <DateInput
+                    id="workflow-pre-job-completed-date"
+                    value={preJob.completedDate}
+                    min={preJob.scheduledDate || undefined}
+                    max={today}
+                    disabled={disabled}
+                    onCommit={value => patch({ completedDate: value || null })}
+                  />
+                </div>
+              </div>
+            ) : !preJob.scheduledDate ? (
+              <p className="project-workflow-category-note">Informe a data agendada para registrar a realização.</p>
+            ) : scheduledInFuture ? (
+              <p className="project-workflow-category-note">Quando chegar {displayDateOnly(preJob.scheduledDate)}, confirme aqui se o pré-job aconteceu nessa data. Se ele for antecipado ou adiado, ajuste a data agendada.</p>
+            ) : informingOtherDate ? (
+              <div className="project-workflow-client-attendance-fields">
+                <div className="field-group">
+                  <label htmlFor="workflow-pre-job-real-date">Data real da realização</label>
+                  <input id="workflow-pre-job-real-date" type="date" value={otherDate} min={preJob.scheduledDate} max={today} disabled={disabled} onChange={event => setOtherDate(event.target.value)} />
+                </div>
+                <div className="project-workflow-pre-job-actions">
+                  <Button type="button" variant="secondary" disabled={disabled || !otherDate} onClick={() => patch({ completedDate: otherDate })}>Salvar data</Button>
+                  <Button type="button" variant="mini" disabled={disabled} onClick={() => setInformingOtherDate(false)}>Cancelar</Button>
+                </div>
+              </div>
+            ) : (
+              <div className="project-workflow-commercial-schedule-choice">
+                <span>O pré-job estava agendado para <strong>{displayDateOnly(preJob.scheduledDate)}</strong>. Ele foi realizado nessa data?</span>
+                <ProjectWorkflowBooleanChoice
+                  value={null}
+                  label="O pré-job foi realizado na data agendada?"
+                  yesLabel="Sim, nessa data"
+                  noLabel="Não, informar a data real"
+                  disabled={disabled}
+                  onSelect={sameDate => {
+                    if (sameDate) patch({ completedDate: preJob.scheduledDate });
+                    else setInformingOtherDate(true);
+                  }}
+                />
+              </div>
+            )}
+          </article>
+        </div>
+      )}
+      {preJob.canEdit ? <small className="project-workflow-autosave-label">Salvamento automático</small> : null}
     </ProjectWorkflowCategory>
   );
 }

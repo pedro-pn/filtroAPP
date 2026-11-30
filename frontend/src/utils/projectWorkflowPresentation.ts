@@ -17,6 +17,15 @@ export const PROJECT_WORKFLOW_AREA_ICONS: Record<string, ProjectWorkflowIconName
   'Qualidade': 'award'
 };
 
+// A data agendada do pré-job é só a previsão (ele pode ser adiado ou antecipado): passada essa data sem realização
+// registrada, pedimos que alguém confirme quando ele aconteceu de fato, em vez de assumir a data agendada.
+export function preJobAwaitingCompletionConfirmation(
+  preJob: { notApplicable: boolean; scheduledDate: string | null; completedDate: string | null },
+  today: string
+) {
+  return !preJob.notApplicable && Boolean(preJob.scheduledDate) && !preJob.completedDate && (preJob.scheduledDate as string) <= today;
+}
+
 export function initialsOf(name: string | null | undefined) {
   const parts = (name || '').trim().split(/\s+/).filter(Boolean);
   if (!parts.length) return '?';

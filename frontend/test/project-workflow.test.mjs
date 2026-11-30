@@ -244,8 +244,14 @@ test('Preparação acompanha equipe nominal e liberações do cliente com salvam
   assert.match(schema, /Material separado/);
   assert.match(panel, /Disponível em estoque/);
   assert.match(panel, /preparation_item_check/);
-  assert.match(panel, /Agendado\$\{workflow\.preJob\.scheduledDate/);
-  assert.match(panel, /Realizado\$\{workflow\.preJob\.completedDate/);
+  // Pré-job: datas editáveis; a realização nunca é preenchida sozinha com a data do clique nem com a agendada
+  assert.match(panel, /<DateInput\s+id="workflow-pre-job-scheduled-date"/);
+  assert.match(panel, /<DateInput\s+id="workflow-pre-job-completed-date"/);
+  assert.match(panel, /Ele foi realizado nessa data\?/);
+  assert.match(panel, /Não, informar a data real/);
+  assert.doesNotMatch(panel, /completedDate: checked \? todayDateOnly\(\)/);
+  assert.match(panel, /preJobAwaitingCompletionConfirmation\(preJob, today\)/);
+  assert.match(modal, /Confirmar a data da realização/);
   assert.match(panel, /Hospedagem solicitada/);
   assert.match(panel, /Hospedagem confirmada/);
   assert.match(panel, /Transporte da equipe definido/);
@@ -531,7 +537,7 @@ test('campos de data com salvamento automático só confirmam datas completas e 
   assert.match(dateInput, /validity\.badInput/);
   assert.match(dateInput, /onCommit/);
   assert.match(efetivoPage, /<DateInput id="efetivo-position-date-control"/);
-  assert.match(preparation, /Agendado\$\{workflow\.preJob\.scheduledDate/);
+  assert.match(preparation, /<DateInput\s+id="workflow-pre-job-scheduled-date"/);
   assert.match(preparation, /<DateInput id="workflow-freight-departure-date"/);
   const settings = modal.slice(modal.indexOf('function WorkflowSettingsForm('), modal.indexOf('function DemobilizationDatesForm('));
   assert.match(settings, /<ProjectWorkflowCategory[\s\S]*title="Responsáveis e cronograma"/);
