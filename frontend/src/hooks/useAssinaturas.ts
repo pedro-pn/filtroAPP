@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import {
+  applySignatureDocumentsBulkAction,
   archiveSignatureDocument,
   cancelSignatureDocument,
   createSignatureDocument,
@@ -18,6 +19,7 @@ import {
   restoreArchivedSignatureDocument,
   restoreDeletedSignatureDocument,
   revokeSignatureInvite,
+  type SignatureBulkAction,
   type SignatureField,
   type SignatureSigner
 } from '../api/assinaturas';
@@ -92,6 +94,14 @@ export function useAssinaturaMutations() {
     restoreDeleted: useMutation({
       mutationFn: ({ id }: { id: string }) => restoreDeletedSignatureDocument(id),
       onSuccess: (_result, variables) => invalidate(variables.id)
+    }),
+    bulkAction: useMutation({
+      mutationFn: ({ action, documentIds }: { action: SignatureBulkAction; documentIds: string[] }) => applySignatureDocumentsBulkAction(action, documentIds),
+      onSettled: () => Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['assinaturas', 'list'] }),
+        queryClient.invalidateQueries({ queryKey: ['assinaturas', 'doc'] }),
+        queryClient.invalidateQueries({ queryKey: ['assinaturas', 'batch'] })
+      ])
     })
   };
 }

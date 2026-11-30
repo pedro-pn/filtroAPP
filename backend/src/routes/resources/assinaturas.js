@@ -16,8 +16,11 @@ import {
 import { resendInviteEmail, sendInviteEmail } from '../../lib/assinaturas/notifications.js';
 import { renderPage, renderSignedPage } from '../../lib/assinaturas/preview.js';
 import {
+  applyBulkDocumentAction,
   archiveDocument,
+  BULK_DOCUMENT_ACTIONS,
   cancelDocument,
+  MAX_BULK_DOCUMENTS,
   getDocument,
   listAudit,
   listDocuments,
@@ -88,6 +91,10 @@ const publicSignSchema = z.strictObject({
   privacyNoticeVersion: z.string().trim().min(1)
 });
 const cancelSchema = z.strictObject({ reason: z.string().trim().max(500).optional() });
+const bulkActionSchema = z.strictObject({
+  action: z.enum(BULK_DOCUMENT_ACTIONS),
+  documentIds: z.array(z.string().trim().min(1).max(64)).min(1).max(MAX_BULK_DOCUMENTS)
+});
 
 function publicHeaders(_req, res, next) {
   res.setHeader('Cache-Control', 'no-store');
@@ -218,6 +225,11 @@ defineRoute(router, opsRoute('GET /documentos', { tag: 'assinaturas', summary: '
     limit: req.query.limit
   });
   return res.json(result);
+}));
+
+// Só o proprietário arquiva, restaura ou exclui; documento alheio volta em `failed` como não encontrado.
+defineRoute(router, opsRoute('POST /documentos/acoes-em-lote', { tag: 'assinaturas', summary: 'Assinaturas avulsas: Arquivar, restaurar ou excluir vários documentos', body: bulkActionSchema, responses: { 200: jsonResponseSchema }, errors: [400, 401, 403] }), asyncHandler(async (req, res) => {
+  return res.json(await applyBulkDocumentAction(prisma, ownerId(req), bulkActionSchema.parse(req.body)));
 }));
 
 defineRoute(router, opsRoute('POST /documentos', { tag: 'assinaturas', summary: 'Assinaturas avulsas: Criar documento', body: uploadSchema, responses: { 201: jsonResponseSchema }, errors: [400, 401, 403] }), raw({ type: 'application/pdf', limit: `${env.assinaturasMaxPdfMb}mb` }), asyncHandler(async (req, res) => {
