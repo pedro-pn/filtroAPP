@@ -133,6 +133,8 @@ export async function anonymizeCollaborator(tx, collaboratorId, { now = new Date
       where: { collaboratorId: collaborator.id },
       data: { rawName: label, normalizedName: label.toLowerCase(), registrationNumber: null, externalEmployeeId: null }
     });
+  // Feature 043: o resumo derivado da localização das batidas segue o ciclo do colaborador.
+  const punchLocations = await tx.pontoPunchLocation.deleteMany({ where: { collaboratorId: collaborator.id } });
 
   let conectaAggregates = 0;
   const person = collaborator.conectaPerson;
@@ -160,6 +162,7 @@ export async function anonymizeCollaborator(tx, collaboratorId, { now = new Date
     absencesDeleted: absences.count,
     pontoAliasesDeleted: aliases.count + externalLinks.count,
     pontoSummariesAnonymized: pontoSummaries.count,
+    punchLocationsDeleted: punchLocations.count,
     conectaAggregatesRedacted: conectaAggregates
   };
 }
@@ -182,6 +185,7 @@ export async function runCollaboratorRetention({
     collaboratorAbsencesDeleted: 0,
     pontoAliasesDeleted: 0,
     pontoSummariesAnonymized: 0,
+    pontoPunchLocationsDeleted: 0,
     conectaAggregatesRedacted: 0,
     collaboratorBatches: 0
   };
@@ -205,6 +209,7 @@ export async function runCollaboratorRetention({
       totals.collaboratorAbsencesDeleted += result.absencesDeleted;
       totals.pontoAliasesDeleted += result.pontoAliasesDeleted;
       totals.pontoSummariesAnonymized += result.pontoSummariesAnonymized;
+      totals.pontoPunchLocationsDeleted += result.punchLocationsDeleted;
       totals.conectaAggregatesRedacted += result.conectaAggregatesRedacted;
     }
     totals.collaboratorBatches += 1;

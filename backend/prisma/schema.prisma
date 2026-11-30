@@ -630,6 +630,7 @@ model Collaborator {
   pontoNameAliases               PontoNameAlias[]
   pontoExternalLinks             PontoExternalEmployeeLink[]
   pontoDayProjectOverrides       PontoDayProjectOverride[]
+  punchLocations                 PontoPunchLocation[]
   absences                       CollaboratorAbsence[]
   jobRole                        JobRole                          @relation("CollaboratorJobRole", fields: [jobRoleId], references: [id], onDelete: Restrict)
   jobRoleHistory                 CollaboratorJobRoleHistory[]
@@ -915,6 +916,12 @@ model PontoSyncState {
   lastSuccessfulAt   DateTime?
   lastErrorCode      String?
   lastErrorMessage   String?
+  // Manutenção diária da localização das batidas (feature 043): cada passo roda no máximo uma vez por dia.
+  punchLocationsBackfilledAt   DateTime?
+  lastPunchPurgeDate           DateTime? @db.Date
+  workSitesPreparedAt          DateTime?
+  workSitesPreparationWarnings Json?
+  workSiteObservationsAt       DateTime?
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 
@@ -998,6 +1005,183 @@ model PontoDayProjectOverride {
   @@index([collaboratorId, workDate])
   @@index([projectId])
   @@index([externalEmployeeId, workDate])
+}
+
+// Localização de cada batida do Ponto Mais (feature 043). Fica fora do snapshot de horas/custo
+// (PontoImport/PontoPeriodSummary). Coordenadas e endereços são expurgados após 90 dias; ficam
+// só cidade, origem, horário e o resumo derivado. Linhas apagadas na anonimização do colaborador.
+model PontoPunchLocation {
+  id                 String           @id @default(cuid())
+  externalEmployeeId String
+  collaboratorId     String?
+  workDate           DateTime         @db.Date
+  sequence           Int
+  punchTime          String
+  punchType          String?
+  source             PontoPunchSource
+  sourceLabel        String?
+  latitude           Float?
+  longitude          Float?
+  originalLatitude   Float?
+  originalLongitude  Float?
+  accuracyM          Float?
+  noFix              Boolean          @default(false)
+  detectedAddress    String?
+  declaredAddress    String?
+  city               String?
+  purgedAt           DateTime?
+  retainedSummary    Json?
+  syncedAt           DateTime
+  createdAt          DateTime         @default(now())
+  collaborator       Collaborator?    @relation(fields: [collaboratorId], references: [id], onDelete: SetNull)
+
+  @@unique([externalEmployeeId, workDate, sequence])
+  @@index([collaboratorId, workDate])
+  @@index([workDate])
+}
+
+enum PontoPunchSource {
+  APP
+  APP_OFFLINE
+  WHATSAPP
+  ADJUSTMENT
+  OTHER
+}
+
+// Local de referência de uma obra (ou da Sede) usado para avaliar a localização das batidas.
+model WorkSiteLocation {
+  id                String                  @id @default(cuid())
+  scope             WorkSiteScope
+  projectId         String?
+  origin            WorkSiteOrigin
+  status            WorkSiteStatus          @default(SUGGESTED)
+  precision         WorkSitePrecision
+  latitude          Float
+  longitude         Float
+  radiusM           Int
+  label             String
+  referenceAddress  String?
+  geocodeConfidence String?
+  sourceKey         String?                 @unique
+  sourceDetail      Json?
+  decidedByUserId   String?
+  decidedAt         DateTime?
+  createdAt         DateTime                @default(now())
+  updatedAt         DateTime                @updatedAt
+  project           Project?                @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  events            WorkSiteLocationEvent[]
+  reconciliations   WorkSiteReconciliation[]
+
+  @@index([projectId, status])
+  @@index([scope, status])
+}
+
+model WorkSiteLocationEvent {
+  id          String            @id @default(cuid())
+  siteId      String
+  type        WorkSiteEventType
+  actorUserId String?
+  before      Json?
+  after       Json?
+  note        String?
+  createdAt   DateTime          @default(now())
+  site        WorkSiteLocation  @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+  @@index([siteId, createdAt])
+}
+
+// Onde se concentram as batidas confiáveis e confirmadas de uma obra (regravado por projeto).
+model WorkSiteObservation {
+  id               String   @id @default(cuid())
+  projectId        String
+  latitude         Float
+  longitude        Float
+  spreadM          Int
+  punchCount       Int
+  dayCount         Int
+  periodStart      DateTime @db.Date
+  periodEnd        DateTime @db.Date
+  nearestSiteId    String?
+  nearestDistanceM Int?
+  computedAt       DateTime
+  project          Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+}
+
+model WorkSiteReconciliation {
+  id                String                          @id @default(cuid())
+  projectId         String
+  kind              WorkSiteReconciliationKind
+  status            WorkSiteReconciliationStatus    @default(OPEN)
+  siteId            String?
+  observedLatitude  Float
+  observedLongitude Float
+  observedSpreadM   Int
+  punchCount        Int
+  dayCount          Int
+  distanceM         Int?
+  decision          WorkSiteReconciliationDecision?
+  createdSiteId     String?
+  decidedByUserId   String?
+  decidedAt         DateTime?
+  createdAt         DateTime                        @default(now())
+  updatedAt         DateTime                        @updatedAt
+  project           Project                         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  site              WorkSiteLocation?               @relation(fields: [siteId], references: [id], onDelete: SetNull)
+
+  @@index([status])
+  @@index([projectId, status])
+}
+
+enum WorkSiteScope {
+  PROJECT
+  SEDE
+}
+
+enum WorkSiteOrigin {
+  BUDGET
+  REGISTRATION
+  OBSERVED
+  MANUAL
+}
+
+enum WorkSiteStatus {
+  SUGGESTED
+  CONFIRMED
+  DISMISSED
+}
+
+enum WorkSitePrecision {
+  PRECISE
+  REGION
+}
+
+enum WorkSiteEventType {
+  CREATED
+  CONFIRMED
+  UPDATED
+  DISMISSED
+  SUPERSEDED
+  RESTORED
+}
+
+enum WorkSiteReconciliationKind {
+  NO_SITE
+  REFINE_REGION
+  FAR_FROM_SITE
+}
+
+enum WorkSiteReconciliationStatus {
+  OPEN
+  RESOLVED
+}
+
+enum WorkSiteReconciliationDecision {
+  USE_OBSERVED
+  KEEP_EXISTING
+  KEEP_BOTH
+  MANUAL
 }
 
 // Lista gerenciável de cargos (substitui o texto livre em Collaborator.role).
@@ -1148,6 +1332,9 @@ model Project {
   pontoProjectTagAliases     PontoProjectTagAlias[]
   pontoDayProjectOverrides   PontoDayProjectOverride[]
   allocationReviewDayProjects AllocationReviewDayProject[]
+  workSites                  WorkSiteLocation[]
+  workSiteObservations       WorkSiteObservation[]
+  workSiteReconciliations    WorkSiteReconciliation[]
   efetivoMissionPlans        EfetivoMissionPlan[]
   workflow                   ProjectWorkflow?
   documents                  ProjectDocument[]

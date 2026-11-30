@@ -119,6 +119,9 @@ INSERT INTO _anon_plan (tbl, col, strategy, expr) VALUES
   ('PontoPeriodSummary', 'normalizedName', 'set', '''pessoa '' || pg_temp.anon_hash({col})'),
   ('PontoNameAlias', 'rawName', 'set', '''pessoa '' || pg_temp.anon_hash({col})'),
   ('PontoNameAlias', 'normalizedName', 'set', '''pessoa '' || pg_temp.anon_hash({col})'),
+  -- Feature 043: localização (GPS, endereços) de cada batida não vai para homologação.
+  ('PontoPunchLocation', '*', 'delete', NULL),
+  ('WorkSiteLocationEvent', 'note', 'null', NULL),
   ('PontoExternalEmployeeLink', 'registrationNumber', 'set', '''STG-'' || pg_temp.anon_hash({col})'),
   ('PontoExternalEmployeeLink', 'externalName', 'set', '''pessoa '' || pg_temp.anon_hash({col})'),
   ('PontoExternalEmployee', 'registrationNumber', 'set', '''STG-'' || pg_temp.anon_hash({col})'),
@@ -267,6 +270,7 @@ INSERT INTO _anon_allow (tbl, col, reason) VALUES
   ('CrmOpportunity', 'payloadHash', 'hash do payload; não reversível'),
   ('CrmPlanningReceipt', 'payloadHash', 'hash do payload; não reversível'),
   ('CostParameterSet', 'note', 'nota de parâmetro de custo por cargo, sem dado de pessoa'),
+  ('WorkSiteLocation', 'referenceAddress', 'endereço da obra ou da Sede (local de trabalho), não é dado de pessoa'),
   ('ProjectWorkflow', 'qsmsVerificationNote', 'nota operacional do projeto, necessária para testar o fluxo'),
   ('ProjectWorkflowCommercialFact', 'note', 'nota comercial do projeto, necessária para testar o fluxo'),
   ('ProjectWorkflowCommercialFact', 'evidenceDocumentId', 'identificador interno de documento, não é dado pessoal'),

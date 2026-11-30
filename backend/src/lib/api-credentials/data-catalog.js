@@ -1,7 +1,7 @@
 import { OPERATIONAL_RESOURCES } from './operational-resources.js';
 import { OPERATIONAL_DOWNLOADS } from './extended-operational-resources.js';
 
-export const DATA_CATALOG_VERSION = '2026-11-13';
+export const DATA_CATALOG_VERSION = '2026-11-30';
 const publishedModels = new Set(OPERATIONAL_RESOURCES.map(item => item.model));
 const publishedScopes = new Set([...OPERATIONAL_RESOURCES, ...OPERATIONAL_DOWNLOADS].flatMap(item => [item.scope, ...Object.keys(item.scopedFields || {})]));
 
@@ -36,7 +36,7 @@ export const API_DATA_DOMAINS = Object.freeze([
   }),
   domain({
     code: 'time-attendance', label: 'Ponto e presença',
-    models: [...modelEntries(['CollaboratorAbsence', 'PontoPeriodSummary'], 'SENSITIVE'), ...modelEntries(['PontoImport', 'PontoNameAlias', 'PontoSyncRun', 'PontoSyncState', 'PontoExternalEmployeeLink', 'PontoExternalEmployee', 'PontoProjectTagAlias', 'PontoIgnoredProjectTag', 'PontoDayProjectOverride', 'AllocationReviewWeek', 'AllocationReviewWeekEvent', 'AllocationReviewRow', 'AllocationReviewDay', 'AllocationReviewDayProject', 'AllocationReviewAbsenceAlert'], 'RESERVED')],
+    models: [...modelEntries(['CollaboratorAbsence', 'PontoPeriodSummary'], 'SENSITIVE'), ...modelEntries(['PontoImport', 'PontoNameAlias', 'PontoSyncRun', 'PontoSyncState', 'PontoExternalEmployeeLink', 'PontoExternalEmployee', 'PontoProjectTagAlias', 'PontoIgnoredProjectTag', 'PontoDayProjectOverride', 'AllocationReviewWeek', 'AllocationReviewWeekEvent', 'AllocationReviewRow', 'AllocationReviewDay', 'AllocationReviewDayProject', 'AllocationReviewAbsenceAlert', 'WorkSiteLocation', 'WorkSiteLocationEvent', 'WorkSiteObservation', 'WorkSiteReconciliation'], 'RESERVED'), ...modelEntries(['PontoPunchLocation'], 'PROHIBITED')],
     candidateScopes: ['ponto.resumos.read', 'ponto.ausencias.read', 'ponto.sincronizacoes.read'], candidateAvailability: 'SENSITIVE', endpointFamilies: ['/ponto/resumos', '/ponto/ausencias', '/ponto/sincronizacoes'],
     excludedFields: ['payload bruto', 'hash de arquivo', 'erros brutos', 'identificadores externos pessoais', 'documentos médicos', 'aliases internos']
   }),

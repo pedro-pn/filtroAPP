@@ -46,7 +46,7 @@ function uniqueStrings(values) {
   return [...new Set(values.map(value => String(value || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
 }
 
-function parseDateKey(value) {
+export function parseDateKey(value) {
   const text = String(value || '');
   const br = text.match(/(\d{2})\/(\d{2})\/(\d{4})/);
   if (br) return `${br[3]}-${br[2]}-${br[1]}`;
@@ -104,7 +104,40 @@ function uniqueIndex(items, keyOf) {
   return values;
 }
 
-function employeeName(employee, fallback = '') {
+/*
+ * Correspondência colaborador do Ponto Mais → colaborador do cadastro, compartilhada pela
+ * normalização do snapshot e pelas batidas com localização (feature 043, research R4).
+ * Ordem: vínculo persistido → matrícula → CPF → nome, cada chave só quando única.
+ */
+export function createCollaboratorResolver({ collaborators = [], externalLinks = [] } = {}) {
+  const collaboratorsById = new Map(collaborators.map(item => [item.id, item]));
+  const byRegistration = uniqueIndex(collaborators, item => normalizeRegistrationNumber(item.registrationNumber));
+  const byCpf = uniqueIndex(collaborators, item => normalizeCpf(item.cpf));
+  const byName = uniqueIndex(collaborators, item => normalizeName(item.name));
+  const linksByExternalId = new Map(externalLinks.map(link => [String(link.externalEmployeeId), link.collaboratorId]));
+  return (externalId, { registrationNumber = '', cpf = '', name = '' } = {}) => {
+    const linkedId = linksByExternalId.get(String(externalId));
+    if (linkedId && collaboratorsById.has(linkedId)) return linkedId;
+    return byRegistration.get(normalizeRegistrationNumber(registrationNumber))
+      || byCpf.get(normalizeCpf(cpf))
+      || byName.get(normalizeName(name))
+      || null;
+  };
+}
+
+// Identificador externo de uma linha de relatório sem `employee_id`: matrícula ou nome únicos.
+export function createExternalEmployeeResolver(employees = []) {
+  const withIds = employees.map(employee => ({ ...employee, id: String(employee.id) }));
+  const byRegistration = uniqueIndex(withIds, employee => normalizeRegistrationNumber(employee.registration_number));
+  const byName = uniqueIndex(withIds, employee => normalizeName(employeeName(employee)));
+  return ({ registrationNumber = '', name = '' } = {}) => (
+    byRegistration.get(normalizeRegistrationNumber(registrationNumber))
+    || byName.get(normalizeName(name))
+    || null
+  );
+}
+
+export function employeeName(employee, fallback = '') {
   const direct = String(employee?.name || '').trim();
   if (direct) return direct;
   return `${employee?.first_name || ''} ${employee?.last_name || ''}`.replace(/\s+/g, ' ').trim() || fallback;
@@ -220,11 +253,7 @@ export function normalizePontoMaisSnapshot({
   tagAliases = []
 } = {}) {
   validateSnapshotCollections({ employees, workDays, timeCards });
-  const collaboratorsById = new Map(collaborators.map(item => [item.id, item]));
-  const collaboratorByRegistration = uniqueIndex(collaborators, item => normalizeRegistrationNumber(item.registrationNumber));
-  const collaboratorByCpf = uniqueIndex(collaborators, item => normalizeCpf(item.cpf));
-  const collaboratorByName = uniqueIndex(collaborators, item => normalizeName(item.name));
-  const linksByExternalId = new Map(externalLinks.map(link => [String(link.externalEmployeeId), link.collaboratorId]));
+  const resolveCollaboratorId = createCollaboratorResolver({ collaborators, externalLinks });
   const ignoredExternalIds = new Set(ignoredExternalEmployeeIds.map(String));
 
   const employeesById = new Map(employees.map(employee => [String(employee.id), employee]));
@@ -291,13 +320,7 @@ export function normalizePontoMaisSnapshot({
     const rawName = employeeName(employee, firstRow.employee_name || `Colaborador ${externalId}`);
     const registrationNumber = normalizeRegistrationNumber(employee.registration_number || firstRow.registration_number);
     const cpf = normalizeCpf(employee.cpf);
-    const linkedId = linksByExternalId.get(externalId);
-    const collaboratorId = linkedId && collaboratorsById.has(linkedId)
-      ? linkedId
-      : collaboratorByRegistration.get(registrationNumber)
-        || collaboratorByCpf.get(cpf)
-        || collaboratorByName.get(normalizeName(rawName))
-        || null;
+    const collaboratorId = resolveCollaboratorId(externalId, { registrationNumber, cpf, name: rawName });
 
     if (!collaboratorId) {
       pendingEmployees.push({

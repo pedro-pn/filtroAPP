@@ -18,7 +18,16 @@ const DEFAULT_COLUMNS = {
     'date',
     'time',
     'time_card_index',
-    'tag_manager'
+    'tag_manager',
+    // Localização de cada batida (feature 043). Não entra no snapshot de horas/custo nem no
+    // contentHash: é gravada à parte, em PontoPunchLocation.
+    'geolocation',
+    'original_geolocation',
+    'accuracy',
+    'original_address',
+    'edited_address',
+    'software_method',
+    'source'
   ].join(',')
 };
 

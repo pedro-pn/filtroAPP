@@ -1,0 +1,38 @@
+{
+  "_comment": "Dados fictícios de levantamento do Precifica. Endereços e coordenadas inventados ou de centro de cidade.",
+  "costBreakdown": {
+    "logisticsDestinations": [
+      {
+        "id": "destino-com-geo",
+        "nameSource": "custom",
+        "name": "Obra principal",
+        "address": "Praça da Sé, s/n - Sé, São Paulo - SP, 01001-000, Brasil",
+        "oneWayDistanceKm": 650,
+        "geo": {
+          "latitude": -23.55052,
+          "longitude": -46.63331,
+          "placeId": "place-ficticio-1",
+          "enderecoEncontrado": "Praça da Sé, s/n - Sé, São Paulo - SP, 01001-000, Brasil",
+          "confianca": "exata",
+          "locationType": "ROOFTOP",
+          "resolvidoPara": "Praça da Sé, s/n - Sé, São Paulo - SP, 01001-000, Brasil",
+          "resolvidoEm": "2026-11-30T12:00:00.000Z"
+        }
+      },
+      {
+        "id": "destino-so-texto",
+        "nameSource": "custom",
+        "name": "Frente secundária",
+        "address": "Cidade Exemplo - MG",
+        "oneWayDistanceKm": 900
+      },
+      {
+        "id": "destino-vazio",
+        "nameSource": "custom",
+        "name": "Destino 3",
+        "address": "",
+        "oneWayDistanceKm": 0
+      }
+    ]
+  }
+}

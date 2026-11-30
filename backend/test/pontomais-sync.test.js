@@ -423,7 +423,7 @@ test('RDO posterior sugere o projeto, mas não substitui o RDO do próprio dia',
   }), ambiguous);
 });
 
-function createFakeDb({ running = false, automationState = null } = {}) {
+function createFakeDb({ running = false, automationState = null, failPunchWrite = false } = {}) {
   let sequence = 0;
   let transactionTail = Promise.resolve();
   const state = {
@@ -442,7 +442,8 @@ function createFakeDb({ running = false, automationState = null } = {}) {
     externalEmployees: [],
     dayOverrides: [],
     projects: fixture().projects,
-    reports: []
+    reports: [],
+    punches: []
   };
 
   const db = {
@@ -622,6 +623,31 @@ function createFakeDb({ running = false, automationState = null } = {}) {
         return { count };
       },
       async findMany() { return [...state.periods].reverse(); }
+    },
+    pontoPunchLocation: {
+      async deleteMany({ where }) {
+        const day = value => new Date(value).toISOString().slice(0, 10);
+        const before = state.punches.length;
+        state.punches = state.punches.filter(row => !(
+          day(row.workDate) >= day(where.workDate.gte) && day(row.workDate) <= day(where.workDate.lte)
+        ));
+        return { count: before - state.punches.length };
+      },
+      async createMany({ data }) {
+        if (failPunchWrite) throw Object.assign(new Error('falha simulada'), { code: 'P2010' });
+        for (const item of data) state.punches.push({ id: `punch-${++sequence}`, ...item });
+        return { count: data.length };
+      },
+      async updateMany({ where, data }) {
+        let count = 0;
+        for (const row of state.punches) {
+          if (row.externalEmployeeId === where.externalEmployeeId) {
+            Object.assign(row, data);
+            count += 1;
+          }
+        }
+        return { count };
+      }
     },
     async $executeRaw() { return 1; },
     async $transaction(callback) {
@@ -1244,4 +1270,110 @@ test('ignorar etiqueta guarda a forma normalizada e recusa etiqueta já vinculad
     { normalizedTag: 'missao 9999', ignored: false }
   );
   assert.deepEqual(await service.listIgnoredProjectTags(), []);
+});
+
+// ---------------------------------------------------------------------------
+// Feature 043: batidas com localização gravadas fora do snapshot de horas/custo.
+// Dados fictícios.
+
+function novemberSource(withLocation = true) {
+  const location = withLocation ? {
+    software_method: 'Registro de ponto pelo aplicativo MiniApp',
+    geolocation: '-23.55052,-46.63331', original_geolocation: '-23.55052,-46.63331',
+    accuracy: 15.0, original_address: 'Praça Fictícia, 1 - Centro, São Paulo - SP, Brasil', edited_address: null
+  } : {};
+  return {
+    periodStart: '2026-11-26',
+    periodEnd: '2026-11-27',
+    workDays: [{
+      __header: SUMMARY_HEADER,
+      date: 'Qui, 26/11/2026',
+      employee_id: 101,
+      employee_name: 'Pessoa Externa',
+      registration_number: '000-42',
+      summary: ['00:00', '00:00', '00:00', '08:00'],
+      extra_time: [],
+      overnight_time: '00:00'
+    }],
+    timeCards: [
+      { date: 'Qui, 26/11/2026', time: '07:00', time_card_index: '1ª Entrada', registration_number: '000-42', tag_manager: 'Missão 5745', ...location },
+      { date: 'Qui, 26/11/2026', time: '16:00', time_card_index: '1ª Saída', registration_number: '000-42', tag_manager: null, ...location }
+    ]
+  };
+}
+
+const NOVEMBER_INPUT = { startDate: '2026-11-26', endDate: '2026-11-27' };
+const NOVEMBER_NOW = () => new Date('2026-11-30T12:00:00.000Z');
+
+test('043: sincronização grava as batidas com localização no import novo e no repetido', async () => {
+  const { db, state } = createFakeDb();
+  const service = createPontoMaisSyncService({
+    db, configured: () => true, now: NOVEMBER_NOW,
+    clientFactory: () => fakeClient({ sourceOverrides: novemberSource() })
+  });
+  const first = await service.runSync(NOVEMBER_INPUT);
+  assert.equal(first.skippedDuplicate, false);
+  assert.equal(state.punches.length, 2);
+  assert.equal(state.punches[0].latitude, -23.55052);
+  assert.equal(state.punches[0].collaboratorId, 'collaborator-1');
+  assert.deepEqual(state.runs.at(-1).summary.punchLocations, {
+    status: 'OK', written: 2, window: ['2026-11-26', '2026-11-27'], errorCode: null
+  });
+
+  state.punches[0].latitude = 0; // a regravação substitui a janela
+  const second = await service.runSync(NOVEMBER_INPUT);
+  assert.equal(second.skippedDuplicate, true);
+  assert.equal(state.punches.length, 2);
+  assert.equal(state.punches[0].latitude, -23.55052);
+  assert.equal(state.runs.at(-1).summary.punchLocations.status, 'OK');
+});
+
+test('043: as colunas de localização não alteram o contentHash do snapshot', async () => {
+  const withLocation = createFakeDb();
+  await createPontoMaisSyncService({
+    db: withLocation.db, configured: () => true, now: NOVEMBER_NOW,
+    clientFactory: () => fakeClient({ sourceOverrides: novemberSource(true) })
+  }).runSync(NOVEMBER_INPUT);
+  const withoutLocation = createFakeDb();
+  await createPontoMaisSyncService({
+    db: withoutLocation.db, configured: () => true, now: NOVEMBER_NOW,
+    clientFactory: () => fakeClient({ sourceOverrides: novemberSource(false) })
+  }).runSync(NOVEMBER_INPUT);
+  assert.equal(withLocation.state.imports[0].contentHash, withoutLocation.state.imports[0].contentHash);
+});
+
+test('043: falha ao gravar batidas não derruba a sincronização de horas', async () => {
+  const { db, state } = createFakeDb({ failPunchWrite: true });
+  const service = createPontoMaisSyncService({
+    db, configured: () => true, now: NOVEMBER_NOW,
+    clientFactory: () => fakeClient({ sourceOverrides: novemberSource() })
+  });
+  const result = await service.runSync(NOVEMBER_INPUT);
+  assert.equal(result.status, 'SUCCEEDED');
+  assert.equal(state.imports.length, 1);
+  assert.deepEqual(state.runs.at(-1).summary.punchLocations, {
+    status: 'FAILED', written: 0, window: null, errorCode: 'P2010'
+  });
+});
+
+test('043: janela anterior ao início da coleta não grava batidas', async () => {
+  const { db, state } = createFakeDb();
+  const service = createPontoMaisSyncService({
+    db, configured: () => true, now: NOVEMBER_NOW, clientFactory: () => fakeClient()
+  });
+  await service.runSync({ startDate: '2026-08-01', endDate: '2026-08-02' });
+  assert.equal(state.punches.length, 0);
+  assert.equal(state.runs.at(-1).summary.punchLocations.status, 'SKIPPED');
+});
+
+test('043: vincular colaborador externo preenche o colaborador das batidas já guardadas', async () => {
+  const { db, state } = createFakeDb();
+  state.punches.push(
+    { id: 'p1', externalEmployeeId: '101', collaboratorId: null, workDate: '2026-11-26', sequence: 0 },
+    { id: 'p2', externalEmployeeId: '999', collaboratorId: null, workDate: '2026-11-26', sequence: 0 }
+  );
+  const service = createPontoMaisSyncService({ db, configured: () => true, now: NOVEMBER_NOW, clientFactory: () => fakeClient() });
+  await service.linkExternalEmployee({ externalEmployeeId: '101', collaboratorId: 'collaborator-1', createdByUserId: 'manager-1' });
+  assert.equal(state.punches.find(row => row.id === 'p1').collaboratorId, 'collaborator-1');
+  assert.equal(state.punches.find(row => row.id === 'p2').collaboratorId, null);
 });
