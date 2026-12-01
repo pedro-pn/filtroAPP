@@ -323,18 +323,31 @@ export async function getDocument(client, id, ownerUserId, options = {}) {
   return ownerDocumentPayload(document);
 }
 
+// O título é só a identificação no app: pode mudar em qualquer status, exceto enquanto o PDF
+// final está sendo gerado (ele grava o título como "Nome do documento" nas evidências).
 export async function renameDocument(client, document, title, actorUserId) {
-  assertDocumentEditable(document);
+  if (document?.permissions && !document.permissions.isOwner && document.permissions.access !== 'EDIT') {
+    throw httpError('Você tem permissão apenas para visualizar este documento.', 403);
+  }
+  if (!document?.id || document.deletedAt) throw httpError('Documento não encontrado.', 404);
   const value = String(title || '').trim();
   if (!value || value.length > 180) throw httpError('O título deve ter entre 1 e 180 caracteres.');
-  const updated = await client.signatureDocument.update({ where: { id: document.id }, data: { title: value } });
-  await recordDocumentEvent(client, {
-    document,
-    actorUserId,
-    action: 'CONFIGURACAO_ATUALIZADA',
-    description: 'Título do documento atualizado.'
+  if (document.status === 'FINALIZANDO') throw httpError('Aguarde a finalização do PDF antes de renomear o documento.', 409);
+  if (value === document.title) return { id: document.id, title: value };
+  return client.$transaction(async tx => {
+    const updated = await tx.signatureDocument.updateMany({
+      where: { id: document.id, deletedAt: null, status: { not: 'FINALIZANDO' } },
+      data: { title: value }
+    });
+    if (updated.count !== 1) throw httpError('Aguarde a finalização do PDF antes de renomear o documento.', 409);
+    await recordDocumentEvent(tx, {
+      document,
+      actorUserId,
+      action: 'CONFIGURACAO_ATUALIZADA',
+      description: `Documento renomeado de "${document.title}" para "${value}".`
+    });
+    return { id: document.id, title: value };
   });
-  return updated;
 }
 
 export async function replaceSigners(client, document, signers, actorUserId) {

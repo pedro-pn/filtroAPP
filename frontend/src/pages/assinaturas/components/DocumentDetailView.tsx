@@ -12,6 +12,7 @@ import { DocumentShareButton } from './DocumentShareButton';
 import { SignerStatusList } from './SignerStatusList';
 import { AuditTrail } from './AuditTrail';
 import { DocumentTrackingSummary } from './DocumentTrackingSummary';
+import { RenameDocumentDialog } from './RenameDocumentDialog';
 import { formatSignatureDateTime } from '../utils/datetime';
 import { signatureDocumentStatusLabels } from '../utils/documentStatus';
 import { PageHeader } from '../../../layout/PageHeader';
@@ -47,9 +48,16 @@ export function DocumentDetailView({
   const mutations = useAssinaturaMutations();
   const [pendingAction, setPendingAction] = useState<'archive' | 'cancel' | 'delete' | null>(null);
   const [downloading, setDownloading] = useState<'original' | 'final' | null>(null);
+  const [renaming, setRenaming] = useState(false);
   const isDraft = document.status === 'RASCUNHO';
   const isOwner = document.permissions?.isOwner ?? true;
   const canEdit = document.permissions?.canEdit ?? (isDraft && !document.archivedAt);
+  // Renomear vale em qualquer status para quem pode editar, menos enquanto o PDF final é gerado.
+  const canRename = isOwner || document.permissions?.access === 'EDIT';
+  const finalizing = document.status === 'FINALIZANDO';
+  const renameNotice = document.status === 'AGUARDANDO_ASSINATURAS'
+    ? 'Quem ainda vai assinar verá o novo nome, e ele sairá no PDF final.'
+    : document.status === 'CONCLUIDO' ? 'O PDF final já gerado não muda; o novo nome vale no app e no download.' : undefined;
   const activeTab = isDraft ? (tab === 'audit' ? 'audit' : 'setup') : (tab === 'setup' ? 'details' : tab);
   async function download(final: boolean) {
     if (downloading) return;
@@ -76,6 +84,11 @@ export function DocumentDetailView({
       showToast(error instanceof Error ? error.message : 'Não foi possível concluir a ação.', 'error');
     }
   }
+  async function rename(title: string) {
+    await mutations.rename.mutateAsync({ id: document.id, title });
+    setRenaming(false);
+    showToast('Documento renomeado.', 'success');
+  }
   async function restoreArchive() {
     try {
       await mutations.restoreArchived.mutateAsync({ id: document.id });
@@ -91,7 +104,9 @@ export function DocumentDetailView({
         <Button variant="secondary" size="sm" iconLeft={<AppIcon icon={DS_ICONS.previous} size="sm" />} onClick={onBack}>Voltar</Button>
         <StatusPill status={signatureDocumentStatusLabels[document.status]} />
       </div>
-      <PageHeader title={document.title} description={document.originalFileName} />
+      <PageHeader title={document.title} description={document.originalFileName}
+        actions={canRename ? <Button variant="secondary" size="sm" iconLeft={<AppIcon icon={DS_ICONS.edit} size="sm" />} disabled={finalizing}
+          title={finalizing ? 'Aguarde a geração do PDF final.' : undefined} onClick={() => setRenaming(true)}>Renomear</Button> : undefined} />
       {!isOwner ? <Badge tone="info">Compartilhado com você · {document.permissions?.access === 'EDIT' ? 'Pode editar' : 'Apenas visualizar'}</Badge> : null}
       <div className="signature-document-dates">
         <span>Criado em {formatSignatureDateTime(document.createdAt)}</span>
@@ -119,6 +134,8 @@ export function DocumentDetailView({
             : <SignerStatusList documentId={document.id} signers={document.signers} readOnly={!isOwner} />}
         </>
       )}
+      {renaming ? <RenameDocumentDialog title={document.title} originalFileName={document.originalFileName} notice={renameNotice}
+        saving={mutations.rename.isPending} onClose={() => setRenaming(false)} onSubmit={rename} /> : null}
       <ConfirmDialog
         appearance="design-system"
         confirmDisabled={actionPending}

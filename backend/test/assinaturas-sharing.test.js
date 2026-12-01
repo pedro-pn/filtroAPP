@@ -129,7 +129,10 @@ test('compartilhamento por HTTP e PostgreSQL: seleção, visualização, ediçã
     assert.equal(updated.data.title, 'Contrato editado');
     assert.equal(updated.data.permissions.isOwner, true);
     await client.signatureDocument.update({ where: { id: document.id }, data: { status: 'CONCLUIDO', finalStoragePath: storagePath, finalDocumentHash: documentData.sourceDocumentHash } });
-    assert.equal((await request(base, 'editor', 'PATCH', { title: 'Alteração depois de assinado' })).status, 409);
+    // O título é só a identificação no app: o editor pode renomear mesmo depois de assinado.
+    assert.equal((await request(base, 'editor', 'PATCH', { title: 'Alteração depois de assinado' })).status, 200);
+    assert.equal((await request(base, 'editor', 'PATCH', { title: 'Contrato editado' })).status, 200);
+    assert.equal((await request(`${base}/assinantes`, 'editor', 'PUT', [{ name: 'Ana Silva', position: 1 }])).status, 409, 'o resto continua bloqueado depois de assinado');
     assert.deepEqual((await request(`${base}/pdf-final`, 'viewer')).data, bytes);
     await client.signatureDocument.update({ where: { id: document.id }, data: { status: 'RASCUNHO' } });
   });

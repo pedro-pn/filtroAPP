@@ -83,28 +83,37 @@ test('seleção em lote: lote conta todos os PDFs, compartilhados e finalizando 
     assert.match(archived, /<button(?=[^>]*disabled="")(?=[^>]*fv-button--danger)[^>]*>(?:(?!<\/button>)[\s\S])*Excluir<\/span><\/button>/, 'sem seleção, excluir fica desabilitado');
   });
 
-  await t.test('biblioteca oferece a seleção ao lado do título só quando a página fornece a ação em lote', async () => {
+  await t.test('biblioteca oferece a seleção ao lado do subtítulo da lista só quando a página fornece a ação em lote', async () => {
     const { DocumentLibrary } = await server.ssrLoadModule('/src/pages/assinaturas/components/DocumentLibrary.tsx');
     const base = { data: { items: [card('a'), shared], nextCursor: null }, loading: false, error: false, loadingMore: false, loadMoreError: false, archived: false, query: '', status: '',
       onQueryChange() {}, onStatusChange() {}, onDateFromChange() {}, onDateToChange() {}, onArchiveChange() {}, onClearFilters() {}, onRetry() {}, onLoadMore() {}, onNew() {}, onOpen() {} };
     assert.doesNotMatch(renderToStaticMarkup(createElement(DocumentLibrary, base)), />Selecionar</);
     const withBulk = renderToStaticMarkup(createElement(DocumentLibrary, { ...base, onBulkAction: async () => null }));
     assert.match(withBulk, /<button(?![^>]*disabled)[^>]*>(?:(?!<\/button>)[\s\S])*fv-button__label">Selecionar<\/span><\/button>/);
-    assert.match(withBulk, /fv-page-header__title-row"><h1>Documentos<\/h1><button[^>]*>(?:(?!<\/button>)[\s\S])*>Selecionar<\/span><\/button><\/div>/,
-      'botão fica logo ao lado do título "Documentos"');
+    const besideHeading = title => new RegExp(`assinaturas-library__section-heading"><h2>${title}</h2><button[^>]*>(?:(?!</button>)[\\s\\S])*>Selecionar</span></button></div>`);
+    assert.match(withBulk, besideHeading('Documentos em andamento'), 'botão fica logo ao lado do subtítulo "Documentos em andamento"');
+    assert.match(withBulk, /aria-label="Selecionar documentos em andamento"/);
+    assert.doesNotMatch(renderToStaticMarkup(createElement(DocumentLibrary, base)), /assinaturas-library__section-heading/);
+    const onlyConcluded = renderToStaticMarkup(createElement(DocumentLibrary, { ...base, data: { items: [card('c', { status: 'CONCLUIDO', completedAt: '2026-11-30T13:00:00Z' })], nextCursor: null }, onBulkAction: async () => null }));
+    assert.match(onlyConcluded, besideHeading('Assinados recentemente'));
+    const both = renderToStaticMarkup(createElement(DocumentLibrary, { ...base, data: { items: [card('a'), card('c', { status: 'CONCLUIDO', completedAt: '2026-11-30T13:00:00Z' })], nextCursor: null }, onBulkAction: async () => null }));
+    assert.match(both, besideHeading('Documentos em andamento'));
+    assert.match(both, besideHeading('Assinados recentemente'));
+    assert.equal((both.match(/>Selecionar<\/span>/g) || []).length, 2, 'em andamento e assinados têm cada um o seu botão');
+    assert.match(both, /aria-label="Selecionar assinados recentemente"/);
     assert.doesNotMatch(withBulk, /assinaturas-bulk"/, 'ações só aparecem depois de iniciar a seleção');
     const onlyShared = renderToStaticMarkup(createElement(DocumentLibrary, { ...base, data: { items: [shared], nextCursor: null }, onBulkAction: async () => null }));
-    assert.match(onlyShared, /<button(?=[^>]*disabled="")(?=[^>]*title="Nenhum documento desta lista)/);
+    assert.match(onlyShared, /<button(?=[^>]*disabled="")(?=[^>]*title="Nenhum documento desta seção)/);
     const empty = renderToStaticMarkup(createElement(DocumentLibrary, { ...base, data: { items: [], nextCursor: null }, onBulkAction: async () => null }));
     assert.doesNotMatch(empty, />Selecionar</);
   });
 });
 
-test('ações da seleção ficam no cabeçalho, sem barra fixa no rodapé', () => {
+test('ações da seleção ficam ao lado do subtítulo da lista, sem barra fixa no rodapé', () => {
   const library = source('pages/assinaturas/components/DocumentLibrary.tsx');
   const css = source('pages/assinaturas/AssinaturasPage.ds.css');
-  assert.match(library, /titleAside=\{selectionControl\}/);
-  assert.match(library, /selectionActive \? \(\s*<DocumentBulkActions/, 'no modo de seleção as ações substituem o botão Selecionar');
+  assert.match(library, /if \(section\.key === activeKey\) \{\s*return \(\s*<DocumentBulkActions/, 'na seção em seleção as ações substituem o botão Selecionar');
+  assert.match(library, /renderCard\(card, section\.key === activeKey\)/, 'só os cards da seção em seleção viram caixas de seleção');
   const bulkRules = css.match(/\.assinaturas-bulk\s*\{[^}]*\}/g) || [];
   assert.ok(bulkRules.length);
   for (const rule of bulkRules) assert.doesNotMatch(rule, /position:\s*fixed/);

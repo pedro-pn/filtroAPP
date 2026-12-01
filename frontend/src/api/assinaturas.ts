@@ -241,6 +241,12 @@ export async function cancelSignatureDocument(id: string, reason?: string) {
   return response.data;
 }
 
+// Muda só o título exibido no app; o nome do arquivo original não é alterado.
+export async function renameSignatureDocument(id: string, title: string) {
+  const response = await apiClient.patch<{ id: string; title: string }>(assinaturaApiPath(`/documentos/${id}`), { title });
+  return response.data;
+}
+
 export async function archiveSignatureDocument(id: string) {
   const response = await apiClient.post(assinaturaApiPath(`/documentos/${id}/arquivar`));
   return response.data;

@@ -12,6 +12,7 @@ import {
   listSignatureAudit,
   listSignatureDocuments,
   publishSignatureDocument,
+  renameSignatureDocument,
   replaceDocumentFields,
   replaceDocumentSigners,
   renewSignatureInvite,
@@ -78,6 +79,13 @@ export function useAssinaturaMutations() {
     cancel: useMutation({
       mutationFn: ({ id, reason }: { id: string; reason?: string }) => cancelSignatureDocument(id, reason),
       onSuccess: (_result, variables) => invalidate(variables.id)
+    }),
+    rename: useMutation({
+      mutationFn: ({ id, title }: { id: string; title: string }) => renameSignatureDocument(id, title),
+      onSuccess: (_result, variables) => Promise.all([
+        invalidate(variables.id),
+        queryClient.invalidateQueries({ queryKey: ['assinaturas', 'batch'] })
+      ])
     }),
     archive: useMutation({
       mutationFn: ({ id }: { id: string }) => archiveSignatureDocument(id),

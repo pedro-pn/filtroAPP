@@ -19,7 +19,7 @@ interface DocumentBulkActionsProps {
   onExit: () => void;
 }
 
-// Ações do modo de seleção, exibidas ao lado do título no lugar do botão "Selecionar".
+// Ações do modo de seleção, exibidas ao lado do subtítulo da lista no lugar do botão "Selecionar".
 export function DocumentBulkActions({ archived, documentCount, selectedCards, selectableCards, pending, onAction, onSelectAll, onClearSelection, onExit }: DocumentBulkActionsProps) {
   const groupRef = useRef<HTMLDivElement>(null);
   // O botão "Selecionar" some ao abrir o modo; o foco passa para a primeira ação em vez de cair no body.
