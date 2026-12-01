@@ -143,7 +143,7 @@ Todos exigem `requireAuth` + `requireModuleRole('assinaturas:user')` **e** owner
 | 4 | `GET /documentos/:id/pdf` | PDF original | — | `application/pdf`, `no-store` | `document.sourcePdfBuffer` | owner; hash confere (409) |
 | 5 | `GET /documentos/:id/pdf-final` | PDF assinado | — | `application/pdf`, `no-store` | `document.finalPdfBuffer` | owner; `CONCLUIDO`; hash confere |
 | 6 | `GET /documentos/:id/paginas/:n.png` | Preview | — | `image/png`, `private, no-store` | `preview.renderPage` | owner; `1 ≤ n ≤ pageCount` |
-| 7 | `PATCH /documentos/:id` | Renomear | `{ title }` | `Document` | `service.renameDocument` | owner; `RASCUNHO`; 1..180 chars |
+| 7 | `PATCH /documentos/:id` | Renomear | `{ title }` | `{ id, title }` | `service.renameDocument` | owner ou compartilhado com edição; qualquer status exceto `FINALIZANDO` (desde 01/12/2026); 1..180 chars; audita nome anterior → novo |
 | 8 | `PUT /documentos/:id/assinantes` | Substituir assinantes | `[{ id?, name, email?, position }]` | `Document` | `service.replaceSigners` | owner; `RASCUNHO`; `name` ≥ 2; e-mail válido se presente; sem e-mail duplicado; ≤ `MAX_SIGNERS`; `position` sequencial |
 | 9 | `PUT /documentos/:id/campos` | Substituir campos | `[{ signerId, pageNumber, x, y, width, height }]` | `Document` | `service.replaceFields` | owner; `RASCUNHO`; `signerId` do documento; `1 ≤ pageNumber ≤ pageCount`; caixa dentro de `[0,1]`; ≥ 2%; servidor relê dimensões/rotação e rejeita propriedades físicas extras |
 | 10 | `POST /documentos/:id/publicar` | Publicar | `{ expiresInDays }` **ou** `{ expiresAt }` | `{ document, invites: [{ signerId, name, hasEmail, expiresAt }], emailSummary }` | `service.publishDocument` | as 9 validações da seção H.3 do plano |

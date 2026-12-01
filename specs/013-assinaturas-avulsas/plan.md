@@ -858,7 +858,7 @@ assinante não revogado → status atual → imagem de assinatura decodificável
 | `GET /documentos/:id/pdf` | PDF original | — | `application/pdf` | owner |
 | `GET /documentos/:id/pdf-final` | PDF assinado | — | `application/pdf` | owner + `CONCLUIDO` + hash confere |
 | `GET /documentos/:id/paginas/:n.png` | Preview | — | `image/png` | owner, `n ≤ pageCount` |
-| `PATCH /documentos/:id` | Renomear título | `{ title }` | Documento | owner + `RASCUNHO` |
+| `PATCH /documentos/:id` | Renomear título | `{ title }` | `{ id, title }` | owner ou edição; qualquer status exceto `FINALIZANDO` |
 | `PUT /documentos/:id/assinantes` | Substituir a lista de assinantes | `[{ id?, name, email?, position }]` | Documento | owner + `RASCUNHO`, nome obrigatório, e-mail válido se presente, ≤20, sem e-mail duplicado |
 | `PUT /documentos/:id/campos` | Substituir os campos | `[{ signerId, pageNumber, x, y, width, height }]` | Documento | owner + `RASCUNHO`; geometria/rotação sempre derivada no servidor de `pageDimensions` |
 | `POST /documentos/:id/publicar` | Validar e publicar | `{ expiresInDays } \| { expiresAt }` | Documento + resumo de envio | **Todas as validações do §9** (ver H.3) |
@@ -1394,7 +1394,7 @@ Todas as questões abertas foram decididas pelo solicitante. Nenhuma pendência 
 | P-2 | ADMIN vê documentos alheios? | **Não — isolamento total**, sem visão administrativa na aplicação. O caso de funcionário desligado é resolvido pela exclusão de conta (P-6), não por bypass de leitura | D10, D16 |
 | P-3 | Acesso do assinante ao PDF final | **Até o vencimento do convite**, sem prorrogação, por `GET /publico/pdf` + header. Continua válido se o dono for removido; depois do vencimento não há acesso autenticado alternativo ao órfão | contracts/api.md, D16 |
 | P-4 | Retenção após exclusão pelo dono | **90 dias** e, para pedido LGPD de assinante externo, **não** apagar assinatura concluída (base legal de guarda de evidência) | D13, G.4 |
-| P-5 | Título do documento | **Campo `title` opcional**, default = nome do arquivo sem extensão, editável **apenas** em `RASCUNHO` | data-model.md, `PATCH /documentos/:id` |
+| P-5 | Título do documento | **Campo `title` opcional**, default = nome do arquivo sem extensão. Era editável só em `RASCUNHO`; desde 01/12/2026 pode ser renomeado em qualquer status, exceto `FINALIZANDO` (o PDF final grava o título vigente na conclusão; um PDF já gerado não muda) | data-model.md, `PATCH /documentos/:id` |
 | P-6 | Exclusão de conta *(questão nova, surgida de P-2)* | **Apaga os não concluídos, preserva os concluídos** como órfãos (`ownerUserId = NULL`), com nome histórico e aviso de contagem; `FINALIZANDO` bloqueia até convergir | **D16**, E12 |
 | P-7 | Purga dos arquivos na exclusão de conta *(nova)* | **Inacessibilidade imediata e remoção física recuperável**. Staging falho aborta; após commit, manifesto/job repete a purga. Os 90 dias valem só para exclusão pelo dono | D16 |
 | P-8 | Falha ao gerar PDF após a última assinatura | Documento fica em **`FINALIZANDO`**, com retry idempotente; só vira `CONCLUIDO` quando arquivo, caminho e hash estiverem íntegros | D17, M.5 |
