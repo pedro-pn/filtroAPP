@@ -31,59 +31,34 @@
   gap: var(--space-2);
 }
 
-:where(.fv-ds, [data-fv-ds]).assinaturas-library .assinaturas-library__toolbar {
+/* Modo de seleção: as ações ocupam, ao lado do título, o lugar do botão "Selecionar". */
+:where(.fv-ds, [data-fv-ds]).assinaturas-library .assinaturas-bulk {
   display: flex;
   min-width: 0;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
   gap: var(--space-2);
-}
-
-/* Seleção em lote: barra fixa no rodapé; a biblioteca reserva a altura dela no fim da página. */
-:where(.fv-ds, [data-fv-ds]).assinaturas-library[data-bulk-open] {
-  padding-bottom: calc(var(--assinaturas-bulk-space, var(--space-12)) + var(--space-5) + var(--space-3));
-}
-
-:where(.fv-ds, [data-fv-ds]).assinaturas-library .assinaturas-bulk {
-  position: fixed;
-  bottom: var(--space-5);
-  left: 50%;
-  z-index: var(--z-bottombar);
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-2) var(--space-3);
-  width: max-content;
-  max-width: calc(100% - var(--space-8));
-  padding: var(--space-2) var(--space-3);
-  border: var(--border-width) solid var(--line-strong);
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
+  border: var(--border-width) solid var(--line);
   border-radius: var(--radius-lg);
-  background: var(--surface);
-  color: var(--ink);
-  box-shadow: var(--shadow-e3);
-  transform: translateX(-50%);
-}
-
-/* No celular a barra de navegação inferior (Ativos/Arquivados) também é fixa: a barra de ações fica acima dela. */
-@media (max-width: 767.98px) {
-  .fv-app-shell.has-mobile-sections :where(.fv-ds, [data-fv-ds]).assinaturas-library .assinaturas-bulk {
-    bottom: calc(var(--bottombar-h) + env(safe-area-inset-bottom) + var(--space-3));
-  }
+  background: var(--canvas-subtle);
 }
 
 :where(.fv-ds, [data-fv-ds]).assinaturas-library .assinaturas-bulk__count {
+  margin-inline-end: var(--space-1);
   font-size: var(--text-sm);
   font-weight: var(--font-semibold);
 }
 
-:where(.fv-ds, [data-fv-ds]).assinaturas-library .assinaturas-bulk__actions {
-  display: flex;
-  min-width: 0;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--space-2);
+@media (max-width: 767.98px) {
+  :where(.fv-ds, [data-fv-ds]).assinaturas-library .assinaturas-bulk {
+    flex-basis: 100%;
+    padding: var(--space-2);
+  }
+
+  :where(.fv-ds, [data-fv-ds]).assinaturas-library .assinaturas-bulk__count {
+    flex-basis: 100%;
+  }
 }
 
 :where(.fv-ds, [data-fv-ds]).assinaturas-library .assinaturas-document__check {

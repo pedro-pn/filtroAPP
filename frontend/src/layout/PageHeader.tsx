@@ -10,6 +10,8 @@ export interface PageHeaderProps {
   title: string;
   description?: string;
   breadcrumb?: readonly PageHeaderBreadcrumb[];
+  /** Conteúdo curto exibido na mesma linha do título (ex.: um botão de modo). */
+  titleAside?: ReactNode;
   actions?: ReactNode;
   auxiliary?: ReactNode;
   className?: string;
@@ -19,6 +21,7 @@ export function PageHeader({
   title,
   description,
   breadcrumb,
+  titleAside,
   actions,
   auxiliary,
   className
@@ -46,7 +49,14 @@ export function PageHeader({
               </ol>
             </nav>
           ) : null}
-          <h1>{title}</h1>
+          {titleAside ? (
+            <div className="fv-page-header__title-row">
+              <h1>{title}</h1>
+              {titleAside}
+            </div>
+          ) : (
+            <h1>{title}</h1>
+          )}
           {description ? <p>{description}</p> : null}
         </div>
         {actions ? (

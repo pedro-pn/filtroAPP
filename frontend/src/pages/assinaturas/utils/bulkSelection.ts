@@ -51,3 +51,9 @@ export function bulkSelectionAfterResult(cards: SignatureDocumentCard[], result:
   const failed = new Set(result.failed.map(item => item.id));
   return new Set(cards.filter(card => bulkDocumentIds(card).some(id => failed.has(id))).map(bulkSelectionKey));
 }
+
+// Verdadeiro quando o elemento focado foi removido da tela (o foco voltou para o body).
+export function focusWasLost() {
+  if (typeof document === 'undefined') return false;
+  return !document.activeElement || document.activeElement === document.body;
+}

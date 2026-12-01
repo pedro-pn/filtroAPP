@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ListChecks } from 'lucide-react';
 
 import type { SignatureBulkAction, SignatureBulkActionResult, SignatureDocumentCard, SignatureDocumentList } from '../../../api/assinaturas';
@@ -9,7 +9,7 @@ import { DateInput } from '../../../components/ui/DateInput';
 import { Alert, Button, EmptyState, Field, FilterBar, MetricCard, SearchInput, Select, Skeleton } from '../../../components/ui/ds';
 import { DS_ICONS } from '../../../components/ui/ds/icons';
 import { PageHeader } from '../../../layout/PageHeader';
-import { DocumentBulkBar } from './DocumentBulkBar';
+import { DocumentBulkActions } from './DocumentBulkActions';
 import { DocumentCard } from './DocumentCard';
 import {
   bulkDeleteNeedsTypedConfirmation,
@@ -17,7 +17,8 @@ import {
   bulkDocumentIds,
   bulkSelectionAfterResult,
   bulkSelectionKey,
-  bulkUnselectableReason
+  bulkUnselectableReason,
+  focusWasLost
 } from '../utils/bulkSelection';
 import { signatureDocumentStatusLabels } from '../utils/documentStatus';
 
@@ -93,6 +94,13 @@ export function DocumentLibrary({ data, loading, error, loadingMore, loadMoreErr
   const selectedDocumentCount = bulkDocumentCount(selectedCards);
   const selectionEnabled = Boolean(onBulkAction) && !loading && !error && items.length > 0;
   const selectionActive = selecting && selectionEnabled;
+  const selectButtonRef = useRef<HTMLButtonElement>(null);
+  const wasSelecting = useRef(selectionActive);
+  // Ao sair do modo de seleção as ações somem; o foco volta para o botão "Selecionar".
+  useEffect(() => {
+    if (wasSelecting.current && !selectionActive && focusWasLost()) selectButtonRef.current?.focus();
+    wasSelecting.current = selectionActive;
+  }, [selectionActive]);
   function toggleSelection(card: SignatureDocumentCard) {
     const key = bulkSelectionKey(card);
     setSelectedKeys(current => {
@@ -140,24 +148,36 @@ export function DocumentLibrary({ data, loading, error, loadingMore, loadMoreErr
     .sort((a, b) => (b.completedAt || b.createdAt).localeCompare(a.completedAt || a.createdAt));
   const formatDate = (value: string) => value.split('-').reverse().join('/');
   const selectedStatusLabel = Object.entries(signatureDocumentStatusLabels).find(([value]) => value === status)?.[1] || status;
+  const selectionControl = selectionActive ? (
+    <DocumentBulkActions
+      archived={archived}
+      documentCount={selectedDocumentCount}
+      selectedCards={selectedCards.length}
+      selectableCards={selectableCards.length}
+      pending={bulkPending}
+      onAction={setPendingAction}
+      onSelectAll={() => setSelectedKeys(new Set(selectableCards.map(bulkSelectionKey)))}
+      onClearSelection={() => setSelectedKeys(new Set())}
+      onExit={exitSelection}
+    />
+  ) : selectionEnabled ? (
+    <Button ref={selectButtonRef} size="sm" variant="secondary" disabled={!selectableCards.length}
+      title={selectableCards.length ? undefined : 'Nenhum documento desta lista pode ser arquivado ou excluído por você.'}
+      iconLeft={<AppIcon icon={ListChecks} size="sm" />} onClick={() => setSelecting(true)}>
+      Selecionar
+    </Button>
+  ) : null;
   return (
-    <section className="fv-ds assinaturas-library" aria-label="Biblioteca de documentos" data-signature-library>
+    <section className="fv-ds assinaturas-library" aria-label="Biblioteca de documentos">
       <PageHeader
         title="Documentos"
+        titleAside={selectionControl}
         description="Prepare e acompanhe suas solicitações de assinatura."
         actions={<span data-signature-new-document><Button variant="primary" iconLeft={<AppIcon icon={DS_ICONS.plus} size="sm" />} onClick={onNew}>Novo documento</Button></span>}
       />
-      <div className="assinaturas-library__toolbar">
-        <div className="assinaturas-library__tabs" role="group" aria-label="Lista de documentos">
-          <Button variant={archived ? 'secondary' : 'primary'} aria-pressed={!archived} onClick={() => onArchiveChange(false)} iconLeft={<AppIcon icon={DS_ICONS.fileText} size="sm" />}>Ativos</Button>
-          <Button variant={archived ? 'primary' : 'secondary'} aria-pressed={archived} onClick={() => onArchiveChange(true)} iconLeft={<AppIcon icon={DS_ICONS.archive} size="sm" />}>Arquivados</Button>
-        </div>
-        {selectionEnabled && !selectionActive ? (
-          <Button variant="secondary" disabled={!selectableCards.length} title={selectableCards.length ? undefined : 'Nenhum documento desta lista pode ser arquivado ou excluído por você.'}
-            iconLeft={<AppIcon icon={ListChecks} size="sm" />} onClick={() => setSelecting(true)}>
-            Selecionar
-          </Button>
-        ) : null}
+      <div className="assinaturas-library__tabs" role="group" aria-label="Lista de documentos">
+        <Button variant={archived ? 'secondary' : 'primary'} aria-pressed={!archived} onClick={() => onArchiveChange(false)} iconLeft={<AppIcon icon={DS_ICONS.fileText} size="sm" />}>Ativos</Button>
+        <Button variant={archived ? 'primary' : 'secondary'} aria-pressed={archived} onClick={() => onArchiveChange(true)} iconLeft={<AppIcon icon={DS_ICONS.archive} size="sm" />}>Arquivados</Button>
       </div>
       <FilterBar
         className="assinaturas-library__filters"
@@ -250,19 +270,6 @@ export function DocumentLibrary({ data, loading, error, loadingMore, loadMoreErr
             </>
           )}
         </div>
-      ) : null}
-      {selectionActive ? (
-        <DocumentBulkBar
-          archived={archived}
-          documentCount={selectedDocumentCount}
-          selectedCards={selectedCards.length}
-          selectableCards={selectableCards.length}
-          pending={bulkPending}
-          onAction={setPendingAction}
-          onSelectAll={() => setSelectedKeys(new Set(selectableCards.map(bulkSelectionKey)))}
-          onClearSelection={() => setSelectedKeys(new Set())}
-          onExit={exitSelection}
-        />
       ) : null}
       <ConfirmDialog
         appearance="design-system"
