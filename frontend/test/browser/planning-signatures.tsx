@@ -18,16 +18,26 @@ import '../../src/pages/efetivo/efetivo.css';
 
 const options = new URLSearchParams(window.location.search);
 const mode = options.get('mode');
+// Datas relativas a hoje. Por padrão a previsão de término está vigente; `forecast=expired` simula a obra em
+// campo com a previsão vencida e `lateAdmission=1` traz a Carla admitida depois dela.
+const isoDay = (offset: number) => {
+  const date = new Date();
+  date.setDate(date.getDate() + offset);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+};
+const missionStart = isoDay(-50);
+const forecastEnd = options.get('forecast') === 'expired' ? isoDay(-40) : isoDay(30);
+const lateAdmission = options.get('lateAdmission') === '1';
 const role = { id: 'role', name: 'Técnico', isActive: true, isOperational: true };
-const people = ['Ana', 'Bruno', 'Carla'].map((name, index) => ({ id: `c${index + 1}`, name, role: role.name, jobRoleId: role.id, isActive: true, rhStatus: options.get('preAdmission') === '1' && index === 2 ? 'PRE_ADMISSION' : null, admissionDate: options.get('preAdmission') === '1' && index === 2 ? '2027-01-01' : null, terminationDate: null, status: 'FREE', vacationAlert: null }));
+const people = ['Ana', 'Bruno', 'Carla'].map((name, index) => ({ id: `c${index + 1}`, name, role: role.name, jobRoleId: role.id, isActive: true, rhStatus: options.get('preAdmission') === '1' && index === 2 ? 'PRE_ADMISSION' : null, admissionDate: options.get('preAdmission') === '1' && index === 2 ? '2027-01-01' : lateAdmission && index === 2 ? isoDay(-20) : null, terminationDate: null, status: 'FREE', vacationAlert: null }));
 let storedMission = {
   id: 'mission', planId: 'plan', projectId: 'project', stage: options.get('stage') === 'mobilization' ? 'MOBILIZATION' : 'EXECUTION',
   project: { id: 'project', code: 'P1', name: 'Planejamento de teste' }, scheduleStatus: 'CONFIRMED',
-  mobilizationDate: '2026-10-10', executionStartDate: '2026-10-10', executionEndDate: '2026-10-20', returnDate: null,
-  cycles: [{ id: 'general', isDefault: true, mobilizationDate: '2026-10-10', demobilizationDate: null }],
+  mobilizationDate: missionStart, executionStartDate: missionStart, executionEndDate: forecastEnd, returnDate: null, version: 1,
+  cycles: [{ id: 'general', isDefault: true, mobilizationDate: missionStart, demobilizationDate: null }],
   demands: [{ jobRoleId: role.id, requiredCount: 2, jobRole: role }],
   allocations: people.slice(0, 2).map((collaborator, index) => ({ id: `a${index + 1}`, collaboratorId: collaborator.id, collaborator, jobRoleId: role.id, jobRole: role,
-    mobilizationDate: null, demobilizationDate: null, cycles: index === 0 ? [{ id: 'own', mobilizationDate: '2026-10-10', demobilizationDate: null }] : [] }))
+    mobilizationDate: null, demobilizationDate: null, cycles: index === 0 ? [{ id: 'own', mobilizationDate: missionStart, demobilizationDate: null }] : [] }))
 } as PlanningMission;
 const signatureDocument = { id: 'doc', title: 'Contrato de teste', originalFileName: 'contrato.pdf', status: 'CONCLUIDO', pageCount: 1,
   signerCount: 1, signedCount: 1, progressLabel: '1 de 1 assinaturas', createdAt: '2026-10-01T12:00:00Z', completedAt: '2026-10-02T12:00:00Z',
@@ -78,6 +88,11 @@ apiClient.defaults.adapter = async config => {
     storedMission = { ...storedMission, allocations: storedMission.allocations.map(allocation => allocation.id === 'a1'
       ? { ...allocation, cycles: [{ id: 'own', ...payload }] } : allocation) };
     data = storedMission.allocations[0].cycles![0];
+  } else if (config.method === 'patch' && url.endsWith('/forecast-end')) {
+    const payload = JSON.parse(config.data);
+    writes.push({ url, payload, version: config.headers?.['If-Match-Version'] });
+    storedMission = { ...storedMission, executionEndDate: payload.executionEndDate, version: storedMission.version + 1 };
+    data = storedMission;
   } else if (config.method === 'post' && url.endsWith('/allocations')) {
     const payload = JSON.parse(config.data);
     writes.push({ url, payload });
