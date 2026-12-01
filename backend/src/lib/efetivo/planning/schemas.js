@@ -102,6 +102,11 @@ export const missionAllocationPeriodInputSchema = z.object({
   message: 'A desmobilização individual não pode ser anterior à mobilização.'
 });
 
+// Só a nova previsão; a missão e a versão vêm do caminho e do If-Match-Version.
+export const missionForecastEndInputSchema = z.object({
+  executionEndDate: dateOnlySchema
+}).strict();
+
 export const missionUpdateInputSchema = z.object({
   planId: idSchema.optional(),
   projectId: idSchema,

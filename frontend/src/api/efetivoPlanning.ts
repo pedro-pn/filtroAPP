@@ -395,6 +395,10 @@ export async function createPlanningMission(payload: MissionInput) {
 export async function updatePlanningMission(id: string, version: number, payload: MissionInput) {
   return (await apiClient.patch<PlanningMission>(`${base}/missions/${encodeURIComponent(id)}`, payload, { headers: { 'If-Match-Version': version } })).data;
 }
+/** Estende a previsão de término (fim da execução e retorno previsto) sem mexer nos ciclos. */
+export async function extendPlanningMissionForecastEnd(id: string, version: number, executionEndDate: DateOnly) {
+  return (await apiClient.patch<PlanningMission>(`${base}/missions/${encodeURIComponent(id)}/forecast-end`, { executionEndDate }, { headers: { 'If-Match-Version': version } })).data;
+}
 export async function deletePlanningMission(id: string) {
   await apiClient.delete(`${base}/missions/${encodeURIComponent(id)}`);
 }

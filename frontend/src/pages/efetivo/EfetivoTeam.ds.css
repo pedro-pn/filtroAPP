@@ -184,3 +184,8 @@
     min-height: calc(var(--leading-sm) * 2);
   }
 }
+
+/* Quem ficou fora do quadro de disponibilidade e o motivo. */
+.efetivo-team-unavailable { margin-block-start: var(--space-2); }
+.efetivo-team-unavailable summary { cursor: pointer; font-weight: var(--font-semibold); }
+.efetivo-team-unavailable ul { display: grid; gap: var(--space-1); margin: var(--space-2) 0 0; padding-inline-start: var(--space-4); }

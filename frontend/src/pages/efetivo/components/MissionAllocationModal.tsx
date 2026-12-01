@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   addMissionAllocation,
   createMissionAllocationCycle,
+  extendPlanningMissionForecastEnd,
   createMissionCycle,
   deleteMissionAllocationCycle,
   initializeMissionAllocationCycles,
@@ -24,7 +25,8 @@ import { Modal } from '../../../components/ui/Modal';
 import { useToast } from '../../../components/ui/ToastContext';
 import { displayDateOnly } from '../../../utils/calendarGrid';
 import { refreshMissionPlanningQueries } from '../../../utils/efetivoPlanningQueries';
-import { defaultNewAllocationPeriod, missionAllocationPeriod, missionAllocationsOn, missionCyclePeriods } from '../../../utils/missionAllocationPeriod';
+import { canExtendMissionForecast, defaultNewAllocationPeriod, missionAllocationPeriod, missionAllocationsOn, missionCyclePeriods, missionForecastEnd } from '../../../utils/missionAllocationPeriod';
+import { MissionForecastEndDialog, type ForecastEndConflict } from './MissionForecastEndDialog';
 import { MissionPeriodFields, type MissionPeriodDraft } from './MissionPeriodFields';
 import { MissionTeamSelector } from './MissionTeamSelector';
 import '../EfetivoTeam.ds.css';
@@ -59,6 +61,7 @@ function cycleDraft(cycle: MobilizationCycle): PeriodDraft {
 function noEmbeddedClose() {}
 
 type EmploymentConfirmation = { allowInactiveCollaborator: boolean; allowPreAdmissionCollaborator: boolean };
+type AllocationPayload = { collaboratorId: string; jobRoleId: string; mobilizationDate: string; demobilizationDate?: string; allowMissionOverlap: boolean; allowPreAdmissionCollaborator: boolean; allowInactiveCollaborator: boolean };
 
 export function MissionAllocationModal({ mission, open, canManage, onClose = noEmbeddedClose, onPlanningMutated, embedded = false, readOnly = false, allowCycleChanges = true, mobilizationConfirmed = true }: {
   mission: PlanningMission | null;
@@ -81,6 +84,7 @@ export function MissionAllocationModal({ mission, open, canManage, onClose = noE
   const [addingCycleAllocationId, setAddingCycleAllocationId] = useState<string | null>(null);
   const [editingCycle, setEditingCycle] = useState<EditingCycle | null>(null);
   const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null);
+  const [forecastPrompt, setForecastPrompt] = useState<{ conflict: ForecastEndConflict; payload: AllocationPayload } | null>(null);
   const editCycleTrigger = useRef<HTMLButtonElement | null>(null);
   const addCycleTrigger = useRef<HTMLButtonElement | null>(null);
   const canManageTeam = canManage ?? !readOnly;
@@ -88,11 +92,18 @@ export function MissionAllocationModal({ mission, open, canManage, onClose = noE
   const canEditCycles = canManageTeam && (allowCycleChanges || mission?.stage === 'MOBILIZATION');
   const independentIndividualDates = ['MOBILIZATION', 'EXECUTION', 'FINAL_MEASUREMENT', 'FINISHED'].includes(mission?.stage || '');
   const requestedPeriod = mission && !allowCycleChanges ? missionBounds(mission) : period;
+  // Com a obra em campo, a previsão de término costuma vencer sem ninguém atualizar. A entrada não fica
+  // presa a ela: ao alocar alguém depois do término previsto, o modal pede a nova previsão.
+  const canExtendForecast = Boolean(mission && allowCycleChanges && canExtendMissionForecast(mission));
+  const forecastEnd = mission ? missionForecastEnd(mission) : '';
+  const requiredEnd = requestedPeriod.demobilizationDate || requestedPeriod.mobilizationDate;
+  const exceedsForecast = Boolean(canExtendForecast && requiredEnd && requiredEnd > forecastEnd);
+  const withinForecast = (date: string) => canExtendForecast || date <= missionBounds(mission!).demobilizationDate;
   const validPeriod = Boolean(mission && requestedPeriod.mobilizationDate
     && requestedPeriod.mobilizationDate >= missionBounds(mission).mobilizationDate
-    && requestedPeriod.mobilizationDate <= missionBounds(mission).demobilizationDate
+    && withinForecast(requestedPeriod.mobilizationDate)
     && (!requestedPeriod.demobilizationDate || (requestedPeriod.demobilizationDate >= requestedPeriod.mobilizationDate
-      && requestedPeriod.demobilizationDate <= missionBounds(mission).demobilizationDate)));
+      && withinForecast(requestedPeriod.demobilizationDate))));
 
   useEffect(() => {
     if (!open || !mission) return;
@@ -140,12 +151,25 @@ export function MissionAllocationModal({ mission, open, canManage, onClose = noE
       : error.message, 'error');
   };
   const add = useMutation({
-    mutationFn: (payload: { collaboratorId: string; jobRoleId: string; mobilizationDate: string; demobilizationDate?: string; allowMissionOverlap: boolean; allowPreAdmissionCollaborator: boolean; allowInactiveCollaborator: boolean }) => addMissionAllocation(mission!.id, payload),
+    mutationFn: (payload: AllocationPayload) => addMissionAllocation(mission!.id, payload),
     onSuccess: async () => {
       await invalidate();
       toast('Pessoa alocada.', 'success');
     },
     onError: showPlanningError
+  });
+  const extendForecastAndAdd = useMutation({
+    mutationFn: async ({ executionEndDate, payload }: { executionEndDate: string; payload: AllocationPayload }) => {
+      // Numa nova tentativa a previsão pode já ter sido estendida; aí só falta alocar.
+      if (executionEndDate > missionForecastEnd(mission!)) await extendPlanningMissionForecastEnd(mission!.id, mission!.version, executionEndDate);
+      return addMissionAllocation(mission!.id, payload);
+    },
+    onSuccess: async (_allocation, { executionEndDate }) => {
+      await invalidate();
+      setForecastPrompt(null);
+      toast(`Previsão de término atualizada para ${displayDateOnly(executionEndDate)} e pessoa alocada.`, 'success');
+    },
+    onError: async () => { await invalidate(); }
   });
   const remove = useMutation({
     mutationFn: (allocationId: string) => removeMissionAllocation(mission!.id, allocationId),
@@ -212,7 +236,7 @@ export function MissionAllocationModal({ mission, open, canManage, onClose = noE
     ]));
   }, [mission]);
 
-  const busy = add.isPending || remove.isPending || createProjectCycle.isPending
+  const busy = add.isPending || extendForecastAndAdd.isPending || remove.isPending || createProjectCycle.isPending
     || updateCycle.isPending || initializeCycles.isPending || createPersonCycle.isPending || deletePersonCycle.isPending;
 
   if (!mission) return null;
@@ -293,7 +317,8 @@ export function MissionAllocationModal({ mission, open, canManage, onClose = noE
             </div>
             {canManageTeam ? <div className="efetivo-team-allocation-form">
               <h4>Adicionar colaboradores</h4>
-              {allowCycleChanges ? <MissionPeriodFields id="allocation-initial" value={period} min={bounds.mobilizationDate} max={bounds.demobilizationDate} startLabel="Data de início/mobilização" endLabel="Data de saída/desmobilização" optionalEnd disabled={busy} onChange={setPeriod} /> : null}
+              {allowCycleChanges ? <MissionPeriodFields id="allocation-initial" value={period} min={bounds.mobilizationDate} max={canExtendForecast ? undefined : bounds.demobilizationDate} startLabel="Data de início/mobilização" endLabel="Data de saída/desmobilização" optionalEnd disabled={busy} onChange={setPeriod} /> : null}
+              {validPeriod && exceedsForecast ? <Alert tone="warning" title="Previsão de término vencida">O término previsto do projeto é {displayDateOnly(forecastEnd)}, antes da data informada ({displayDateOnly(requiredEnd)}). Ao adicionar o colaborador, você informa a nova previsão de término e segue com a alocação.</Alert> : null}
               {!validPeriod ? <Alert tone="info">Informe uma data de entrada dentro do período da missão para consultar os colaboradores.</Alert>
                 : roles.isError ? <Alert tone="danger" title="Não foi possível carregar os cargos" action={{ label: 'Tentar novamente', onClick: () => { void roles.refetch(); } }}>As datas preenchidas foram mantidas.</Alert> : null}
               <div className="efetivo-team-actions efetivo-allocation-add-actions">
@@ -354,7 +379,7 @@ export function MissionAllocationModal({ mission, open, canManage, onClose = noE
         excludedIds={mission.allocations.map(allocation => allocation.collaboratorId)}
         allocationPeriods={[]}
         startDate={requestedPeriod.mobilizationDate}
-        endDate={requestedPeriod.demobilizationDate || bounds.demobilizationDate}
+        endDate={requestedPeriod.demobilizationDate || (bounds.demobilizationDate < requestedPeriod.mobilizationDate ? requestedPeriod.mobilizationDate : bounds.demobilizationDate)}
         loading={roles.isLoading}
         disabled={busy}
         autoOpen
@@ -369,7 +394,7 @@ export function MissionAllocationModal({ mission, open, canManage, onClose = noE
             toast('Selecione um colaborador com cargo operacional ativo.', 'error');
             return;
           }
-          add.mutate({
+          const payload: AllocationPayload = {
             collaboratorId: collaborator.id,
             jobRoleId: collaborator.jobRoleId,
             mobilizationDate: requestedPeriod.mobilizationDate,
@@ -377,9 +402,31 @@ export function MissionAllocationModal({ mission, open, canManage, onClose = noE
             allowMissionOverlap: overlapIds.includes(collaborator.id),
             allowInactiveCollaborator: inactiveIds.includes(collaborator.id),
             allowPreAdmissionCollaborator: preAdmissionIds.includes(collaborator.id)
+          };
+          if (!exceedsForecast) {
+            add.mutate(payload);
+            return;
+          }
+          extendForecastAndAdd.reset();
+          setForecastPrompt({
+            payload,
+            conflict: {
+              collaboratorName: collaborator.name,
+              admissionDate: collaborator.admissionDate,
+              entryDate: requestedPeriod.mobilizationDate,
+              requiredDate: requiredEnd,
+              forecastEnd
+            }
           });
         }}
       /> : null}
+      <MissionForecastEndDialog
+        conflict={open && canManageTeam ? forecastPrompt?.conflict || null : null}
+        saving={extendForecastAndAdd.isPending}
+        error={extendForecastAndAdd.error?.message || null}
+        onCancel={() => setForecastPrompt(null)}
+        onConfirm={executionEndDate => { if (forecastPrompt) extendForecastAndAdd.mutate({ executionEndDate, payload: forecastPrompt.payload }); }}
+      />
       <ConfirmDialog appearance="design-system" open={canEditCycles && Boolean(pendingEmploymentAction)} title="Confirmar condição dos colaboradores?" description="Este ciclo inclui colaboradores inativos ou em pré-admissão, ainda sem ativação pelo RH. Confirme a mobilização nessas condições." highlight={pendingEmploymentAction?.names.join(', ')} confirmLabel="Confirmar e salvar" confirmDisabled={busy} danger={false} onConfirm={() => { if (!canEditCycles || busy) return; const action = pendingEmploymentAction; setPendingEmploymentAction(null); action?.confirm(); }} onCancel={() => setPendingEmploymentAction(null)} />
       <ConfirmDialog appearance="design-system" open={canChangeCycles && Boolean(pendingDelete)} title="Remover este ciclo individual?" description="O período deixará de contar como mobilizado. Se este for o último ciclo próprio, o colaborador voltará a seguir os ciclos gerais do projeto." highlight={pendingDelete ? `${pendingDelete.collaboratorName} · ${displayDateOnly(pendingDelete.cycle.mobilizationDate)}` : undefined} confirmLabel={deletePersonCycle.isPending ? 'Removendo…' : 'Remover ciclo'} confirmDisabled={busy} danger onConfirm={() => canChangeCycles && !busy && pendingDelete && deletePersonCycle.mutate({ allocationId: pendingDelete.allocationId, cycleId: pendingDelete.cycle.id })} onCancel={() => { if (!busy) setPendingDelete(null); }} />
     </>

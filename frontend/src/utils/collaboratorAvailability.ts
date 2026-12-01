@@ -1,6 +1,7 @@
 import type { PlanningAbsence, PlanningCollaborator, PlanningMission } from '../api/efetivoPlanning';
 import { allocationIncludesDate, allocationOverlapsPeriod, missionAllocationPeriods } from './missionAllocationPeriod';
 import { missionAwaitsMobilization } from '../../../shared/modules/mission-mobilization.js';
+import { displayDateOnly } from './calendarGrid';
 
 export const AVAILABILITY_STATUSES = ['AVAILABLE', 'AWAITING_MOBILIZATION', 'MOBILIZED', 'ON_VACATION'] as const;
 export type AvailabilityStatus = typeof AVAILABILITY_STATUSES[number];
@@ -156,4 +157,22 @@ export function buildMissionAvailabilityColumns(
   }
   unavailable.sort((left, right) => left.collaborator.name.localeCompare(right.collaborator.name, 'pt-BR'));
   return { columns, otherUnavailable, unavailable };
+}
+
+const UNAVAILABLE_ABSENCE_LABELS: Record<string, string> = {
+  FERIAS: 'Férias', FOLGA: 'Folga', AFASTAMENTO: 'Afastamento', FADIGA_OFFSHORE: 'Fadiga offshore'
+};
+
+/** Motivo legível de quem ficou fora do quadro, para o planejador não achar que é erro do app. */
+export function unavailableReasonText(entry: UnavailableEntry, period: AvailabilityPeriod) {
+  if (entry.reason === 'ABSENCE' && entry.absence) {
+    const label = UNAVAILABLE_ABSENCE_LABELS[entry.absence.type] || 'Ausência';
+    return `${label} de ${displayDateOnly(entry.absence.startDate)} a ${displayDateOnly(entry.absence.endDate)}`;
+  }
+  const { admissionDate, terminationDate, rhStatus } = entry.collaborator;
+  if (admissionDate && rhStatus !== 'PRE_ADMISSION' && dateKey(admissionDate) > period.startDate) {
+    return `Admitido em ${displayDateOnly(admissionDate)}, depois da data de entrada (${displayDateOnly(period.startDate)})`;
+  }
+  if (terminationDate && dateKey(terminationDate) < period.endDate) return `Desligado em ${displayDateOnly(terminationDate)}`;
+  return 'Fora do vínculo no período';
 }
