@@ -621,6 +621,54 @@ export async function restoreDeletedDocument(client, id, ownerUserId, {
   return result;
 }
 
+export const BULK_DOCUMENT_ACTIONS = Object.freeze(['arquivar', 'restaurar', 'excluir']);
+export const MAX_BULK_DOCUMENTS = 500;
+
+const bulkDocumentOperations = {
+  arquivar: archiveDocument,
+  restaurar: restoreArchivedDocument,
+  excluir: softDeleteDocument
+};
+
+// Cada documento passa pela mesma função da ação individual, numa transação própria:
+// regras, auditoria e efeitos (links invalidados ao excluir) são idênticos, e uma falha
+// em um documento não desfaz nem impede os demais. A resposta diz o que deu certo.
+export async function applyBulkDocumentAction(client, ownerUserId, { action, documentIds } = {}, {
+  now = new Date(),
+  operations = bulkDocumentOperations,
+  logger = console
+} = {}) {
+  const run = operations[action];
+  if (!BULK_DOCUMENT_ACTIONS.includes(action) || typeof run !== 'function') throw httpError('Ação em lote inválida.');
+  const ids = [...new Set((Array.isArray(documentIds) ? documentIds : []).map(id => String(id || '').trim()).filter(Boolean))];
+  if (!ids.length) throw httpError('Selecione pelo menos um documento.');
+  if (ids.length > MAX_BULK_DOCUMENTS) throw httpError(`Selecione no máximo ${MAX_BULK_DOCUMENTS} documentos por vez.`);
+  const startedAt = Date.now();
+  const succeeded = [];
+  const failed = [];
+  for (const id of ids) {
+    try {
+      await run(client, id, ownerUserId, { now });
+      succeeded.push(id);
+    } catch (error) {
+      const statusCode = Number(error?.statusCode || error?.status || 500);
+      if (statusCode >= 500) {
+        signatureOperationLog('documents.bulk_item_failed', { outcome: action, status: statusCode }, { level: 'error', logger });
+      }
+      failed.push({
+        id,
+        error: statusCode < 500 && error?.message ? error.message : 'Não foi possível concluir a ação neste documento.'
+      });
+    }
+  }
+  signatureOperationLog('documents.bulk', {
+    outcome: action,
+    completed: succeeded.length,
+    found: ids.length
+  }, { logger, startedAt });
+  return { action, succeeded, failed };
+}
+
 export async function validateByCode(client, code) {
   const value = String(code || '').trim();
   if (!/^[A-Za-z0-9_-]{20,40}$/.test(value)) return null;

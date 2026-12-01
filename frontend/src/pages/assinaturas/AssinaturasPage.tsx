@@ -5,7 +5,7 @@ import { Button, EmptyState, IconButton, Skeleton } from '../../components/ui/ds
 import { DS_ICONS } from '../../components/ui/ds/icons';
 import { useToast } from '../../components/ui/ToastContext';
 import { useAuth } from '../../auth/AuthContext';
-import { createSignatureBatch, type SignatureDocument } from '../../api/assinaturas';
+import { createSignatureBatch, type SignatureBulkAction, type SignatureDocument } from '../../api/assinaturas';
 import { useAssinaturaMutations, useSignatureDocument, useSignatureDocuments } from '../../hooks/useAssinaturas';
 import { hasUnseenSignatures, useSignatureUpdates } from '../../hooks/useSignatureUpdates';
 import { DocumentLibrary } from './components/DocumentLibrary';
@@ -16,6 +16,7 @@ import { BatchSetupView } from './components/BatchSetupView';
 import { AssinaturasTutorial } from './AssinaturasTutorial';
 import { AssinaturasBatchNovelty } from './AssinaturasBatchNovelty';
 import { AssinaturasSharingNovelty } from './AssinaturasSharingNovelty';
+import { bulkActionResultMessage } from './utils/bulkSelection';
 import { normalizeSignatureSearchParams, signatureBatchSearchParams, signatureDocumentSearchParams, signatureLibrarySearchParams } from './utils/navigation';
 import './AssinaturasPage.ds.css';
 
@@ -122,6 +123,18 @@ export function AssinaturasPage() {
     setParams(next, { replace: true });
   }
 
+  async function runBulkAction(action: SignatureBulkAction, documentIds: string[]) {
+    try {
+      const result = await mutations.bulkAction.mutateAsync({ action, documentIds });
+      const feedback = bulkActionResultMessage(result);
+      showToast(feedback.message, feedback.tone);
+      return result;
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Não foi possível concluir a ação.', 'error');
+      return null;
+    }
+  }
+
   async function create(files: File[], title: string | undefined, onProgress: (message: string) => void) {
     if (files.length > 1 && !uploadingBatchId.current) uploadingBatchId.current = (await createSignatureBatch()).id;
     for (const [index, file] of files.entries()) {
@@ -195,6 +208,8 @@ export function AssinaturasPage() {
               next.delete('q'); next.delete('status'); next.delete('dateFrom'); next.delete('dateTo'); next.delete('page');
               setParams(next, { replace: true });
             }}
+            onBulkAction={runBulkAction}
+            bulkPending={mutations.bulkAction.isPending}
             onRetry={() => void listQuery.refetch()}
             onLoadMore={() => void listQuery.fetchNextPage()}
             onNew={() => { uploadedFiles.current.clear(); uploadingBatchId.current = ''; setNewOpen(true); }}

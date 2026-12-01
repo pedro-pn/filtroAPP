@@ -31,6 +31,91 @@
   gap: var(--space-2);
 }
 
+:where(.fv-ds, [data-fv-ds]).assinaturas-library .assinaturas-library__toolbar {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+/* Seleção em lote: barra fixa no rodapé; a biblioteca reserva a altura dela no fim da página. */
+:where(.fv-ds, [data-fv-ds]).assinaturas-library[data-bulk-open] {
+  padding-bottom: calc(var(--assinaturas-bulk-space, var(--space-12)) + var(--space-5) + var(--space-3));
+}
+
+:where(.fv-ds, [data-fv-ds]).assinaturas-library .assinaturas-bulk {
+  position: fixed;
+  bottom: var(--space-5);
+  left: 50%;
+  z-index: var(--z-bottombar);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2) var(--space-3);
+  width: max-content;
+  max-width: calc(100% - var(--space-8));
+  padding: var(--space-2) var(--space-3);
+  border: var(--border-width) solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-e3);
+  transform: translateX(-50%);
+}
+
+/* No celular a barra de navegação inferior (Ativos/Arquivados) também é fixa: a barra de ações fica acima dela. */
+@media (max-width: 767.98px) {
+  .fv-app-shell.has-mobile-sections :where(.fv-ds, [data-fv-ds]).assinaturas-library .assinaturas-bulk {
+    bottom: calc(var(--bottombar-h) + env(safe-area-inset-bottom) + var(--space-3));
+  }
+}
+
+:where(.fv-ds, [data-fv-ds]).assinaturas-library .assinaturas-bulk__count {
+  font-size: var(--text-sm);
+  font-weight: var(--font-semibold);
+}
+
+:where(.fv-ds, [data-fv-ds]).assinaturas-library .assinaturas-bulk__actions {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+}
+
+:where(.fv-ds, [data-fv-ds]).assinaturas-library .assinaturas-document__check {
+  display: inline-grid;
+  flex: 0 0 auto;
+  width: var(--space-5);
+  height: var(--space-5);
+  place-items: center;
+  border: var(--border-width) solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--surface);
+}
+
+:where(.fv-ds, [data-fv-ds]).assinaturas-library .assinaturas-document__check[data-checked] {
+  border-color: var(--brand);
+  background: var(--brand);
+}
+
+:where(.fv-ds, [data-fv-ds]).assinaturas-library .assinaturas-document--unavailable {
+  border-style: dashed;
+  background: var(--canvas-subtle);
+}
+
+:where(.fv-ds, [data-fv-ds]).assinaturas-library .assinaturas-document__unavailable {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+}
+
 :where(.fv-ds, [data-fv-ds]).assinaturas-library .assinaturas-library__filters .fv-filter-bar__main {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);

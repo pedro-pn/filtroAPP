@@ -255,6 +255,18 @@ export async function deleteSignatureDocument(id: string) {
   await apiClient.delete(assinaturaApiPath(`/documentos/${id}`));
 }
 
+export type SignatureBulkAction = 'arquivar' | 'restaurar' | 'excluir';
+export interface SignatureBulkActionResult {
+  action: SignatureBulkAction;
+  succeeded: string[];
+  failed: Array<{ id: string; error: string }>;
+}
+
+export async function applySignatureDocumentsBulkAction(action: SignatureBulkAction, documentIds: string[]) {
+  const response = await apiClient.post<SignatureBulkActionResult>(assinaturaApiPath('/documentos/acoes-em-lote'), { action, documentIds });
+  return response.data;
+}
+
 export async function restoreDeletedSignatureDocument(id: string) {
   const response = await apiClient.post(assinaturaApiPath(`/documentos/${id}/restaurar-excluido`));
   return response.data;

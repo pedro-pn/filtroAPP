@@ -1,12 +1,51 @@
-import type { SignatureDocumentCard, SignatureDocumentList } from '../../../api/assinaturas';
+import { useState } from 'react';
+import { ListChecks } from 'lucide-react';
+
+import type { SignatureBulkAction, SignatureBulkActionResult, SignatureDocumentCard, SignatureDocumentList } from '../../../api/assinaturas';
 import { AppIcon } from '../../../components/icons/AppIcon';
+import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { InfiniteScrollSentinel } from '../../../components/ui/InfiniteScrollSentinel';
 import { DateInput } from '../../../components/ui/DateInput';
 import { Alert, Button, EmptyState, Field, FilterBar, MetricCard, SearchInput, Select, Skeleton } from '../../../components/ui/ds';
 import { DS_ICONS } from '../../../components/ui/ds/icons';
 import { PageHeader } from '../../../layout/PageHeader';
+import { DocumentBulkBar } from './DocumentBulkBar';
 import { DocumentCard } from './DocumentCard';
+import {
+  bulkDeleteNeedsTypedConfirmation,
+  bulkDocumentCount,
+  bulkDocumentIds,
+  bulkSelectionAfterResult,
+  bulkSelectionKey,
+  bulkUnselectableReason
+} from '../utils/bulkSelection';
 import { signatureDocumentStatusLabels } from '../utils/documentStatus';
+
+const BULK_DELETE_CONFIRMATION = 'EXCLUIR';
+
+const bulkDialogCopy: Record<SignatureBulkAction, { title: (count: number) => string; description: string; confirm: string }> = {
+  arquivar: {
+    title: count => `Arquivar ${count} documento${count === 1 ? '' : 's'}?`,
+    description: 'Os documentos sairão da lista principal, mas status, links e arquivos permanecerão inalterados.',
+    confirm: 'Arquivar'
+  },
+  restaurar: {
+    title: count => `Restaurar ${count} documento${count === 1 ? '' : 's'}?`,
+    description: 'Os documentos voltarão para a lista de ativos.',
+    confirm: 'Restaurar'
+  },
+  excluir: {
+    title: count => `Excluir ${count} documento${count === 1 ? '' : 's'}?`,
+    description: 'Links ativos serão invalidados imediatamente. Os arquivos serão preservados durante o prazo de retenção.',
+    confirm: 'Excluir'
+  }
+};
+
+function selectionSummary(cards: SignatureDocumentCard[]) {
+  const titles = cards.slice(0, 3).map(card => card.title);
+  const rest = cards.length - titles.length;
+  return rest > 0 ? `${titles.join(', ')} e mais ${rest}` : titles.join(', ');
+}
 
 interface DocumentLibraryProps {
   data?: SignatureDocumentList;
@@ -30,10 +69,67 @@ interface DocumentLibraryProps {
   onLoadMore: () => void;
   onNew: () => void;
   onOpen: (document: SignatureDocumentCard) => void;
+  /** Sem esta função a biblioteca não oferece seleção em lote. */
+  onBulkAction?: (action: SignatureBulkAction, documentIds: string[]) => Promise<SignatureBulkActionResult | null>;
+  bulkPending?: boolean;
 }
 
-export function DocumentLibrary({ data, loading, error, loadingMore, loadMoreError, archived, query, status, dateFrom = '', dateTo = '', newSignatures = [], onQueryChange, onStatusChange, onDateFromChange, onDateToChange, onArchiveChange, onClearFilters, onRetry, onLoadMore, onNew, onOpen }: DocumentLibraryProps) {
+export function DocumentLibrary({ data, loading, error, loadingMore, loadMoreError, archived, query, status, dateFrom = '', dateTo = '', newSignatures = [], onQueryChange, onStatusChange, onDateFromChange, onDateToChange, onArchiveChange, onClearFilters, onRetry, onLoadMore, onNew, onOpen, onBulkAction, bulkPending = false }: DocumentLibraryProps) {
+  const [selecting, setSelecting] = useState(false);
+  const [selectedKeys, setSelectedKeys] = useState<ReadonlySet<string>>(() => new Set());
+  const [pendingAction, setPendingAction] = useState<SignatureBulkAction | null>(null);
+  // Trocar entre ativos e arquivados encerra a seleção: as ações disponíveis mudam.
+  const [selectionScope, setSelectionScope] = useState(archived);
+  if (selectionScope !== archived) {
+    setSelectionScope(archived);
+    setSelecting(false);
+    setSelectedKeys(new Set());
+    setPendingAction(null);
+  }
   const items = data?.items || [];
+  const selectableCards = items.filter(card => !bulkUnselectableReason(card));
+  // Só conta o que está visível: filtros e itens removidos saem da seleção sem estado extra.
+  const selectedCards = selectableCards.filter(card => selectedKeys.has(bulkSelectionKey(card)));
+  const selectedDocumentCount = bulkDocumentCount(selectedCards);
+  const selectionEnabled = Boolean(onBulkAction) && !loading && !error && items.length > 0;
+  const selectionActive = selecting && selectionEnabled;
+  function toggleSelection(card: SignatureDocumentCard) {
+    const key = bulkSelectionKey(card);
+    setSelectedKeys(current => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key); else next.add(key);
+      return next;
+    });
+  }
+  function exitSelection() {
+    setSelecting(false);
+    setSelectedKeys(new Set());
+    setPendingAction(null);
+  }
+  async function confirmBulkAction() {
+    if (!pendingAction || !onBulkAction || !selectedCards.length) return;
+    const cards = selectedCards;
+    const result = await onBulkAction(pendingAction, cards.flatMap(bulkDocumentIds));
+    setPendingAction(null);
+    if (!result) return;
+    const remaining = bulkSelectionAfterResult(cards, result);
+    setSelectedKeys(remaining);
+    if (!remaining.size) setSelecting(false);
+  }
+  const renderCard = (document: SignatureDocumentCard) => (
+    <DocumentCard
+      key={document.id}
+      document={document}
+      onOpen={() => onOpen(document)}
+      selection={selectionActive ? {
+        selected: selectedKeys.has(bulkSelectionKey(document)),
+        unavailableReason: bulkUnselectableReason(document),
+        onToggle: () => toggleSelection(document)
+      } : undefined}
+    />
+  );
+  const dialogCopy = pendingAction ? bulkDialogCopy[pendingAction] : null;
+  const typedDeleteConfirmation = pendingAction === 'excluir' && bulkDeleteNeedsTypedConfirmation(selectedCards);
   const documents = items.flatMap(item => item.batchDocuments || [item]);
   const filtered = Boolean(query || status || dateFrom || dateTo);
   const highlighted = archived ? [] : newSignatures;
@@ -45,15 +141,23 @@ export function DocumentLibrary({ data, loading, error, loadingMore, loadMoreErr
   const formatDate = (value: string) => value.split('-').reverse().join('/');
   const selectedStatusLabel = Object.entries(signatureDocumentStatusLabels).find(([value]) => value === status)?.[1] || status;
   return (
-    <section className="fv-ds assinaturas-library" aria-label="Biblioteca de documentos">
+    <section className="fv-ds assinaturas-library" aria-label="Biblioteca de documentos" data-signature-library>
       <PageHeader
         title="Documentos"
         description="Prepare e acompanhe suas solicitações de assinatura."
         actions={<span data-signature-new-document><Button variant="primary" iconLeft={<AppIcon icon={DS_ICONS.plus} size="sm" />} onClick={onNew}>Novo documento</Button></span>}
       />
-      <div className="assinaturas-library__tabs" role="group" aria-label="Lista de documentos">
-        <Button variant={archived ? 'secondary' : 'primary'} aria-pressed={!archived} onClick={() => onArchiveChange(false)} iconLeft={<AppIcon icon={DS_ICONS.fileText} size="sm" />}>Ativos</Button>
-        <Button variant={archived ? 'primary' : 'secondary'} aria-pressed={archived} onClick={() => onArchiveChange(true)} iconLeft={<AppIcon icon={DS_ICONS.archive} size="sm" />}>Arquivados</Button>
+      <div className="assinaturas-library__toolbar">
+        <div className="assinaturas-library__tabs" role="group" aria-label="Lista de documentos">
+          <Button variant={archived ? 'secondary' : 'primary'} aria-pressed={!archived} onClick={() => onArchiveChange(false)} iconLeft={<AppIcon icon={DS_ICONS.fileText} size="sm" />}>Ativos</Button>
+          <Button variant={archived ? 'primary' : 'secondary'} aria-pressed={archived} onClick={() => onArchiveChange(true)} iconLeft={<AppIcon icon={DS_ICONS.archive} size="sm" />}>Arquivados</Button>
+        </div>
+        {selectionEnabled && !selectionActive ? (
+          <Button variant="secondary" disabled={!selectableCards.length} title={selectableCards.length ? undefined : 'Nenhum documento desta lista pode ser arquivado ou excluído por você.'}
+            iconLeft={<AppIcon icon={ListChecks} size="sm" />} onClick={() => setSelecting(true)}>
+            Selecionar
+          </Button>
+        ) : null}
       </div>
       <FilterBar
         className="assinaturas-library__filters"
@@ -106,20 +210,20 @@ export function DocumentLibrary({ data, loading, error, loadingMore, loadMoreErr
             {inProgress.length ? (
               <section aria-label={archived ? 'Documentos arquivados' : 'Documentos em andamento'}>
                 <h2>{archived ? 'Documentos arquivados' : 'Documentos em andamento'}</h2>
-                <div className="signature-document-list">{inProgress.map(document => <DocumentCard key={document.id} document={document} onOpen={() => onOpen(document)} />)}</div>
+                <div className="signature-document-list">{inProgress.map(renderCard)}</div>
               </section>
             ) : null}
             {highlighted.length ? (
               <section className="assinaturas-library__new-signatures" aria-label="Novas assinaturas">
                 <h2>Novas assinaturas</h2>
                 <p>Documentos com assinaturas que você ainda não abriu.</p>
-                <div className="signature-document-list">{highlighted.map(document => <DocumentCard key={document.id} document={document} onOpen={() => onOpen(document)} />)}</div>
+                <div className="signature-document-list">{highlighted.map(renderCard)}</div>
               </section>
             ) : null}
             {recentlySigned.length ? (
               <section aria-label="Assinados recentemente">
                 <h2>Assinados recentemente</h2>
-                <div className="signature-document-list">{recentlySigned.map(document => <DocumentCard key={document.id} document={document} onOpen={() => onOpen(document)} />)}</div>
+                <div className="signature-document-list">{recentlySigned.map(renderCard)}</div>
               </section>
             ) : null}
           </div>
@@ -147,6 +251,33 @@ export function DocumentLibrary({ data, loading, error, loadingMore, loadMoreErr
           )}
         </div>
       ) : null}
+      {selectionActive ? (
+        <DocumentBulkBar
+          archived={archived}
+          documentCount={selectedDocumentCount}
+          selectedCards={selectedCards.length}
+          selectableCards={selectableCards.length}
+          pending={bulkPending}
+          onAction={setPendingAction}
+          onSelectAll={() => setSelectedKeys(new Set(selectableCards.map(bulkSelectionKey)))}
+          onClearSelection={() => setSelectedKeys(new Set())}
+          onExit={exitSelection}
+        />
+      ) : null}
+      <ConfirmDialog
+        appearance="design-system"
+        open={Boolean(dialogCopy && selectedCards.length)}
+        danger={pendingAction === 'excluir'}
+        title={dialogCopy ? dialogCopy.title(selectedDocumentCount) : ''}
+        description={dialogCopy?.description}
+        highlight={selectedCards.length ? selectionSummary(selectedCards) : undefined}
+        confirmLabel={bulkPending ? 'Processando...' : dialogCopy?.confirm || 'Confirmar'}
+        confirmDisabled={bulkPending}
+        confirmationText={typedDeleteConfirmation ? BULK_DELETE_CONFIRMATION : undefined}
+        confirmationLabel={typedDeleteConfirmation ? `Há documentos concluídos na seleção. Digite ${BULK_DELETE_CONFIRMATION} para confirmar` : undefined}
+        onConfirm={() => void confirmBulkAction()}
+        onCancel={() => { if (!bulkPending) setPendingAction(null); }}
+      />
     </section>
   );
 }
