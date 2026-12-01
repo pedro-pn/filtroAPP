@@ -1,4 +1,7 @@
 import { calculateWorkedMinutes, formatReportMinutes, parseDurationToMinutes } from './reportOvertime';
+import { readStandbyReviewReceipt, type StandbyReviewReceipt } from './standbyReceipt';
+
+export { readStandbyReviewReceipt, type StandbyReviewReceipt };
 
 /**
  * `standby` = paralisação por conta do cliente (aparece no RDO).
@@ -16,15 +19,8 @@ export interface StandbyFields {
 
 export type PauseResponsibility = 'client' | 'internal' | 'both';
 
-export interface StandbyReviewReceipt {
-  version: 1;
-  sourceKey: string;
-  standby: boolean;
-  totalMinutes: number;
-  deductedBreakMinutes: number;
-  /** Minutos classificados como pausa por nossa conta (ausente em recibos antigos = 0). */
-  internalMinutes?: number;
-}
+/** 'ai' = pausas extraídas pelo GPT no backend; 'local' = palavras-chave (IA indisponível ou com falha). */
+export type StandbyAnalysisMethod = 'ai' | 'local';
 
 export interface StandbyBreak {
   id: 'day' | 'night';
@@ -64,6 +60,31 @@ export interface StandbySuggestion {
   responsibility: PauseResponsibility | null;
   /** Minutos sugeridos como "nossa conta" quando a responsabilidade é mista e os trechos têm duração clara. */
   internalMinutes: number | null;
+  method: StandbyAnalysisMethod;
+  /** O standby atual veio de uma sugestão anterior e as anotações mudaram depois disso. */
+  stale: boolean;
+  /** As anotações não mencionam mais pausas: a sugestão é remover o standby aplicado antes. */
+  clears: boolean;
+}
+
+/** Pausa extraída pelo GPT (POST /standby-analise), já validada pelo backend. */
+export interface StandbyAnalysisPause {
+  fonte: number;
+  trecho: string;
+  inicio: string | null;
+  fim: string | null;
+  duracaoMinutos: number | null;
+  diaInteiro: boolean;
+  resumoDoTotal: boolean;
+  tempoIncerto: boolean;
+  responsabilidade: 'cliente' | 'nossa_conta' | 'indefinida';
+}
+
+interface AnalysisShift { entrada: string | null; saida: string | null; intervalo: string | null }
+
+export interface StandbyAnalysisRequest {
+  fontes: { indice: number; nome: string; texto: string }[];
+  jornada: { diurna: AnalysisShift; noturna: AnalysisShift | null };
 }
 
 type Interval = [number, number];
@@ -77,7 +98,7 @@ function fold(text: string) {
   return text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().replace(/[–—]/g, '-');
 }
 
-const pause = /\b(?:stand\s*-?\s*by|parad[oa]s?|paramos|parou|parali[sz]ad[oa]s?|parali[sz]ac(?:ao|oes)|pausas?|aguard(?:ando|amos|ou|o)|esper(?:a|ando|amos|ou)|interrupc(?:ao|oes)|interrompid[oa]s?|suspens[oa]s?|inativ[oa]s?|ocios[oa]s?|sem (?:liberacao|acesso|energia|frente de trabalho)|falta de (?:energia|liberacao|material))\b/;
+const pause = /\b(?:stand\s*-?\s*by|parad[oa]s?|paramos|parou|parali[sz]ad[oa]s?|parali[sz]ac(?:ao|oes)|pausas?|aguard(?:ando|amos|ou|o)|esper(?:a|ando|amos|ou)|interrupc(?:ao|oes)|interrompid[oa]s?|suspens[oa]s?|inativ[oa]s?|ocios[oa]s?|sem (?:liberacao|acesso|energia|frente de trabalho)|falta de (?:energia|liberacao|material)|queda (?:de|da|na) (?:energia|rede|tensao)|apagao|blecaute|blackout)\b/;
 const routine = /\b(?:almoco|janta(?:r)?|refeic(?:ao|oes)|cafe|descanso|dds)\b/;
 const technicalWait = /\b(?:cura|secagem|reacao|decantacao|tempo de contato|estabilizacao)\b/;
 const negated = /\b(?:sem|nao (?:houve|ocorreu|ocorreram|tivemos|tiveram))\s+(?:nenhuma?\s+)?(?:paradas?|pausas?|paralisac(?:ao|oes)|interrupc(?:ao|oes)|stand\s*-?\s*by)\b|\bnao (?:ficamos|ficou|estivemos|estava|estavam)\s+parad[oa]s?\b/;
@@ -196,19 +217,6 @@ function sourceFingerprint(value: string) {
   return hash.toString(16).padStart(16, '0');
 }
 
-export function readStandbyReviewReceipt(value: unknown): StandbyReviewReceipt | null {
-  if (!value || typeof value !== 'object') return null;
-  const record = value as Record<string, unknown>;
-  if (record.version !== 1 || typeof record.sourceKey !== 'string' || !/^[0-9a-f]{16}$/.test(record.sourceKey)
-    || typeof record.standby !== 'boolean' || !Number.isInteger(record.totalMinutes)
-    || Number(record.totalMinutes) < 0 || Number(record.totalMinutes) >= 1440
-    || !Number.isInteger(record.deductedBreakMinutes) || Number(record.deductedBreakMinutes) < 0
-    || Number(record.deductedBreakMinutes) >= 1440 || record.standby !== (Number(record.totalMinutes) > 0)) return null;
-  if (record.internalMinutes !== undefined && (!Number.isInteger(record.internalMinutes)
-    || Number(record.internalMinutes) < 0 || Number(record.internalMinutes) >= 1440)) return null;
-  return record as unknown as StandbyReviewReceipt;
-}
-
 /** Missing choices and impossible overlaps never produce an automatic net duration. */
 export function standbyMinutesAfterBreaks(suggestion: StandbySuggestion, deductions: Partial<Record<StandbyBreak['id'], number>>) {
   if (suggestion.totalMinutes === null) return null;
@@ -248,25 +256,55 @@ export function reviewedStandbyFields(
     internalStandbyDuration: internalMinutes > 0 ? formatReportMinutes(internalMinutes) : '',
     internalStandbyMotivo: internalMinutes > 0 ? text : '',
     standbySuggestionReview: {
-      version: 1, sourceKey: suggestion.key, standby: clientMinutes > 0, totalMinutes: clientMinutes, deductedBreakMinutes, internalMinutes
+      version: 2, sourceKey: suggestion.key, standby: clientMinutes > 0, totalMinutes: clientMinutes, deductedBreakMinutes, internalMinutes
     }
   };
 }
 
-/** Local and deterministic: stored annotations are reanalysed independently for every editor. */
-export function suggestStandby(input: StandbyReportInput): StandbySuggestion | null {
-  const sources = [
-    { source: 'Atividades do dia', text: input.dailyDescription },
+function standbySources(input: StandbyReportInput) {
+  return [
+    { source: 'Atividades do dia', text: input.dailyDescription || '' },
     ...input.services.map((service, index) => ({
       source: `Observações do serviço ${index + 1}`,
       text: String(service.data.notes || service.data['Observações'] || service.data.Observacoes || '')
     }))
   ];
+}
+
+function clockText(value: string) {
+  const minutes = clockMinutes(value || '');
+  return minutes === null ? null : formatReportMinutes(minutes);
+}
+
+function durationText(value: string) {
+  const minutes = parseDurationToMinutes(value || '');
+  return Number.isInteger(minutes) && minutes >= 0 && minutes < 1440 ? formatReportMinutes(minutes) : null;
+}
+
+/** O que vai para o GPT: só as anotações com texto e a jornada normalizada. Null quando não há anotação. */
+export function standbyAnalysisRequest(input: StandbyReportInput): StandbyAnalysisRequest | null {
+  const fontes = standbySources(input)
+    .map((item, indice) => ({ indice, nome: item.source, texto: item.text.trim() }))
+    .filter(item => item.texto);
+  if (!fontes.length) return null;
+  return {
+    fontes,
+    jornada: {
+      diurna: { entrada: clockText(input.arrivalTime), saida: clockText(input.departureTime), intervalo: durationText(input.lunchBreak) },
+      noturna: input.noturno
+        ? { entrada: clockText(input.noturnoStart), saida: clockText(input.noturnoEnd), intervalo: durationText(input.noturnoInterval) }
+        : null
+    }
+  };
+}
+
+/** Identificação local por palavras-chave: reserva quando a análise por IA não está disponível. */
+function localOccurrences(input: StandbyReportInput): Occurrence[] {
   const occurrences: Occurrence[] = [];
   const seen = new Set<string>();
   const worked = workedMinutes(input);
 
-  for (const { source, text } of sources) {
+  for (const { source, text } of standbySources(input)) {
     // Preserve clock/decimal punctuation. Each line/sentence carries its own pause context.
     for (const fragment of text.split(/[;\n]+|[.!?](?:\s+|$)|\bmas\b/i)) {
       const excerpt = fragment.trim();
@@ -290,11 +328,44 @@ export function suggestStandby(input: StandbyReportInput): StandbySuggestion | n
         : durations.length === 1 && Number.isInteger(durations[0]) && durations[0] > 0 ? durations[0]
         : null;
       occurrences.push({ source, text: excerpt, minutes, intervals: ambiguous ? [] : intervals,
-        fullDay: allDay && !ambiguous, summary: /\btotal\b/.test(normalized) });
+        fullDay: allDay && !ambiguous, summary: /\btotal\b/.test(normalized), responsibility: classifyPauseResponsibility(excerpt) });
     }
   }
-  if (!occurrences.length) return null;
+  return occurrences;
+}
 
+/** Converte as pausas extraídas pelo GPT nas mesmas ocorrências da análise local; as contas seguem aqui. */
+function analysisOccurrences(input: StandbyReportInput, pauses: StandbyAnalysisPause[]): Occurrence[] {
+  const sources = standbySources(input);
+  const worked = workedMinutes(input);
+  return pauses.flatMap(item => {
+    const origin = sources[item.fonte];
+    if (!origin) return [];
+    const start = clockMinutes(item.inicio || '');
+    const end = clockMinutes(item.fim || '');
+    const intervals: Interval[] = start === null || end === null || start === end ? []
+      : end > start ? [[start, end]] : [[start, 1440], [0, end]];
+    const ambiguous = item.tempoIncerto;
+    const minutes = ambiguous ? null
+      : item.diaInteiro ? worked || null
+      : intervals.length ? unionMinutes(intervals)
+      : Number.isInteger(item.duracaoMinutos) && Number(item.duracaoMinutos) > 0 ? Number(item.duracaoMinutos)
+      : null;
+    return [{
+      source: origin.source,
+      text: item.trecho,
+      minutes,
+      intervals: ambiguous ? [] : intervals,
+      fullDay: item.diaInteiro && !ambiguous,
+      summary: item.resumoDoTotal,
+      responsibility: item.responsabilidade === 'cliente' ? 'client' as const : item.responsabilidade === 'nossa_conta' ? 'internal' as const : null
+    }];
+  });
+}
+
+/** Soma, sobreposição, resumo do total e limites da jornada: igual para IA e palavras-chave. */
+function aggregateOccurrences(input: StandbyReportInput, occurrences: Occurrence[]) {
+  const worked = workedMinutes(input);
   const warnings: string[] = [];
   const details = occurrences.filter(item => !item.summary);
   const summaries = occurrences.filter(item => item.summary);
@@ -303,7 +374,9 @@ export function suggestStandby(input: StandbyReportInput): StandbySuggestion | n
   const durations = counted.filter(item => !item.intervals.length && !item.fullDay);
   let totalMinutes: number | null;
 
-  if (counted.some(item => item.minutes === null)) {
+  if (!occurrences.length) {
+    totalMinutes = null;
+  } else if (counted.some(item => item.minutes === null)) {
     warnings.push('Há menção de pausa sem duração clara ou com contexto ambíguo. Confira os trechos e informe o tempo total.');
     totalMinutes = null;
   } else if (counted.some(item => item.fullDay)) {
@@ -329,29 +402,67 @@ export function suggestStandby(input: StandbyReportInput): StandbySuggestion | n
     warnings.push('O tempo identificado excede a jornada informada ou o limite do campo. Confira horários e duração.');
     totalMinutes = null;
   }
-  if (totalMinutes === null && !warnings.length) warnings.push('Confira os tempos descritos e informe o total das pausas.');
+  if (occurrences.length && totalMinutes === null && !warnings.length) warnings.push('Confira os tempos descritos e informe o total das pausas.');
+  return { totalMinutes, warnings, breaks };
+}
 
+function scheduleKey(input: StandbyReportInput) {
+  return [clockMinutes(input.arrivalTime), clockMinutes(input.departureTime), parseDurationToMinutes(input.lunchBreak), input.noturno,
+    ...(input.noturno ? [clockMinutes(input.noturnoStart), clockMinutes(input.noturnoEnd), parseDurationToMinutes(input.noturnoInterval)] : [])];
+}
+
+/**
+ * Chave da versão 2: horários, durações e jornada (não o texto). Corrigir a redação de uma anotação não reabre a
+ * revisão; mudar um horário, uma duração ou a jornada reabre.
+ */
+function analysisKey(input: StandbyReportInput, occurrences: Occurrence[], totalMinutes: number | null, breaks: StandbyBreak[]) {
+  const items = occurrences.map(item => JSON.stringify([item.intervals, item.minutes, item.fullDay, item.summary])).sort();
+  return sourceFingerprint(JSON.stringify([2, items, totalMinutes, breaks, ...scheduleKey(input)]));
+}
+
+/** Chave da versão 1 (recibos gravados antes da análise por IA), calculada como antes. */
+function legacyStandbyKey(input: StandbyReportInput) {
+  const occurrences = localOccurrences(input);
+  const { totalMinutes, breaks } = aggregateOccurrences(input, occurrences);
   const evidence = occurrences.map(({ source, text, minutes }) => ({ source, text, minutes }));
-  const key = sourceFingerprint(JSON.stringify([evidence, totalMinutes, breaks, clockMinutes(input.arrivalTime), clockMinutes(input.departureTime),
-    parseDurationToMinutes(input.lunchBreak), input.noturno,
-    ...(input.noturno ? [clockMinutes(input.noturnoStart), clockMinutes(input.noturnoEnd), parseDurationToMinutes(input.noturnoInterval)] : [])]));
+  return sourceFingerprint(JSON.stringify([evidence, totalMinutes, breaks, ...scheduleKey(input)]));
+}
+
+/**
+ * Monta a sugestão a partir das pausas identificadas (pela IA ou pelas palavras-chave).
+ * O standby já revisado não é reapresentado; se ele veio de uma sugestão e as anotações mudaram, a sugestão volta
+ * atualizada — inclusive para remover o standby quando as anotações deixam de mencionar pausas.
+ */
+function buildStandbySuggestion(input: StandbyReportInput, occurrences: Occurrence[], method: StandbyAnalysisMethod): StandbySuggestion | null {
+  const { totalMinutes, warnings, breaks } = aggregateOccurrences(input, occurrences);
+  const key = analysisKey(input, occurrences, totalMinutes, breaks);
   const registered = input.standby ? parseDurationToMinutes(input.standbyDuration) : 0;
   const registeredInternal = input.internalStandby ? parseDurationToMinutes(input.internalStandbyDuration) : 0;
   const clientComplete = !input.standby || Boolean(input.standbyMotivo.trim());
   const internalComplete = !input.internalStandby || Boolean(input.internalStandbyMotivo.trim());
   const receipt = readStandbyReviewReceipt(input.standbySuggestionReview);
-  if (receipt?.sourceKey === key && receipt.standby === input.standby && receipt.totalMinutes === registered
-    && (receipt.internalMinutes ?? 0) === registeredInternal && clientComplete && internalComplete) return null;
-  // A complete manual entry (cliente + nossa conta) already covering the detected total takes precedence.
+  // O standby atual é exatamente o que uma revisão anterior aplicou (não foi alterado à mão depois).
+  const fromReview = receipt !== null && receipt.standby === input.standby && receipt.totalMinutes === registered
+    && (receipt.internalMinutes ?? 0) === registeredInternal;
+  const reviewedKey = receipt?.version === 1 ? legacyStandbyKey(input) : key;
+  if (fromReview && receipt.sourceKey === reviewedKey && clientComplete && internalComplete) return null;
+  const stale = fromReview && receipt.sourceKey !== reviewedKey;
   const covered = registered + registeredInternal;
-  if (covered > 0 && clientComplete && internalComplete && (totalMinutes === null || covered >= totalMinutes)) return null;
 
-  const classified = evidence.map(item => ({ ...item, responsibility: classifyPauseResponsibility(item.text) }));
+  if (!occurrences.length) {
+    if (!stale || covered <= 0) return null;
+    return { key, totalMinutes: 0, duration: '00:00', reason: '', evidence: [], warnings: [], breaks: [],
+      responsibility: null, internalMinutes: null, method, stale: true, clears: true };
+  }
+  // A complete manual entry (cliente + nossa conta) already covering the detected total takes precedence.
+  if (!stale && covered > 0 && clientComplete && internalComplete && (totalMinutes === null || covered >= totalMinutes)) return null;
+
+  const evidence = occurrences.map(({ source, text, minutes, responsibility }) => ({ source, text, minutes, responsibility: responsibility ?? null }));
   // Trechos sem pista (ex.: "parados das 8h às 10h") não anulam os que indicam a causa.
-  const classes = new Set(classified.map(item => item.responsibility).filter(item => item !== null));
+  const classes = new Set(evidence.map(item => item.responsibility).filter(item => item !== null));
   const responsibility: PauseResponsibility | null = classes.size === 0 ? null
     : classes.size === 1 ? [...classes][0] : 'both';
-  const internalEvidence = classified.filter(item => item.responsibility === 'internal');
+  const internalEvidence = evidence.filter(item => item.responsibility === 'internal');
   const internalMinutes = responsibility === 'both' && internalEvidence.every(item => item.minutes !== null)
     ? internalEvidence.reduce((sum, item) => sum + (item.minutes || 0), 0) : null;
 
@@ -360,10 +471,23 @@ export function suggestStandby(input: StandbyReportInput): StandbySuggestion | n
     totalMinutes,
     duration: totalMinutes === null ? '' : formatReportMinutes(totalMinutes),
     reason: `Paralisações registradas: ${occurrences.map(item => item.text).join('; ')}.`,
-    evidence: classified,
+    evidence,
     warnings,
     breaks: totalMinutes === null ? [] : breaks,
     responsibility,
-    internalMinutes: internalMinutes !== null && totalMinutes !== null && internalMinutes < totalMinutes ? internalMinutes : null
+    internalMinutes: internalMinutes !== null && totalMinutes !== null && internalMinutes < totalMinutes ? internalMinutes : null,
+    method,
+    stale,
+    clears: false
   };
+}
+
+/** Local and deterministic: stored annotations are reanalysed independently for every editor. */
+export function suggestStandby(input: StandbyReportInput): StandbySuggestion | null {
+  return buildStandbySuggestion(input, localOccurrences(input), 'local');
+}
+
+/** Sugestão a partir das pausas extraídas pelo GPT para estas mesmas anotações. */
+export function suggestStandbyFromAnalysis(input: StandbyReportInput, pauses: StandbyAnalysisPause[]): StandbySuggestion | null {
+  return buildStandbySuggestion(input, analysisOccurrences(input, pauses), 'ai');
 }

@@ -16,7 +16,7 @@ import type { ReportDraft } from '../../types/domain';
 import { collectOngoingServices } from '../../utils/ongoingServices';
 import { RdoAppShell } from '../RdoAppShell';
 import { SITE_RDO_DRAFT_FORM_PATH } from '../../utils/reportDraft';
-import { readStandbyReviewReceipt } from '../../utils/standbySuggestion';
+import { readStandbyReviewReceipt } from '../../utils/standbyReceipt';
 
 const TEXT = {
   archived: 'Arquivados',

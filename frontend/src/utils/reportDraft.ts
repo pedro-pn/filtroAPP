@@ -1,5 +1,5 @@
 import type { ReportDraft } from '../types/domain';
-import { readStandbyReviewReceipt } from './standbySuggestion';
+import { readStandbyReviewReceipt } from './standbyReceipt';
 
 export const SITE_RDO_DRAFT_FORM_PATH = '/relatorio/novo?tipo=obra';
 

@@ -44,6 +44,7 @@
     "import:legacy-maintenance": "node scripts/import-legacy-maintenance-history.js",
     "openai:check": "node scripts/check-openai-model.js",
     "openai:avaliar": "node scripts/avaliar-adequacao.js",
+    "openai:avaliar-standby": "node scripts/avaliar-standby.js",
     "contract:build": "node scripts/build-internal-openapi.js",
     "contract:allowlist": "node scripts/build-internal-openapi.js --allowlist",
     "contract:view": "node scripts/view-internal-openapi.js"

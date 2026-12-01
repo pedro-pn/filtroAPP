@@ -7,6 +7,7 @@ import authRouter from './resources/auth.js';
 import bootstrapRouter from './resources/bootstrap.js';
 import collaboratorsRouter from './resources/collaborators.js';
 import anotacoesRouter from './resources/anotacoes.js';
+import standbyAnaliseRouter from './resources/standby-analise.js';
 import countersRouter from './resources/counters.js';
 import databookRouter from './resources/databook.js';
 import ddsThemesRouter from './resources/dds-themes.js';
@@ -65,6 +66,7 @@ function mountRdoRoutes(targetRouter) {
   targetRouter.use('/uploads', uploadsRouter);
   targetRouter.use('/databook', databookRouter);
   targetRouter.use('/anotacoes', anotacoesRouter);
+  targetRouter.use('/standby-analise', standbyAnaliseRouter);
 }
 
 const rdoRouter = Router();

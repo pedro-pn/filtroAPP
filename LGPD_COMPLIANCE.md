@@ -153,7 +153,8 @@ Todos impressos no PDF de evidência final sem o titular ter sido informado.
 - **ZapSign** — processa documentos com dados pessoais e assinaturas (integração via `zapsign.js`)
 - Serviço de armazenamento de arquivos (filesystem local ou remoto)
 - **OpenAI** (desde 2026-10-13): recebe o texto de Atividades do dia/Observações do RDO quando o gestor/coordenador usa
-  "Adequar para relatório" (`backend/src/lib/anotacoes/`). Envolve **transferência internacional** (art. 33). Detalhes no item 3.2.
+  "Adequar para relatório" e, desde 2026-12-01, automaticamente ao preencher ou revisar o RDO, para identificar pausas
+  (standby) (`backend/src/lib/anotacoes/`). Envolve **transferência internacional** (art. 33). Detalhes no item 3.2.
 
 **Art. 37 LGPD:** O controlador deve manter registro das operações de tratamento. O operador deve oferecer garantias suficientes de conformidade.
 
@@ -549,6 +550,14 @@ Legenda: `[ ]` pendente, `[x]` concluído. Manter este checklist no repositório
 - [ ] Decidir se vale solicitar Zero Data Retention ou criar o projeto da OpenAI com residência na Europa, para reduzir
   a retenção de 30 dias e a transferência para os EUA.
 - [ ] Orientar os usuários a não incluir nas anotações dados pessoais desnecessários (CPF, telefone, saúde).
+
+**OpenAI — identificação de pausas (standby) por IA (2026-12-01):**
+- [x] Documentada no ROPA (`ropa_v7`) e na política de privacidade (`privacy_policy_v3`).
+- [x] Minimização no código: só os textos das anotações e os horários da jornada (sem ID do relatório, projeto ou
+  nomes da equipe cadastrada); usuário em hash; `store: false`; logs sem conteúdo; acesso restrito a quem edita o RDO
+  (`rdo:manager`, `rdo:coordinator`, `rdo:collaborator`); sem a chave, a identificação é local.
+- [ ] Diferente da adequação, o envio é **automático** (não depende de clique) e inclui colaboradores: incluir na
+  avaliação de legítimo interesse (LIA) e na orientação aos usuários sobre dados pessoais nas anotações.
 
 **Critério de aceite:** operadores externos críticos possuem documentação contratual ou evidência formal de conformidade.
 

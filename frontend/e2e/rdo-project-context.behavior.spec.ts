@@ -429,6 +429,54 @@ test('standby no período inteiro não pede serviço; standby parcial continua p
   await expect(page.getByRole('dialog', { name: 'Seguir sem registrar serviço?' })).toBeVisible();
 });
 
+test('sugestão de standby pela IA: queda de energia, atualização ao editar a anotação e envio com a análise do texto atual', async ({ page }) => {
+  const text = (end: string) => `Houve uma queda de energia elétrica às 22h57, com restabelecimento às ${end};`;
+  const requests = await mockApp(page, { ...report, dailyDescription: text('02h05') });
+  const analyses: Array<{ fontes: Array<{ indice: number; texto: string }>; jornada: unknown }> = [];
+  // Registrada depois do mock geral: tem precedência só para a análise de pausas.
+  await page.route('**/api/rdo/standby-analise**', async (route) => {
+    const request = route.request();
+    if (request.method() === 'GET') return route.fulfill({ json: { disponivel: true } });
+    const body = request.postDataJSON();
+    analyses.push(body);
+    const source = body.fontes[0];
+    const end = /às (\d{2})h(\d{2});/.exec(source.texto);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    await route.fulfill({ json: { pausas: end ? [{ fonte: source.indice, trecho: source.texto.replace(/;$/, ''),
+      inicio: '22:57', fim: `${end[1]}:${end[2]}`, duracaoMinutos: null, diaInteiro: false, resumoDoTotal: false,
+      tempoIncerto: false, responsabilidade: 'cliente' }] : [] } });
+  });
+  await page.goto('/rdo/gestor/relatorio/report-1');
+  const banner = page.locator('.standby-suggestion');
+  await expect(banner).toContainText('A IA identificou nas anotações 03:08 de paralisação.');
+  expect(analyses[0]).toMatchObject({ fontes: [{ indice: 0, texto: text('02h05') }],
+    jornada: { diurna: { entrada: '08:00', saida: '17:00', intervalo: '01:00' }, noturna: null } });
+
+  await banner.getByRole('button', { name: 'Revisar sugestão', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Revisar sugestão de standby', exact: true });
+  await expect(dialog).toContainText('Confira as pausas que a IA identificou nas anotações.');
+  await expect(dialog.getByRole('radio', { name: /^Por conta do cliente/ })).toBeChecked();
+  await dialog.getByRole('button', { name: 'Aplicar standby', exact: true }).click();
+  await expect(banner).toHaveCount(0);
+
+  // Revisor corrige o horário: a sugestão volta atualizada depois da análise do novo texto.
+  await page.locator('#rdo-description').fill(text('01h05'));
+  await expect(banner).toContainText('As anotações mudaram depois que o standby foi aplicado. A IA identificou nas anotações 02:08 de paralisação.');
+
+  // Salvar logo após editar: a revisão espera a análise do texto atual (sem a espera da digitação).
+  await page.locator('#rdo-description').fill(text('00h57'));
+  await page.getByRole('button', { name: 'Salvar', exact: true }).click();
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator('input[type="time"]')).toHaveValue('02:00');
+  await dialog.getByRole('button', { name: 'Aplicar e continuar', exact: true }).click();
+  await expect
+    .poll(() => requests.find((request) => request.path === '/api/rdo/reports/report-1')?.body)
+    .toMatchObject({
+      dailyDescription: text('00h57'),
+      specialConditions: { standby: true, standbyDetails: { total: '02:00' }, standbySuggestionReview: { version: 2, totalMinutes: 120 } }
+    });
+});
+
 test('etapa Serviços oferece continuar os serviços em andamento ou iniciar outro', async ({ page }) => {
   const previous = { ...report, id: 'report-0', reportDate: '2026-10-01', sequenceNumber: 7,
     createdAt: '2026-10-01T12:00:00Z', status: 'APPROVED',

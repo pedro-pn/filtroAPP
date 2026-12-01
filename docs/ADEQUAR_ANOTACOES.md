@@ -122,6 +122,37 @@ O negrito (`**`) foi removido do `exemplos-relatorio.md`, e os três resultados 
 <data>" também onde a versão aprovada não tem título, imitando o exemplo 1, o único com essa linha. Recomendação:
 remover essa linha do exemplo 1 (a data já está no RDO, e o exemplo das instruções a omite).
 
+## Sugestão de standby por IA (2026-12-01)
+
+A sugestão de standby do RDO (aviso "Pausas identificadas" e revisão antes de enviar/salvar) usa a mesma chave e o
+mesmo modelo. O GPT só **extrai** as pausas das anotações; as contas continuam no frontend, em código determinístico
+(`frontend/src/utils/standbySuggestion.ts`): união de horários sobrepostos, meia-noite, resumo do total, pergunta sobre
+o desconto do intervalo e limite da jornada.
+
+- **Rotas:** `GET /api/rdo/standby-analise/config` (`{ disponivel }`) e `POST /api/rdo/standby-analise` com
+  `{ fontes: [{ indice, nome, texto }], jornada: { diurna, noturna } }`, que devolve `{ pausas: [{ fonte, trecho,
+  inicio, fim, duracaoMinutos, diaInteiro, resumoDoTotal, tempoIncerto, responsabilidade }] }` (saída estruturada,
+  `json_schema` estrito). Acesso: `rdo:manager`, `rdo:coordinator` e `rdo:collaborator` (cliente não).
+- **Quando chama:** 2 s depois que as anotações ou a jornada param de mudar, e na hora de enviar/salvar (no máximo 20 s
+  de espera; depois disso, ou com erro, vale a identificação local por palavras-chave). Mesmo conteúdo = mesmo
+  resultado: cache de 30 min no backend (qualquer usuário) e cache da sessão no navegador.
+- **Sem `OPENAI_API_KEY`**, com teto de orçamento atingido ou com a OpenAI fora do ar, a sugestão continua funcionando
+  pela identificação local (menos precisa: só reconhece horários no formato "das X às Y").
+- **Validação da resposta** (`normalizarPausas`): pausa de fonte inexistente é descartada; trecho que não aparece na
+  anotação ou horário inválido viram "tempo incerto", e o usuário informa o total.
+- **Limites:** 20 análises por minuto por usuário; limite diário próprio por usuário (`OPENAI_USER_DAILY_CALLS`, contado
+  à parte das adequações); tetos globais de tokens compartilhados com a adequação; 4.000 caracteres por anotação e
+  16.000 no total.
+- **Revisão desatualizada:** o recibo da revisão (`standbySuggestionReview`, versão 2) guarda uma chave calculada pelos
+  horários e durações identificados, não pelo texto. Corrigir a redação não reabre a revisão; mudar um horário, uma
+  duração ou a jornada reabre, e se as anotações deixarem de citar pausas a sugestão passa a ser remover o standby
+  aplicado antes. Standby alterado à mão depois da sugestão continua valendo como registro manual. Recibos da versão 1
+  são conferidos pela chave antiga.
+- **Logs:** `{"evento":"standby_analisado","pausas":…,"tokensEntrada":…}` e `{"evento":"standby_analise_falhou","codigo":…}`,
+  sem o texto. No servidor: `docker compose logs backend | grep standby_`.
+- **Avaliação real:** `cd backend && npm run openai:avaliar-standby -- --confirmar` (10 anotações de teste, uma chamada
+  cada, inclusive "queda de energia às 22h57, com restabelecimento às 02h05").
+
 ## Arquivos
 
 - Backend:
@@ -129,10 +160,14 @@ remover essa linha do exemplo 1 (a data já está no RDO, e o exemplo das instru
   - `src/routes/resources/anotacoes.js` (rota `POST /api/rdo/anotacoes/adequar` e `GET /api/rdo/anotacoes/config`)
   - `src/routes/index.js`, `src/config/env.js`, `.env.example`
   - `scripts/check-openai-model.js`, `scripts/avaliar-adequacao.js`, `test/anotacoes.test.js`, `test/env.test.js`
-  - `package.json` (dependência `openai` e scripts `openai:check`/`openai:avaliar`)
+  - `package.json` (dependência `openai` e scripts `openai:check`/`openai:avaliar`/`openai:avaliar-standby`)
+  - Standby: `src/lib/anotacoes/standby.js`, `src/routes/resources/standby-analise.js`, `scripts/avaliar-standby.js`,
+    `test/standby-analise.test.js`
 - Frontend:
   - `src/components/anotacoes/AdequarAnotacaoButton.tsx` (+ `.css`), `src/hooks/useAdequacaoAnotacao.ts`, `src/api/anotacoes.ts`
   - Integração em `src/pages/collaborator/NewReportPage.tsx`, `src/pages/ReportDetailPage.tsx` e `src/components/reports/ServiceFields.tsx`
+  - Standby: `src/api/standbyAnalysis.ts`, `src/hooks/useStandbySuggestion.tsx`, `src/utils/standbySuggestion.ts`,
+    `src/components/reports/StandbySuggestionReview.tsx`, `test/rdo-standby-suggestion.test.mjs`
   - `test/adequar-anotacao.test.mjs`, `test/browser/adequar-anotacao.{html,tsx}`
 
 Banco de dados: **sem alteração.**

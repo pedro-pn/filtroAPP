@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { StandbyReviewReceipt } from '../utils/standbySuggestion';
+import type { StandbyReviewReceipt } from '../utils/standbyReceipt';
 
 interface RdoServiceDraft {
   id: string;

@@ -1657,8 +1657,8 @@ function SiteRdoFormPage() {
             <Button
               variant="primary"
               type="button"
-              loading={isSubmitting}
-              loadingLabel="Enviando relatório"
+              loading={isSubmitting || standbyReview.analyzing}
+              loadingLabel={standbyReview.analyzing ? 'Conferindo pausas nas anotações' : 'Enviando relatório'}
               onClick={handleSubmit}
             >
               Enviar relatório

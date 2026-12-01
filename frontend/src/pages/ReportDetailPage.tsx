@@ -84,7 +84,7 @@ import './ReportDetailPage.css';
 import { AdequarAnotacaoButton } from '../components/anotacoes/AdequarAnotacaoButton';
 import { ReportDateWarning } from '../components/reports/ReportDateWarning';
 import { reportDateDescribedBy } from '../utils/reportDateWarning';
-import { readStandbyReviewReceipt, type StandbyReviewReceipt } from '../utils/standbySuggestion';
+import { readStandbyReviewReceipt, type StandbyReviewReceipt } from '../utils/standbyReceipt';
 import { INTERNAL_STANDBY_INCOMPLETE, internalStandbyFromSpecialConditions, internalStandbyIncomplete, internalStandbySpecialConditions, pickInternalStandby, type InternalStandbyForm } from '../utils/internalStandby';
 
 const serviceTypeModalOptions = [
