@@ -136,7 +136,10 @@ o desconto do intervalo e limite da jornada.
 - **Formato da resposta:** JSON simples (`json_object`), com o formato descrito nas instruções e validado pelo backend.
   Com `json_schema` estrito, cada chamada levava de 5,6 a 14 s (avaliação real de 2026-12-01), enquanto o "Adequar",
   no mesmo modelo e esforço, respondia em 1,3 a 2,4 s. O esquema estrito segue disponível só para comparação
-  (`--comparar` na avaliação).
+  (`--comparar` na avaliação). **Atenção:** com `json_object`, a API de Respostas devolve 400 se a palavra "JSON" não
+  estiver na **entrada** (nas instruções não basta); por isso a entrada começa com "Anotações do RDO em JSON…"
+  (`entradaDoModelo`). Se a API ainda recusar o JSON simples com 400, o backend repete a chamada uma vez com o esquema
+  estrito e registra `{"evento":"standby_formato_recusado","status":…,"codigoOpenai":…,"param":…}`.
 - **Continuação:** frases que só detalham, explicam a consequência ou descrevem a espera da mesma parada ("as
   atividades foram paralisadas preventivamente", "a equipe permaneceu aguardando a normalização") vêm com
   `continuacao: true`. Elas entram nos trechos e no motivo, mas não somam tempo nem impedem o preenchimento do total.
@@ -156,8 +159,8 @@ o desconto do intervalo e limite da jornada.
   duração ou a jornada reabre, e se as anotações deixarem de citar pausas a sugestão passa a ser remover o standby
   aplicado antes. Standby alterado à mão depois da sugestão continua valendo como registro manual. Recibos da versão 1
   são conferidos pela chave antiga.
-- **Logs:** `{"evento":"standby_analisado","pausas":…,"tokensEntrada":…}` e `{"evento":"standby_analise_falhou","codigo":…}`,
-  sem o texto. No servidor: `docker compose logs backend | grep standby_`.
+- **Logs:** `{"evento":"standby_analisado","formato":…,"pausas":…,"tokensEntrada":…}` e
+  `{"evento":"standby_analise_falhou","codigo":…,"status":…,"codigoOpenai":…,"param":…}`, sem o texto. No servidor: `docker compose logs backend | grep standby_`.
 - **Avaliação real:** `cd backend && npm run openai:avaliar-standby -- --confirmar` (11 anotações de teste, uma chamada
   cada, inclusive "queda de energia às 22h57, com restabelecimento às 02h05" e um caso com continuação). Com
   `--comparar`, roda cada caso também com o `json_schema` estrito e mostra acertos e tempo mediano/máximo de cada

@@ -23,9 +23,23 @@ function respostaFalsa(pausas, extra = {}) {
   return { status: 'completed', model: 'gpt-6-luna', output_text: JSON.stringify({ pausas }),
     usage: { input_tokens: 700, output_tokens: 80, output_tokens_details: { reasoning_tokens: 0 } }, ...extra };
 }
+// Simula a regra real da API de Respostas: com json_object, a palavra "json" precisa estar na ENTRADA
+// (nas instruções não basta). Sem isso, a API devolve 400 — foi o que aconteceu em produção.
+function erroDaApi(status, code, param) {
+  return Object.assign(new Error(`erro ${status}`), { status, code, param });
+}
 function openaiFalso(handler) {
   const chamadas = [];
-  return { chamadas, responses: { create: async params => { chamadas.push(params); return handler(params); } } };
+  return { chamadas, responses: { create: async params => {
+    chamadas.push(params);
+    if (params.text?.format?.type === 'json_object' && !/json/i.test(String(params.input))) {
+      throw erroDaApi(400, 'invalid_request_error', 'input');
+    }
+    return handler(params);
+  } } };
+}
+function corpoDaEntrada(input) {
+  return JSON.parse(String(input).slice(String(input).indexOf('\n') + 1));
 }
 
 const orcamentoFalso = { reservas: [], tokens: [], bloquear: null };
@@ -52,7 +66,8 @@ test('queda de energia com restabelecimento: chamada em JSON simples, anotaçõe
   const [p] = openai.chamadas;
   assert.equal(p.store, false);
   assert.equal(p.instructions, INSTRUCOES_STANDBY);
-  assert.deepEqual(JSON.parse(p.input), { jornada, fontes: [{ indice: 0, nome: 'Atividades do dia', texto: quedaDeEnergia }] });
+  assert.match(p.input.split('\n')[0], /JSON/);
+  assert.deepEqual(corpoDaEntrada(p.input), { jornada, fontes: [{ indice: 0, nome: 'Atividades do dia', texto: quedaDeEnergia }] });
   // JSON simples (o json_schema estrito deixava cada chamada várias vezes mais lenta); a validação é do backend.
   assert.deepEqual(p.text.format, { type: 'json_object' });
   assert.match(p.instructions, /Responda somente com um objeto JSON/);
@@ -73,6 +88,45 @@ test('formato json_schema continua disponível para comparação, com cache sepa
   assert.equal(openai.chamadas[1].text.format.strict, true);
   assert.ok(openai.chamadas[1].text.format.schema.properties.pausas.items.required.includes('continuacao'));
   await assert.rejects(analisarStandby(entrada, { openai, formato: 'texto' }), e => e.status === 400);
+});
+
+test('se a API recusar o JSON simples (400), repete uma vez com o esquema estrito e registra o motivo sem conteúdo', async () => {
+  const linhas = [];
+  const original = console.warn;
+  console.warn = linha => linhas.push(String(linha));
+  let r;
+  const openai = openaiFalso(params => {
+    if (params.text.format.type === 'json_object') throw erroDaApi(400, 'invalid_value', 'text.format');
+    return respostaFalsa([pausa({ trecho: 'Equipe parada por 2 horas', duracaoMinutos: 120 })]);
+  });
+  try {
+    r = await analisarStandby({ fontes: [{ indice: 0, nome: 'x', texto: 'Equipe parada por 2 horas.' }], jornada }, { usuarioId: 'u1', openai });
+  } finally {
+    console.warn = original;
+  }
+  assert.deepEqual(openai.chamadas.map(c => c.text.format.type), ['json_object', 'json_schema']);
+  assert.equal(r.pausas[0].duracaoMinutos, 120);
+  assert.deepEqual(JSON.parse(linhas[0]), { evento: 'standby_formato_recusado', formato: 'json_object', status: 400, codigoOpenai: 'invalid_value', param: 'text.format' });
+  assert.doesNotMatch(linhas.join('\n'), /Equipe parada/);
+});
+
+test('erro da OpenAI: padronizado para o usuário, com código e parâmetro no log e a causa só para diagnóstico', async () => {
+  const linhas = [];
+  const original = console.warn;
+  console.warn = linha => linhas.push(String(linha));
+  let falha;
+  try {
+    await analisarStandby({ fontes: [{ indice: 0, nome: 'x', texto: 'Parados por 1 hora.' }], jornada },
+      { openai: openaiFalso(() => { throw erroDaApi(400, 'invalid_request_error', 'input'); }), formato: 'json_schema' });
+  } catch (error) {
+    falha = error;
+  } finally {
+    console.warn = original;
+  }
+  assert.deepEqual([falha.status, falha.codigo], [502, 'FALHA_OPENAI']);
+  assert.equal(falha.cause.code, 'invalid_request_error');
+  assert.ok(!Object.keys(falha).includes('cause')); // não vai junto se o erro for serializado
+  assert.deepEqual(JSON.parse(linhas.at(-1)), { evento: 'standby_analise_falhou', codigo: 'FALHA_OPENAI', status: 400, codigoOpenai: 'invalid_request_error', param: 'input' });
 });
 
 test('mesmo conteúdo reaproveita o resultado (sem nova chamada nem custo), inclusive para outro usuário', async () => {
