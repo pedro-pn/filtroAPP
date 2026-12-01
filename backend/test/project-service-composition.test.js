@@ -57,3 +57,15 @@ test('quantidades incompletas, meta zero, fallback legado e ausência de composi
   assert.deepEqual(projectServiceComposition(), []);
   assert.deepEqual(projectServiceComposition({ fallbackProgress: { services: [] } }), []);
 });
+
+test('cartões por equipamento e demais sistemas usam os totais com medições ainda não conciliadas', () => {
+  const [other, unit, noTotals] = projectServiceComposition({ fallbackProgress: { services: [service([
+    system('TUBULACAO', 100, 0), system('SISTEMA', 4, 0, { equipment: 'UH-01' }), system('SISTEMA', 2, 1, { systemName: 'Sem equipamento' })
+  ], {
+    totals: [system('TUBULACAO', 100, 40), system('SISTEMA', 6, 4), system('OLEO', null, 9)],
+    equipmentTotals: [{ ...system('SISTEMA', 4, 3), equipment: 'UH-01' }, { ...system('TUBULACAO', 100, 40), equipment: 'UH-01' }]
+  })] } });
+  assert.deepEqual([other.equipamento, other.realizado, other.previsto, other.avancoPct, other.sistemas], [null, 40, 100, 40, 1]);
+  assert.deepEqual([unit.equipamento, unit.realizado, unit.previsto, unit.avancoPct, unit.sistemas], ['UH-01', 3, 4, 75, 1]);
+  assert.deepEqual([noTotals.equipamento, noTotals.realizado, noTotals.avancoPct], ['Sem equipamento', 1, 50]);
+});

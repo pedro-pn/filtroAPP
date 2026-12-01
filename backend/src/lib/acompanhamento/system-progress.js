@@ -45,6 +45,21 @@ const equipmentKey = name => {
   return ug ? `ug:${Number(ug[1])}` : key;
 };
 
+// Total por equipamento, agrupado pelo nome cadastrado como nos cartões do detalhe.
+// A medição atribuída por escopo/UG entra no equipamento sem escolher um sistema;
+// se o cadastro grafar o mesmo equipamento de dois jeitos, fica só no total do serviço.
+export function summarizeEquipmentTotals(rows, attributed = []) {
+  const groups = new Map();
+  const add = (name, row) => groups.set(name, [...groups.get(name) ?? [], row]);
+  for (const row of rows) if (row.equipment?.trim()) add(row.equipment.trim(), row);
+  for (const item of attributed) {
+    const names = new Set(rows.filter(row => row.systemType === item.systemType && row.equipment?.trim()
+      && equipmentKey(row.equipment) === equipmentKey(item.equipment)).map(row => row.equipment.trim()));
+    if (names.size === 1) add([...names][0], item);
+  }
+  return [...groups].flatMap(([equipment, items]) => summarizeProgressSystems(items).map(metric => ({ equipment, ...metric })));
+}
+
 function divisionScope(key) {
   try {
     const [kind, scopeName, equipment] = JSON.parse(key);
@@ -210,7 +225,7 @@ export function buildSystemProgress(plannedServices, realizedByType, normalizeSe
         && planned.systems?.some(row => row.systemType === measurement.systemType
           && equipmentKey(row.projectSystem?.equipment) === equipmentKey(attribution.equipment))));
       if (attribution && !belongsHere) continue;
-      if (belongsHere) attributed.push({ systemType: measurement.systemType, realizedQty: measurement.quantity });
+      if (belongsHere) attributed.push({ systemType: measurement.systemType, realizedQty: measurement.quantity, equipment: attribution.equipment });
       addPending(service.serviceType, measurement, match, attribution);
     }
     const systems = rows.map(({ bitola: _bitola, ...row }) => {
@@ -220,6 +235,7 @@ export function buildSystemProgress(plannedServices, realizedByType, normalizeSe
     const totals = summarizeProgressSystems([...rows, ...attributed], includeUnmatched ? realized : null);
     const pcts = totals.filter(metric => metric.plannedQty > 0).map(metric => metric.realizedQty / metric.plannedQty * 100);
     return { serviceType: service.serviceType, weight: service.weight, systems, totals,
+      equipmentTotals: summarizeEquipmentTotals(rows, attributed),
       executionPct: pcts.length ? round(pcts.reduce((sum, pct) => sum + pct, 0) / pcts.length, 1) : null };
   });
   const weighted = services.filter(service => service.executionPct !== null);

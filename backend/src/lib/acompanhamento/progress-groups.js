@@ -1,5 +1,5 @@
 import { round1, round2, toNumber } from './project-card-groups.js';
-import { summarizeProgressSystems } from './system-progress.js';
+import { summarizeEquipmentTotals, summarizeProgressSystems } from './system-progress.js';
 
 export function progressContributionWeight(progress) {
   let total = 0;
@@ -25,10 +25,14 @@ export function combineProgressBreakdowns(progresses = []) {
         weight: 0,
         totals: [],
         hasTotals: false,
+        equipmentTotals: [],
+        hasEquipmentTotals: false,
         systems: new Map()
       };
       serviceAcc.totals.push(...(service.totals ?? summarizeProgressSystems(service.systems ?? [])));
       serviceAcc.hasTotals ||= Boolean(service.totals);
+      serviceAcc.equipmentTotals.push(...(service.equipmentTotals ?? summarizeEquipmentTotals(service.systems ?? [])));
+      serviceAcc.hasEquipmentTotals ||= Boolean(service.equipmentTotals);
       let hasPlannedSystem = false;
       for (const system of service.systems ?? []) {
         const planned = Math.max(0, toNumber(system.plannedQty) ?? 0);
@@ -90,6 +94,7 @@ export function combineProgressBreakdowns(progresses = []) {
         weight: service.weight,
         executionPct,
         ...(totals ? { totals } : {}),
+        ...(service.hasEquipmentTotals ? { equipmentTotals: summarizeEquipmentTotals(service.equipmentTotals) } : {}),
         systems
       };
     })

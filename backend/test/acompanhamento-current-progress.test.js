@@ -43,8 +43,11 @@ test('current-only progress preserves the detailed result for 297 scope rows and
   const fullMs = performance.now() - startFull;
   // Snapshot do resultado completo anterior à preparação compartilhada. Protege
   // histórico, recortes, pendências, grupos e arredondamento no cenário denso.
-  assert.equal(createHash('sha256').update(JSON.stringify(full)).digest('hex'),
+  // `equipmentTotals` só acrescenta o total por equipamento; sem ele o hash é o anterior.
+  assert.equal(createHash('sha256').update(JSON.stringify(full, (key, value) => key === 'equipmentTotals' ? undefined : value)).digest('hex'),
     '57a47118dce05f144ca0b14e7df62d9aae605eb64af1714252f9afdf136ec383');
+  assert.equal(createHash('sha256').update(JSON.stringify(full)).digest('hex'),
+    'c500eb7480f9b9fbcf8420109b59ff2f03c159b7e3e44698090d46633538aae6');
   assert.equal(full.plannedServices.reduce((n, service) => n + service.systems.length, 0), 297);
   assert.equal(full.progressSlices.slices.length, 11);
   assert.equal(full.dailyProgressHistory.length, 63);
