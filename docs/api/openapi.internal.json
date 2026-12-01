@@ -21551,6 +21551,18 @@
             }
           },
           {
+            "name": "offshoreOnly",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          },
+          {
             "name": "returnDate",
             "in": "query",
             "required": false,

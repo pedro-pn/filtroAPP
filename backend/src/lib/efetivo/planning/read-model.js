@@ -12,7 +12,7 @@ import { loadCorporateCalendar } from '../../calendar/corporate-calendar.js';
 import { missionStartsOnOrBefore, missionEndsOnOrAfter } from './mission-period.js';
 import { missionCycles } from './allocation-period.js';
 import { efetivoProjectWhere } from '../project-visibility.js';
-import { jobRoleFamilyKey, jobRoleFamilyName } from '../../collaborators/job-role-service.js';
+import { isOffshoreJobRole, jobRoleFamilyKey, jobRoleFamilyName } from '../../collaborators/job-role-service.js';
 
 const missionReadInclude = {
   project: { select: { id: true, code: true, name: true, clientName: true, location: true, mobilizationDate: true, demobilizationDate: true, workflow: { select: { stage: true, actualMobilizationDate: true } } } },
@@ -297,6 +297,7 @@ export async function listPlanningCollaborators(filters, dependencies = {}) {
   }
   return collaborators.filter(item => {
     if (filters.jobRoleId && !roleIdsForFamily(projection.jobRoles, item.jobRole?.name).includes(filters.jobRoleId)) return false;
+    if (filters.offshoreOnly && !isOffshoreJobRole(item.jobRole?.name)) return false;
     return !filters.search || item.name.toLocaleLowerCase('pt-BR').includes(filters.search.toLocaleLowerCase('pt-BR'));
   }).map(collaborator => ({
     id: collaborator.id,

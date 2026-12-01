@@ -113,7 +113,9 @@ const missionPendingQuerySchema = z.object({ planId: idSchema.optional() });
 const includeInactiveQuerySchema = z.enum(['true', 'false']).optional().transform(value => value === 'true');
 const collaboratorListQuerySchema = datePositionQuerySchema.extend({
   search: z.string().trim().max(120).optional(),
-  includeInactive: includeInactiveQuerySchema
+  includeInactive: includeInactiveQuerySchema,
+  // Somente cargos com a marcação Onshore/Offshore (colaborador habilitado para embarque).
+  offshoreOnly: includeInactiveQuerySchema
 });
 const absenceListQuerySchema = z.object({
   collaboratorId: idSchema.optional(),

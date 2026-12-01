@@ -16,7 +16,7 @@ import {
   type PlanningCollaborator
 } from '../../../api/efetivoPlanning';
 import type { EfetivoAbsencePayload } from '../../../api/efetivo';
-import { Button, SearchInput } from '../../../components/ui/ds';
+import { Button, SearchInput, Switch } from '../../../components/ui/ds';
 import { useToast } from '../../../components/ui/ToastContext';
 import { displayDateOnly } from '../../../utils/calendarGrid';
 import { ConectaCompliancePanel } from './ConectaCompliancePanel';
@@ -46,10 +46,12 @@ export function CollaboratorsBoard({ date, jobRoleId, search, canManage, selecte
   const [formOpen, setFormOpen] = useState(false);
   const [absencePerson, setAbsencePerson] = useState<PlanningCollaborator | null>(null);
   const [view, setView] = useState<'lista' | 'habilidades'>('lista');
+  // Cargos com a marcação Onshore/Offshore; sem o filtro, eles aparecem junto do cargo equivalente.
+  const [offshoreOnly, setOffshoreOnly] = useState(false);
   const [editingSkills, setEditingSkills] = useState(false);
   const [savingSkillIds, setSavingSkillIds] = useState<ReadonlySet<string>>(() => new Set());
-  const collaboratorsKey = ['efetivo-planning-collaborators', date, jobRoleId || 'all', search] as const;
-  const collaborators = useQuery({ queryKey: collaboratorsKey, queryFn: () => listPlanningCollaborators({ date, jobRoleId, search: search || undefined }) });
+  const collaboratorsKey = ['efetivo-planning-collaborators', date, jobRoleId || 'all', search, offshoreOnly ? 'offshore' : 'all-roles'] as const;
+  const collaborators = useQuery({ queryKey: collaboratorsKey, queryFn: () => listPlanningCollaborators({ date, jobRoleId, search: search || undefined, offshoreOnly: offshoreOnly || undefined }) });
   useUsefulQueryContent('efetivo:colaboradores', 'CollaboratorsBoard', [collaborators]);
   const roles = useQuery({ queryKey: ['efetivo-planning-job-roles'], queryFn: listPlanningJobRoles });
   const refresh = () => Promise.all([queryClient.invalidateQueries({ queryKey: ['efetivo-planning-collaborators'] }), queryClient.invalidateQueries({ queryKey: ['efetivo-planning-overview'] }), queryClient.invalidateQueries({ queryKey: ['efetivo-planning-calendar'] }), queryClient.invalidateQueries({ queryKey: ['efetivo-planning-availability'] }), queryClient.invalidateQueries({ queryKey: ['efetivo-mission-team-collaborators'] })]);
@@ -96,7 +98,7 @@ export function CollaboratorsBoard({ date, jobRoleId, search, canManage, selecte
   }, [rows.length, selectedCollaboratorId]);
   return (
     <div className="efetivo-board" data-efetivo-collaborators>
-      <section className="page-card efetivo-list-toolbar efetivo-people-toolbar"><SearchInput size="sm" value={search} onChange={onSearchChange} label="Buscar colaborador" placeholder="Buscar colaborador" resultCount={{ shown: rows.length, total: rows.length }} /><div className="efetivo-segmented" role="group" aria-label="Visão dos colaboradores">{([['lista', 'Lista'], ['habilidades', 'Por habilidades']] as const).map(([value, label]) => <button type="button" key={value} className={view === value ? 'active' : ''} aria-pressed={view === value} onClick={() => { setView(value); if (value === 'lista') setEditingSkills(false); }}>{label}</button>)}</div>{view === 'lista' ? <span className="efetivo-toolbar-copy">Situação em {displayDateOnly(date)}</span> : null}{canManage && view === 'habilidades' ? <Button variant={editingSkills ? 'primary' : 'secondary'} size="sm" aria-pressed={editingSkills} onClick={() => setEditingSkills(current => !current)}>{editingSkills ? 'Concluir edição' : 'Editar habilidades'}</Button> : null}{canManage ? <Button variant="primary" size="sm" onClick={() => { setEditing(null); setFormOpen(true); }}>Novo colaborador</Button> : null}</section>
+      <section className="page-card efetivo-list-toolbar efetivo-people-toolbar"><SearchInput size="sm" value={search} onChange={onSearchChange} label="Buscar colaborador" placeholder="Buscar colaborador" resultCount={{ shown: rows.length, total: rows.length }} /><div className="efetivo-segmented" role="group" aria-label="Visão dos colaboradores">{([['lista', 'Lista'], ['habilidades', 'Por habilidades']] as const).map(([value, label]) => <button type="button" key={value} className={view === value ? 'active' : ''} aria-pressed={view === value} onClick={() => { setView(value); if (value === 'lista') setEditingSkills(false); }}>{label}</button>)}</div><Switch id="efetivo-collaborators-offshore" label="Somente habilitados offshore" checked={offshoreOnly} onChange={event => setOffshoreOnly(event.target.checked)} />{view === 'lista' ? <span className="efetivo-toolbar-copy">Situação em {displayDateOnly(date)}</span> : null}{canManage && view === 'habilidades' ? <Button variant={editingSkills ? 'primary' : 'secondary'} size="sm" aria-pressed={editingSkills} onClick={() => setEditingSkills(current => !current)}>{editingSkills ? 'Concluir edição' : 'Editar habilidades'}</Button> : null}{canManage ? <Button variant="primary" size="sm" onClick={() => { setEditing(null); setFormOpen(true); }}>Novo colaborador</Button> : null}</section>
       <section className="page-card">
         {collaborators.isLoading ? <p className="placeholder-copy"><BrandLoading label="Carregando colaboradores" inline size="sm" /></p> : collaborators.isError ? <p className="placeholder-copy">Não foi possível carregar o efetivo.</p> : !rows.length ? <p className="placeholder-copy">Nenhum colaborador neste recorte.</p> : view === 'habilidades' ? (
           <CollaboratorSkillMatrix rows={rows} selectedId={selectedCollaboratorId} onSelect={id => onCollaboratorSelect?.(id)} editing={canManage && editingSkills} savingIds={savingSkillIds} onLevelChange={(row, key, level) => saveSkills.mutate({ id: row.id, skillLevels: withCollaboratorSkillLevel(row.skillLevels, key, level) })} />

@@ -4,6 +4,7 @@ import { classificationLabels, classifyWorkforce, classifyWorkforceRole, getClas
 import { Alert, Badge, Button, Card, DataTable, EmptyState, Field, Input, SearchInput, Select, Skeleton, Textarea, type DataTableColumn } from '../../components/ui/ds';
 import { Modal } from '../../components/ui/Modal';
 import { PageHeader } from '../../layout/PageHeader';
+import { jobRoleFilterOptions } from '../../utils/jobRoleDisplay';
 import { AdminModuleAppShell } from './AdminModuleAppShell';
 import { WorkforceVisibilityTab } from './WorkforceVisibilityTab';
 import './AdminWorkforcePage.css';
@@ -25,6 +26,7 @@ export function AdminWorkforcePage() {
   const [sectorFilter, setSectorFilter] = useState('');
   const [active, setActive] = useState('');
   const [divergence, setDivergence] = useState(false);
+  const [offshoreOnly, setOffshoreOnly] = useState(false);
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<string[]>([]);
   const [edit, setEdit] = useState<{ kind: 'people'; people: WorkforcePerson[] } | { kind: 'role'; role: WorkforceRole } | null>(null);
@@ -35,10 +37,11 @@ export function AdminWorkforcePage() {
   const [notice, setNotice] = useState('');
   const [history, setHistory] = useState<{ type: 'COLLABORATOR' | 'JOB_ROLE'; id: string; name: string } | null>(null);
   useEffect(() => { const timer = setTimeout(() => setQuery(search.trim()), 250); return () => clearTimeout(timer); }, [search]);
-  useEffect(() => { setPage(1); setSelected([]); }, [query, classification, jobRoleId, sectorFilter, active, divergence]);
-  const people = useQuery({ queryKey: ['workforce-classification', query, classification, jobRoleId, sectorFilter, active, divergence, page], queryFn: () => getWorkforce({
+  useEffect(() => { setPage(1); setSelected([]); }, [query, classification, jobRoleId, sectorFilter, active, divergence, offshoreOnly]);
+  const people = useQuery({ queryKey: ['workforce-classification', query, classification, jobRoleId, sectorFilter, active, divergence, offshoreOnly, page], queryFn: () => getWorkforce({
     q: query || undefined, classification: classification || undefined, jobRoleId: jobRoleId || undefined,
-    sector: sectorFilter || undefined, active: active || undefined, divergence: divergence ? 'true' : undefined, page, limit: 100
+    sector: sectorFilter || undefined, active: active || undefined, divergence: divergence ? 'true' : undefined,
+    offshoreOnly: offshoreOnly ? 'true' : undefined, page, limit: 100
   }) });
   const roles = useQuery({ queryKey: ['workforce-classification-roles'], queryFn: getWorkforceRoles });
   const events = useQuery({ queryKey: ['workforce-classification-history', history?.type, history?.id],
@@ -82,10 +85,11 @@ export function AdminWorkforcePage() {
       <Card padding="md"><div className="workforce-filters">
         <Field id="workforce-search" label="Buscar colaborador"><SearchInput value={search} onChange={setSearch} placeholder="Nome, código ou matrícula" /></Field>
         <Field id="workforce-filter" label="Classificação"><Select value={classification} onChange={event => setClassification(event.target.value)}><option value="">Todas</option>{classifications.map(([value, label]) => <option value={value} key={value}>{label}</option>)}</Select></Field>
-        <Field id="workforce-role" label="Cargo"><Select value={jobRoleId} onChange={event => setJobRoleId(event.target.value)}><option value="">Todos</option>{roles.data?.map(role => <option value={role.id} key={role.id}>{role.name}</option>)}</Select></Field>
+        <Field id="workforce-role" label="Cargo"><Select value={jobRoleId} onChange={event => setJobRoleId(event.target.value)}><option value="">Todos</option>{jobRoleFilterOptions(roles.data || []).map(role => <option value={role.id} key={role.id}>{role.name}</option>)}</Select></Field>
         <Field id="workforce-sector" label="Setor"><Input value={sectorFilter} onChange={event => setSectorFilter(event.target.value)} placeholder="Todos os setores" /></Field>
         <Field id="workforce-active" label="Situação"><Select value={active} onChange={event => setActive(event.target.value)}><option value="">Todas</option><option value="true">Ativo / pré-admitido</option><option value="false">Inativo</option></Select></Field>
         <label className="workforce-check"><input type="checkbox" checked={divergence} onChange={event => setDivergence(event.target.checked)} />Somente divergências com o Conecta</label>
+        <label className="workforce-check"><input type="checkbox" checked={offshoreOnly} onChange={event => setOffshoreOnly(event.target.checked)} />Somente habilitados offshore</label>
       </div></Card>
       <div className="workforce-actions"><span>{people.data?.total ?? 0} colaborador(es) · {selected.length} selecionado(s)</span><Button size="sm" disabled={!selected.length || people.isFetching} onClick={() => openEdit({ kind: 'people', people: (people.data?.items || []).filter(item => selected.includes(item.id)) })}>Classificar selecionados</Button></div>
       {people.isLoading ? <Skeleton variant="card" /> : people.isError ? <EmptyState variant="error" title="Não foi possível carregar os colaboradores." action={{ label: 'Tentar novamente', onClick: () => void people.refetch() }} /> : <DataTable columns={personColumns} rows={people.data?.items || []} getRowId={item => item.id} caption="Classificação dos colaboradores" ariaLabel="Classificação dos colaboradores" mobile={{ renderItem: item => ({ title: item.name, subtitle: `${item.code} · ${item.jobRole.name}`, status: <ClassificationBadge value={item.classification} />, metadata: [{ label: 'Conecta', value: sourceLabel(item.sourceIsOperational) }, { label: 'Origem', value: item.classificationSource === 'COLLABORATOR' ? 'Classificação individual' : 'Padrão do cargo' }], actions: personColumns.at(-1)!.render!(item, 0) }) }} selection={{ selectedRowIds: selected, onSelectionChange: ids => setSelected(ids.map(String)), getRowLabel: item => item.name }} />}

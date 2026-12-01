@@ -3,6 +3,7 @@ import { corporateToday } from '../../../../shared/modules/mission-weekly-progre
 import { clearCollaboratorDerivedCaches } from '../resource-list-cache.js';
 import { missionEndsOnOrAfter } from '../efetivo/planning/mission-period.js';
 import { WORKFORCE_CLASSIFICATIONS, classificationWhere, workforcePolicySummary } from './workforce-policy.js';
+import { isOffshoreJobRole, jobRoleVariantIds } from '../../../../shared/job-role-display.js';
 
 const classification = z.enum(WORKFORCE_CLASSIFICATIONS);
 const reason = z.string().trim().min(3).max(1000);
@@ -13,6 +14,7 @@ export const workforceListQuery = z.object({
   sector: z.string().trim().max(100).optional(),
   active: z.enum(['true', 'false']).optional(),
   divergence: z.enum(['true']).optional(),
+  offshoreOnly: z.enum(['true']).optional(),
   page: z.coerce.number().int().min(1).max(10000).default(1),
   limit: z.coerce.number().int().min(1).max(200).default(100)
 }).strict();
@@ -50,9 +52,14 @@ export async function markWorkforceForReplanning(tx, collaboratorIds) {
 
 export async function listWorkforce(database, input) {
   const query = workforceListQuery.parse(input);
+  // O cargo e a variante Onshore/Offshore do mesmo nível contam como um cargo só no filtro.
+  const roles = query.jobRoleId || query.offshoreOnly
+    ? await database.jobRole.findMany({ select: { id: true, name: true } })
+    : [];
   const where = { AND: [
     ...(query.q ? [{ OR: ['name', 'code', 'registrationNumber'].map(field => ({ [field]: { contains: query.q, mode: 'insensitive' } })) }] : []),
-    ...(query.jobRoleId ? [{ jobRoleId: query.jobRoleId }] : []),
+    ...(query.jobRoleId ? [{ jobRoleId: { in: jobRoleVariantIds(roles, query.jobRoleId) } }] : []),
+    ...(query.offshoreOnly ? [{ jobRoleId: { in: roles.filter(role => isOffshoreJobRole(role.name)).map(role => role.id) } }] : []),
     ...(query.sector ? [{ workforceSector: { contains: query.sector, mode: 'insensitive' } }] : []),
     ...(query.active ? [{ isActive: query.active === 'true' }] : []),
     ...(query.classification ? [classificationWhere(query.classification)] : []),

@@ -10,13 +10,14 @@ import {
   type PlanningJobRole,
   type PlanningMission
 } from '../../../api/efetivoPlanning';
-import { Alert, Badge, Button, Card, EmptyState, Field, SearchInput, Select, Skeleton } from '../../../components/ui/ds';
+import { Alert, Badge, Button, Card, EmptyState, Field, SearchInput, Select, Skeleton, Switch } from '../../../components/ui/ds';
 import { RemoveIconButton } from '../../../components/ui/RemoveIconButton';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { Modal } from '../../../components/ui/Modal';
 import { displayDateOnly } from '../../../utils/calendarGrid';
 import { AVAILABILITY_STATUSES, buildMissionAvailabilityColumns, type AvailabilityStatus } from '../../../utils/collaboratorAvailability';
 import { allocationOverlapsPeriod } from '../../../utils/missionAllocationPeriod';
+import { isOffshoreJobRole, jobRoleFilterOptions } from '../../../utils/jobRoleDisplay';
 import { filterCollaboratorsByActivity, filterMissionTeamCollaborators, missionTeamCollaboratorPeriods, plannedRoleCoverage, plannedRoleIdSet, toggleMissionCollaborator, type CollaboratorActivityFilter, type PlannedTeamRole } from '../../../utils/missionTeam';
 import { MissionPeriodFields, type MissionPeriodDraft } from './MissionPeriodFields';
 import { ConectaCompliancePanel, ConectaComplianceProvider } from './ConectaCompliancePanel';
@@ -84,6 +85,7 @@ export function MissionTeamSelector({ mission, planId, roles, plannedRoles, sele
   const [draftIds, setDraftIds] = useState<string[]>(selectedIds);
   const [overlapConfirmationIds, setOverlapConfirmationIds] = useState<string[]>([]);
   const [showAll, setShowAll] = useState(false);
+  const [offshoreOnly, setOffshoreOnly] = useState(false);
   const [editingPeriod, setEditingPeriod] = useState<AllocationPeriodDraft | null>(null);
   const editingCollaboratorId = editingPeriod?.collaboratorId;
   const validPeriod = Boolean(/^\d{4}-\d{2}-\d{2}$/.test(startDate) && /^\d{4}-\d{2}-\d{2}$/.test(endDate) && startDate <= endDate);
@@ -146,6 +148,11 @@ export function MissionTeamSelector({ mission, planId, roles, plannedRoles, sele
   const plannedIds = useMemo(() => plannedRoleIdSet(plannedRoles), [plannedRoles]);
   const filterByPlan = Boolean(plannedRoles?.length) && !showAll;
   const inPlan = (jobRoleId: string | null | undefined) => !filterByPlan || plannedIds.has(jobRoleId || '');
+  // O cargo e a variante Onshore/Offshore do mesmo nível são uma opção só; o filtro offshore separa os habilitados.
+  const roleOptions = jobRoleFilterOptions(roles.filter(role => (role.isAvailableInWorkforce ?? (role.isOperational || role.hasOperationalCollaborators)) && inPlan(role.id)));
+  const selectedRoleIds = roleFilter ? new Set(roleOptions.find(role => role.id === roleFilter)?.roleIds || [roleFilter]) : null;
+  const matchesRole = (person: PlanningCollaborator) => (!selectedRoleIds || selectedRoleIds.has(person.jobRoleId || ''))
+    && (!offshoreOnly || isOffshoreJobRole(person.role));
   const coverage = plannedRoleCoverage(plannedRoles, options.filter(collaborator => draftIds.includes(collaborator.id)));
   const selectedPeople = options.filter(collaborator => selectedIds.includes(collaborator.id));
   const roleSummary = [...selectedPeople.reduce((summary, collaborator) => {
@@ -159,7 +166,7 @@ export function MissionTeamSelector({ mission, planId, roles, plannedRoles, sele
   const hiddenSelected = options.filter(collaborator => draftIds.includes(collaborator.id) && !visibleIds.has(collaborator.id)
     && (activityFilter === 'ACTIVE' || collaborator.isActive !== false));
   const inactivePeople = filterMissionTeamCollaborators(filterCollaboratorsByActivity(options, 'INACTIVE'), search)
-    .filter(person => (!roleFilter || person.jobRoleId === roleFilter) && matchesSkill(person))
+    .filter(person => matchesRole(person) && matchesSkill(person))
     .sort(bySkillLevel);
   const preAdmissionDraftIds = options.filter(person => person.rhStatus === 'PRE_ADMISSION' && draftIds.includes(person.id)).map(person => person.id);
   const inactiveDraftIds = options.filter(person => person.isActive === false && draftIds.includes(person.id)).map(person => person.id);
@@ -250,7 +257,7 @@ export function MissionTeamSelector({ mission, planId, roles, plannedRoles, sele
             <SearchInput size="sm" label="Buscar por nome ou cargo" placeholder="Buscar por nome ou cargo" value={search} onChange={setSearch} />
             {plannedRoles?.length ? <Button variant="secondary" size="sm" onClick={() => setShowAll(value => !value)}>{showAll ? 'Somente cargos planejados' : 'Mostrar todos os colaboradores'}</Button> : null}
             <Field id="mission-team-role-filter" label="Filtrar por cargo" optionalText="">
-              <Select size="sm" value={roleFilter} onChange={event => setRoleFilter(event.target.value)}><option value="">Todos os cargos</option>{roles.filter(role => ((role.isAvailableInWorkforce ?? (role.isOperational || role.hasOperationalCollaborators))) && inPlan(role.id)).map(role => <option value={role.id} key={role.id}>{role.name}</option>)}</Select>
+              <Select size="sm" value={roleFilter} onChange={event => setRoleFilter(event.target.value)}><option value="">Todos os cargos</option>{roleOptions.map(role => <option value={role.id} key={role.id}>{role.name}</option>)}</Select>
             </Field>
             <Field id="mission-team-skill-filter" label="Habilidade" optionalText="">
               <Select size="sm" value={skillFilter} onChange={event => setSkillFilter(event.target.value as CollaboratorSkillKey | '')}><option value="">Todas as habilidades</option>{COLLABORATOR_SKILLS.map(skill => <option value={skill.key} key={skill.key}>{skill.label}</option>)}</Select>
@@ -258,6 +265,7 @@ export function MissionTeamSelector({ mission, planId, roles, plannedRoles, sele
             {skillFilter ? <Field id="mission-team-skill-level" label="Nível mínimo" optionalText="">
               <Select size="sm" value={String(skillMinLevel)} onChange={event => setSkillMinLevel(Number(event.target.value))}><option value="1">1 · Em desenvolvimento ou mais</option><option value="2">2 · Intermediário ou mais</option><option value="3">3 · Apto</option></Select>
             </Field> : null}
+            <Switch id="mission-team-offshore-filter" label="Somente habilitados offshore" description="Cargos com a marcação Onshore/Offshore." checked={offshoreOnly} onChange={event => setOffshoreOnly(event.target.checked)} />
           </div>
           <p className="efetivo-team-selection-count" role="status">{draftIds.length} selecionado(s)</p>
           {blockedDraftIds.size ? <Alert tone="warning">Há colaboradores selecionados com férias ou outra indisponibilidade no período. Ajuste as datas individuais ou remova-os da seleção.</Alert> : null}
@@ -301,7 +309,7 @@ export function MissionTeamSelector({ mission, planId, roles, plannedRoles, sele
                       const entries = columns[status].filter(entry => (
                         inPlan(entry.collaborator.jobRoleId)
                         &&
-                        (!roleFilter || entry.collaborator.jobRoleId === roleFilter)
+                        matchesRole(entry.collaborator)
                         && filterMissionTeamCollaborators([entry.collaborator], search).length > 0
                         && matchesSkill(entry.collaborator)
                       )).sort((left, right) => bySkillLevel(left.collaborator, right.collaborator));
