@@ -65,6 +65,8 @@ export interface StandbySuggestion {
   stale: boolean;
   /** As anotações não mencionam mais pausas: a sugestão é remover o standby aplicado antes. */
   clears: boolean;
+  /** Há pausa sem tempo definido: o total sugerido cobre só as pausas com horário ou duração. */
+  partial: boolean;
 }
 
 /** Pausa extraída pelo GPT (POST /standby-analise), já validada pelo backend. */
@@ -373,14 +375,19 @@ function analysisOccurrences(input: StandbyReportInput, pauses: StandbyAnalysisP
 }
 
 /** Soma, sobreposição, resumo do total e limites da jornada: igual para IA e palavras-chave. */
-function aggregateOccurrences(input: StandbyReportInput, allOccurrences: Occurrence[]) {
+function aggregateOccurrences(input: StandbyReportInput, allOccurrences: Occurrence[], { allowPartial = true } = {}) {
   // Continuações descrevem a mesma parada da pausa anterior: não somam nem pedem tempo próprio.
   const occurrences = allOccurrences.filter(item => !item.continuation);
   const worked = workedMinutes(input);
   const warnings: string[] = [];
   const details = occurrences.filter(item => !item.summary);
   const summaries = occurrences.filter(item => item.summary);
-  const counted = details.length ? details : summaries;
+  const listed = details.length ? details : summaries;
+  // Pausa sem tempo não apaga o tempo das que têm horário ou duração: o total parcial vem preenchido, com aviso
+  // para completar. Só fica vazio quando nenhuma pausa tem tempo.
+  const timed = listed.filter(item => item.minutes !== null);
+  const partial = allowPartial && timed.length > 0 && timed.length < listed.length;
+  const counted = partial ? timed : listed;
   const intervals = counted.flatMap(item => item.intervals);
   const durations = counted.filter(item => !item.intervals.length && !item.fullDay);
   let totalMinutes: number | null;
@@ -413,8 +420,11 @@ function aggregateOccurrences(input: StandbyReportInput, allOccurrences: Occurre
     warnings.push('O tempo identificado excede a jornada informada ou o limite do campo. Confira horários e duração.');
     totalMinutes = null;
   }
+  if (partial && totalMinutes !== null) {
+    warnings.push('Há pausa sem tempo definido nas anotações. O total sugerido considera só os trechos com horário ou duração; acrescente o tempo restante, se houver.');
+  }
   if (occurrences.length && totalMinutes === null && !warnings.length) warnings.push('Confira os tempos descritos e informe o total das pausas.');
-  return { totalMinutes, warnings, breaks };
+  return { totalMinutes, warnings, breaks, partial: partial && totalMinutes !== null };
 }
 
 function scheduleKey(input: StandbyReportInput) {
@@ -435,7 +445,8 @@ function analysisKey(input: StandbyReportInput, occurrences: Occurrence[], total
 /** Chave da versão 1 (recibos gravados antes da análise por IA), calculada como antes. */
 function legacyStandbyKey(input: StandbyReportInput) {
   const occurrences = localOccurrences(input);
-  const { totalMinutes, breaks } = aggregateOccurrences(input, occurrences);
+  // Regra da época dos recibos v1: qualquer pausa sem tempo deixava o total vazio.
+  const { totalMinutes, breaks } = aggregateOccurrences(input, occurrences, { allowPartial: false });
   const evidence = occurrences.map(({ source, text, minutes }) => ({ source, text, minutes }));
   return sourceFingerprint(JSON.stringify([evidence, totalMinutes, breaks, ...scheduleKey(input)]));
 }
@@ -446,7 +457,7 @@ function legacyStandbyKey(input: StandbyReportInput) {
  * atualizada — inclusive para remover o standby quando as anotações deixam de mencionar pausas.
  */
 function buildStandbySuggestion(input: StandbyReportInput, occurrences: Occurrence[], method: StandbyAnalysisMethod): StandbySuggestion | null {
-  const { totalMinutes, warnings, breaks } = aggregateOccurrences(input, occurrences);
+  const { totalMinutes, warnings, breaks, partial } = aggregateOccurrences(input, occurrences);
   const key = analysisKey(input, occurrences, totalMinutes, breaks);
   const registered = input.standby ? parseDurationToMinutes(input.standbyDuration) : 0;
   const registeredInternal = input.internalStandby ? parseDurationToMinutes(input.internalStandbyDuration) : 0;
@@ -464,7 +475,7 @@ function buildStandbySuggestion(input: StandbyReportInput, occurrences: Occurren
   if (!occurrences.length) {
     if (!stale || covered <= 0) return null;
     return { key, totalMinutes: 0, duration: '00:00', reason: '', evidence: [], warnings: [], breaks: [],
-      responsibility: null, internalMinutes: null, method, stale: true, clears: true };
+      responsibility: null, internalMinutes: null, method, stale: true, clears: true, partial: false };
   }
   // A complete manual entry (cliente + nossa conta) already covering the detected total takes precedence.
   if (!stale && covered > 0 && clientComplete && internalComplete && (totalMinutes === null || covered >= totalMinutes)) return null;
@@ -490,7 +501,8 @@ function buildStandbySuggestion(input: StandbyReportInput, occurrences: Occurren
     internalMinutes: internalMinutes !== null && totalMinutes !== null && internalMinutes < totalMinutes ? internalMinutes : null,
     method,
     stale,
-    clears: false
+    clears: false,
+    partial
   };
 }
 

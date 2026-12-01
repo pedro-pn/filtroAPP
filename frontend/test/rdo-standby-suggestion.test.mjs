@@ -515,3 +515,50 @@ test('continuação por nossa conta não duplica os minutos internos de "parte d
   assert.equal(result.responsibility, 'both');
   assert.equal(result.internalMinutes, 60);
 });
+
+// --- Total parcial: pausa sem tempo não apaga o tempo das que têm horário ---
+
+test('pausa nova sem tempo (outra causa, depois da primeira) não apaga o tempo conhecido: total parcial com aviso', () => {
+  // Mesma estrutura de um RDO real: jornada 22:00–08:00, queda de energia com horário e, "posteriormente",
+  // outra condição que paralisou as atividades sem horário de retorno.
+  const notes = 'Durante o turno, houve uma queda de energia às 22h57, com restabelecimento às 02h05.\n\n'
+    + 'Posteriormente, foi identificado vazamento de vapor na contenção. Diante dessa condição, as atividades foram paralisadas preventivamente.\n\n'
+    + 'A equipe permaneceu aguardando a normalização da condição.';
+  const input = report('', { arrivalTime: '22:00', departureTime: '08:00', lunchBreak: '01:00', services: [{ data: { notes } }] });
+  const result = suggestStandbyFromAnalysis(input, [
+    pause({ fonte: 1, trecho: 'Durante o turno, houve uma queda de energia às 22h57, com restabelecimento às 02h05.', inicio: '22:57', fim: '02:05', responsabilidade: 'cliente' }),
+    pause({ fonte: 1, trecho: 'Diante dessa condição, as atividades foram paralisadas preventivamente.', tempoIncerto: true, responsabilidade: 'cliente' }),
+    pause({ fonte: 1, trecho: 'A equipe permaneceu aguardando a normalização da condição.', continuacao: true, responsabilidade: 'cliente' })
+  ]);
+  assert.equal(result.totalMinutes, 188);
+  assert.equal(result.duration, '03:08');
+  assert.equal(result.partial, true);
+  assert.match(result.warnings.join(' '), /pausa sem tempo definido/);
+  // O período cruza a jornada 22:00–08:00: pergunta sobre o intervalo de 1 h antes de aplicar.
+  assert.deepEqual(result.breaks.map(option => [option.id, option.maxOverlapMinutes]), [['day', 60]]);
+  assert.equal(standbyMinutesAfterBreaks(result, { day: 0 }), 188);
+  assert.equal(standbyMinutesAfterBreaks(result, { day: 60 }), 128);
+});
+
+test('palavras-chave: pausa com horário seguida de outra sem tempo também preenche o total parcial', () => {
+  const result = suggestStandby(report('Equipe parada das 08:00 às 10:00 aguardando liberação. Depois parados aguardando material.'));
+  assert.equal(result.totalMinutes, 120);
+  assert.equal(result.partial, true);
+  assert.equal(result.evidence.length, 2);
+});
+
+test('sem nenhuma pausa com tempo, o total continua vazio e sem aviso de parcial', () => {
+  const result = suggestStandby(report('Equipe parada aguardando liberação. Depois parados aguardando material.'));
+  assert.equal(result.totalMinutes, null);
+  assert.equal(result.partial, false);
+  assert.doesNotMatch(result.warnings.join(' '), /pausa sem tempo definido/);
+});
+
+test('recibo v1 de anotação com pausa sem tempo continua reconhecido (chave calculada pela regra antiga)', () => {
+  // Gerado pelo código anterior à análise por IA: na época o total vinha vazio e o revisor informou 03:00.
+  const input = report('Equipe parada das 08:00 às 10:00 aguardando liberação. Depois parados aguardando material.', {
+    standby: true, standbyDuration: '03:00', standbyMotivo: 'Liberação e material.',
+    standbySuggestionReview: { version: 1, sourceKey: '665518404c838905', standby: true, totalMinutes: 180, deductedBreakMinutes: 0, internalMinutes: 0 }
+  });
+  assert.equal(suggestStandby(input), null);
+});
