@@ -144,6 +144,9 @@ o desconto do intervalo e limite da jornada.
   atividades foram paralisadas preventivamente", "a equipe permaneceu aguardando a normalização") vêm com
   `continuacao: true`. Elas entram nos trechos e no motivo, mas não somam tempo nem impedem o preenchimento do total.
   O backend só aceita continuação com trecho literal, sem tempo próprio e depois de outra pausa.
+- **Total parcial:** se alguma pausa não tem tempo (ex.: "posteriormente… as atividades foram paralisadas", sem
+  horário de retorno), o total sugerido soma só as pausas com horário ou duração e a revisão avisa para completar. O
+  total só fica vazio quando nenhuma pausa tem tempo. Recibos v1 continuam conferidos pela regra antiga.
 - **Quando chama:** 2 s depois que as anotações ou a jornada param de mudar, e na hora de enviar/salvar (no máximo 20 s
   de espera; depois disso, ou com erro, vale a identificação local por palavras-chave). Mesmo conteúdo = mesmo
   resultado: cache de 30 min no backend (qualquer usuário) e cache da sessão no navegador.

@@ -26,6 +26,9 @@ function bannerText(suggestion: StandbySuggestion) {
   if (!suggestion.duration) {
     return `${changed}${suggestion.method === 'ai' ? 'A IA identificou' : 'As anotações mencionam'} uma pausa sem tempo definido. Confira os trechos e informe o tempo total antes de aplicar.`;
   }
+  if (suggestion.partial) {
+    return `${changed}${source} ${suggestion.duration} de paralisação com horário ou duração, e outra pausa sem tempo informado. Confira e complete o total antes de aplicar.`;
+  }
   return `${changed}${source} ${suggestion.duration} de paralisação.${suggestion.breaks.length ? ' Confirme se o período incluiu o intervalo.' : ' Confira o total e o motivo sugeridos.'}`;
 }
 
