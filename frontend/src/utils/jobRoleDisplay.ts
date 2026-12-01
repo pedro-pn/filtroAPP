@@ -1,18 +1,7 @@
-const ROMAN_LEVEL_SUFFIX = /\s+([IVXLCDM]+)$/iu;
+import { groupJobRoleVariants, jobRoleFamilyKey, jobRoleFamilyName } from '../../../shared/job-role-display.js';
 
-export function jobRoleFamilyName(value: string | null | undefined) {
-  const name = String(value || '').trim().replace(/\s+/g, ' ');
-  if (!name) return '';
-  return name.replace(ROMAN_LEVEL_SUFFIX, '').trim() || name;
-}
-
-export function jobRoleFamilyKey(value: string | null | undefined) {
-  return jobRoleFamilyName(value)
-    .normalize('NFD')
-    .replace(/\p{Diacritic}/gu, '')
-    .toLocaleLowerCase('pt-BR')
-    .replace(/\s+/g, ' ');
-}
+// Regra única de nomes de cargo (família, nível e marcação Onshore/Offshore) compartilhada com o backend.
+export { groupJobRoleVariants, isOffshoreJobRole, jobRoleBaseKey, jobRoleBaseName, jobRoleFamilyKey, jobRoleFamilyName, jobRoleVariantIds } from '../../../shared/job-role-display.js';
 
 export function groupJobRoles<T extends { id: string; name: string; isOperational: boolean; hasOperationalCollaborators?: boolean; isAvailableInWorkforce?: boolean }>(roles: T[]) {
   const groups = new Map<string, T & { name: string; familyKey: string; familyRoleIds: string[] }>();
@@ -29,4 +18,9 @@ export function groupJobRoles<T extends { id: string; name: string; isOperationa
     }
   }
   return [...groups.values()];
+}
+
+/** Opções de filtro por cargo: o cargo e a variante Onshore/Offshore do mesmo nível viram uma opção só. */
+export function jobRoleFilterOptions<T extends { id: string; name: string; isOperational?: boolean }>(roles: T[]) {
+  return groupJobRoleVariants(roles);
 }
