@@ -50,17 +50,27 @@ function confere(todas, esperado) {
 }
 
 const formatos = process.argv.includes('--comparar') ? ['json_object', 'json_schema'] : ['json_object'];
-const resumo = Object.fromEntries(formatos.map(formato => [formato, { acertos: 0, tempos: [] }]));
+const resumo = Object.fromEntries(formatos.map(formato => [formato, { acertos: 0, erros: 0, tempos: [] }]));
 console.log(`Modelo: ${env.openaiModel} · esforço: ${env.openaiReasoningEffort} · formatos: ${formatos.join(', ')}\n`);
 for (const [i, caso] of casos.entries()) {
   console.log(`=== Caso ${i + 1} ===`);
   console.log(caso.texto);
   for (const formato of formatos) {
     const inicio = Date.now();
-    const { pausas } = await analisarStandby({
-      fontes: [{ indice: 0, nome: 'Atividades do dia', texto: caso.texto }],
-      jornada: { diurna, noturna: caso.noturno ? noturna : null }
-    }, { usuarioId: 'avaliacao', formato });
+    let pausas;
+    try {
+      ({ pausas } = await analisarStandby({
+        fontes: [{ indice: 0, nome: 'Atividades do dia', texto: caso.texto }],
+        jornada: { diurna, noturna: caso.noturno ? noturna : null }
+      }, { usuarioId: 'avaliacao', formato }));
+    } catch (error) {
+      // Um erro não interrompe a avaliação: mostra o motivo (inclusive o da API) e segue para o próximo caso.
+      const causa = error.cause ? ` · API: ${error.cause.status ?? ''} ${error.cause.code ?? ''} ${error.cause.message ?? ''}` : '';
+      resumo[formato].tempos.push(Date.now() - inicio);
+      resumo[formato].erros += 1;
+      console.log(`  [${formato}] ERRO ${error.codigo || ''}: ${error.message}${causa}`);
+      continue;
+    }
     const ms = Date.now() - inicio;
     const tempoOk = confere(pausas, caso.esperado);
     const causaOk = !caso.responsabilidade || pausas.filter(p => !p.continuacao).every(p => p.responsabilidade === caso.responsabilidade);
@@ -80,7 +90,7 @@ function mediana(valores) {
   return ordenados.length % 2 ? ordenados[meio] : Math.round((ordenados[meio - 1] + ordenados[meio]) / 2);
 }
 for (const formato of formatos) {
-  const { acertos, tempos } = resumo[formato];
-  console.log(`${formato}: ${acertos}/${casos.length} casos conferem · tempo mediano ${mediana(tempos)} ms · máximo ${Math.max(...tempos)} ms`);
+  const { acertos, erros, tempos } = resumo[formato];
+  console.log(`${formato}: ${acertos}/${casos.length} casos conferem${erros ? ` · ${erros} com erro` : ''} · tempo mediano ${mediana(tempos)} ms · máximo ${Math.max(...tempos)} ms`);
 }
 process.exit(formatos.every(formato => resumo[formato].acertos === casos.length) ? 0 : 1);
