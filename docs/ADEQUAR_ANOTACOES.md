@@ -131,8 +131,16 @@ o desconto do intervalo e limite da jornada.
 
 - **Rotas:** `GET /api/rdo/standby-analise/config` (`{ disponivel }`) e `POST /api/rdo/standby-analise` com
   `{ fontes: [{ indice, nome, texto }], jornada: { diurna, noturna } }`, que devolve `{ pausas: [{ fonte, trecho,
-  inicio, fim, duracaoMinutos, diaInteiro, resumoDoTotal, tempoIncerto, responsabilidade }] }` (saída estruturada,
-  `json_schema` estrito). Acesso: `rdo:manager`, `rdo:coordinator` e `rdo:collaborator` (cliente não).
+  inicio, fim, duracaoMinutos, diaInteiro, resumoDoTotal, tempoIncerto, continuacao, responsabilidade }] }`.
+  Acesso: `rdo:manager`, `rdo:coordinator` e `rdo:collaborator` (cliente não).
+- **Formato da resposta:** JSON simples (`json_object`), com o formato descrito nas instruções e validado pelo backend.
+  Com `json_schema` estrito, cada chamada levava de 5,6 a 14 s (avaliação real de 2026-12-01), enquanto o "Adequar",
+  no mesmo modelo e esforço, respondia em 1,3 a 2,4 s. O esquema estrito segue disponível só para comparação
+  (`--comparar` na avaliação).
+- **Continuação:** frases que só detalham, explicam a consequência ou descrevem a espera da mesma parada ("as
+  atividades foram paralisadas preventivamente", "a equipe permaneceu aguardando a normalização") vêm com
+  `continuacao: true`. Elas entram nos trechos e no motivo, mas não somam tempo nem impedem o preenchimento do total.
+  O backend só aceita continuação com trecho literal, sem tempo próprio e depois de outra pausa.
 - **Quando chama:** 2 s depois que as anotações ou a jornada param de mudar, e na hora de enviar/salvar (no máximo 20 s
   de espera; depois disso, ou com erro, vale a identificação local por palavras-chave). Mesmo conteúdo = mesmo
   resultado: cache de 30 min no backend (qualquer usuário) e cache da sessão no navegador.
@@ -150,8 +158,10 @@ o desconto do intervalo e limite da jornada.
   são conferidos pela chave antiga.
 - **Logs:** `{"evento":"standby_analisado","pausas":…,"tokensEntrada":…}` e `{"evento":"standby_analise_falhou","codigo":…}`,
   sem o texto. No servidor: `docker compose logs backend | grep standby_`.
-- **Avaliação real:** `cd backend && npm run openai:avaliar-standby -- --confirmar` (10 anotações de teste, uma chamada
-  cada, inclusive "queda de energia às 22h57, com restabelecimento às 02h05").
+- **Avaliação real:** `cd backend && npm run openai:avaliar-standby -- --confirmar` (11 anotações de teste, uma chamada
+  cada, inclusive "queda de energia às 22h57, com restabelecimento às 02h05" e um caso com continuação). Com
+  `--comparar`, roda cada caso também com o `json_schema` estrito e mostra acertos e tempo mediano/máximo de cada
+  formato. Resultado de 2026-12-01 com `json_schema`: 10/10 casos, de 5,6 a 14 s por chamada.
 
 ## Arquivos
 

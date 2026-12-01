@@ -61,8 +61,19 @@ Para cada pausa:
   condições da planta, energia, chuva, acesso, andaime, integração); "nossa_conta" quando a causa é nossa (falha ou
   quebra do nosso equipamento, acidente, falta de ferramenta/EPI/insumo nosso, atraso da nossa equipe);
   "indefinida" quando o texto não permite saber.
+- "continuacao": true quando o trecho NÃO é uma nova parada, e sim a consequência, o detalhamento ou a espera da
+  pausa ANTERIOR da lista, sem horário ou duração próprios. Ex.: depois de "queda de energia às 22h57, com
+  restabelecimento às 02h05", as frases "as atividades foram paralisadas preventivamente" e "a equipe permaneceu
+  aguardando a normalização da condição" são continuação: o tempo é o da pausa anterior (inicio, fim e
+  duracaoMinutos ficam null; tempoIncerto false). Se o trecho tiver horário ou duração próprios, ou descrever outro
+  período, é uma pausa nova (continuacao false). Frases que só relatam um fato, sem dizer que a equipe parou ou
+  esperou (ex.: "foi identificado vazamento na contenção"), não são pausa.
 
-Se não houver nenhuma pausa, responda com "pausas": [].`;
+Responda somente com um objeto JSON, sem texto fora dele, neste formato (uma entrada por pausa, na ordem do texto):
+{"pausas": [{"fonte": 0, "trecho": "...", "inicio": "HH:MM" ou null, "fim": "HH:MM" ou null,
+"duracaoMinutos": número inteiro ou null, "diaInteiro": false, "resumoDoTotal": false, "tempoIncerto": false,
+"continuacao": false, "responsabilidade": "cliente" | "nossa_conta" | "indefinida"}]}
+Se não houver nenhuma pausa, responda {"pausas": []}.`;
 
 const SCHEMA_RESPOSTA = {
   type: 'object',
@@ -74,7 +85,7 @@ const SCHEMA_RESPOSTA = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['fonte', 'trecho', 'inicio', 'fim', 'duracaoMinutos', 'diaInteiro', 'resumoDoTotal', 'tempoIncerto', 'responsabilidade'],
+        required: ['fonte', 'trecho', 'inicio', 'fim', 'duracaoMinutos', 'diaInteiro', 'resumoDoTotal', 'tempoIncerto', 'continuacao', 'responsabilidade'],
         properties: {
           fonte: { type: 'integer' },
           trecho: { type: 'string' },
@@ -84,12 +95,24 @@ const SCHEMA_RESPOSTA = {
           diaInteiro: { type: 'boolean' },
           resumoDoTotal: { type: 'boolean' },
           tempoIncerto: { type: 'boolean' },
+          continuacao: { type: 'boolean' },
           responsabilidade: { type: 'string', enum: ['cliente', 'nossa_conta', 'indefinida'] }
         }
       }
     }
   }
 };
+
+// Formato da resposta. O padrão é JSON simples: o `json_schema` estrito deixava cada chamada de 5 a 14 s, contra
+// 1 a 3 s do JSON simples no mesmo modelo. A resposta é validada em normalizarPausas de qualquer forma; o esquema
+// estrito fica disponível para comparação (npm run openai:avaliar-standby -- --confirmar --comparar).
+export const FORMATOS = ['json_object', 'json_schema'];
+
+function formatoDaResposta(formato) {
+  return formato === 'json_schema'
+    ? { type: 'json_schema', name: 'pausas_rdo', strict: true, schema: SCHEMA_RESPOSTA }
+    : { type: 'json_object' };
+}
 
 let clientePadrao = null;
 let orcamento = { reservar: reserveOpenAiCall, registrar: recordOpenAiTokens };
@@ -132,6 +155,11 @@ function hora(valor) {
   return HORA.test(normalizado) ? normalizado : null;
 }
 
+/** JSON simples às vezes traz "null" ou "" no lugar de null. */
+function vazio(valor) {
+  return valor === null || valor === undefined || valor === '' || valor === 'null';
+}
+
 /** Comparação tolerante a acentos, caixa, espaços e pontuação. */
 function dobrar(texto) {
   return String(texto || '').normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -145,28 +173,35 @@ export function normalizarPausas(resposta, fontes) {
   const pausas = Array.isArray(resposta?.pausas) ? resposta.pausas : [];
   const textos = new Map(fontes.map(fonte => [fonte.indice, dobrar(fonte.texto)]));
   const resultado = [];
-  for (const pausa of pausas.slice(0, MAX_PAUSAS)) {
-    if (!pausa || typeof pausa !== 'object' || !textos.has(pausa.fonte)) continue;
+  let anterior = false;
+  for (const item of pausas.slice(0, MAX_PAUSAS)) {
+    const pausa = item && typeof item === 'object' ? { ...item, fonte: Number(item.fonte) } : null;
+    if (!pausa || !textos.has(pausa.fonte)) continue;
     const trecho = String(pausa.trecho || '').trim().slice(0, 600);
     if (!trecho) continue;
     const literal = textos.get(pausa.fonte).includes(dobrar(trecho));
     const inicio = hora(pausa.inicio);
     const fim = hora(pausa.fim);
     const comIntervalo = Boolean(inicio && fim && inicio !== fim);
-    const duracao = Number.isInteger(pausa.duracaoMinutos) && pausa.duracaoMinutos > 0 && pausa.duracaoMinutos < 1440
-      ? pausa.duracaoMinutos : null;
-    const informouHorario = pausa.inicio != null || pausa.fim != null;
+    const minutos = vazio(pausa.duracaoMinutos) ? null : Number(pausa.duracaoMinutos);
+    const duracao = Number.isInteger(minutos) && minutos > 0 && minutos < 1440 ? minutos : null;
+    const informouHorario = !vazio(pausa.inicio) || !vazio(pausa.fim);
+    // Continuação só vale com trecho literal, sem tempo próprio e depois de outra pausa; senão, é uma pausa comum.
+    const continuacao = pausa.continuacao === true && anterior && literal && !informouHorario && vazio(pausa.duracaoMinutos)
+      && pausa.diaInteiro !== true && pausa.resumoDoTotal !== true;
     resultado.push({
       fonte: pausa.fonte,
       trecho,
       inicio: comIntervalo ? inicio : null,
       fim: comIntervalo ? fim : null,
       duracaoMinutos: comIntervalo ? null : duracao,
-      diaInteiro: pausa.diaInteiro === true,
-      resumoDoTotal: pausa.resumoDoTotal === true,
-      tempoIncerto: pausa.tempoIncerto === true || !literal || (informouHorario && !comIntervalo && duracao === null),
+      diaInteiro: !continuacao && pausa.diaInteiro === true,
+      resumoDoTotal: !continuacao && pausa.resumoDoTotal === true,
+      tempoIncerto: !continuacao && (pausa.tempoIncerto === true || !literal || (informouHorario && !comIntervalo && duracao === null)),
+      continuacao,
       responsabilidade: ['cliente', 'nossa_conta'].includes(pausa.responsabilidade) ? pausa.responsabilidade : 'indefinida'
     });
+    anterior = true;
   }
   return resultado;
 }
@@ -176,12 +211,13 @@ function tokensDaResposta(response) {
   return (Number(u.input_tokens) || 0) + (Number(u.output_tokens) || 0);
 }
 
-function registrarUso(response, inicio, pausas) {
+function registrarUso(response, inicio, pausas, formato) {
   // Só métricas: nunca o texto das anotações nem o resultado.
   const u = response?.usage || {};
   console.info(JSON.stringify({
     evento: 'standby_analisado',
     modelo: response?.model,
+    formato,
     status: response?.status,
     pausas,
     tokensEntrada: u.input_tokens ?? null,
@@ -191,7 +227,7 @@ function registrarUso(response, inicio, pausas) {
   }));
 }
 
-async function chamarOpenAI(entrada, { usuarioId, openai }) {
+async function chamarOpenAI(entrada, { usuarioId, openai, formato }) {
   // Limite diário próprio por usuário (não consome as adequações) e tetos globais de tokens.
   await orcamento.reservar({ userId: usuarioId ? `standby:${usuarioId}` : undefined });
   const inicio = Date.now();
@@ -200,25 +236,25 @@ async function chamarOpenAI(entrada, { usuarioId, openai }) {
     instructions: INSTRUCOES_STANDBY,
     input: JSON.stringify(entrada),
     reasoning: { effort: env.openaiReasoningEffort },
-    text: { format: { type: 'json_schema', name: 'pausas_rdo', strict: true, schema: SCHEMA_RESPOSTA } },
+    text: { format: formatoDaResposta(formato) },
     max_output_tokens: MAX_TOKENS_SAIDA,
     store: false,
     ...(usuarioId ? { safety_identifier: hash(`filtrovali:${usuarioId}`).slice(0, 32) } : {})
   });
   await orcamento.registrar({ tokens: tokensDaResposta(response) });
   if (response.status === 'incomplete') {
-    registrarUso(response, inicio, null);
+    registrarUso(response, inicio, null, formato);
     throw erro(502, 'A resposta da OpenAI veio incompleta.', 'INCOMPLETA');
   }
   let dados;
   try {
     dados = JSON.parse(String(response.output_text || ''));
   } catch {
-    registrarUso(response, inicio, null);
+    registrarUso(response, inicio, null, formato);
     throw erro(502, 'A OpenAI devolveu uma resposta inválida.', 'RESPOSTA_INVALIDA');
   }
   const pausas = normalizarPausas(dados, entrada.fontes);
-  registrarUso(response, inicio, pausas.length);
+  registrarUso(response, inicio, pausas.length, formato);
   return pausas;
 }
 
@@ -226,7 +262,7 @@ async function chamarOpenAI(entrada, { usuarioId, openai }) {
  * @param {{ fontes: { indice: number, nome: string, texto: string }[], jornada: object }} entrada
  * @returns {Promise<{ pausas: object[] }>}
  */
-export async function analisarStandby(entrada, { usuarioId, openai } = {}) {
+export async function analisarStandby(entrada, { usuarioId, openai, formato = 'json_object' } = {}) {
   if (!analiseStandbyConfigurada() && !openai) {
     throw erro(503, 'A análise de pausas por IA não está habilitada neste servidor.', 'DESABILITADA');
   }
@@ -239,9 +275,10 @@ export async function analisarStandby(entrada, { usuarioId, openai } = {}) {
     throw erro(400, `As anotações somam ${total} caracteres; o limite é ${MAX_CARACTERES_TOTAL}.`, 'GRANDE_DEMAIS');
   }
   const conteudo = { jornada: entrada.jornada ?? null, fontes };
-  const chave = hash(`${env.openaiModel}\n${hash(INSTRUCOES_STANDBY)}\n${JSON.stringify(conteudo)}`);
+  if (!FORMATOS.includes(formato)) throw erro(400, 'Formato de resposta inválido.', 'INVALIDA');
+  const chave = hash(`${env.openaiModel}\n${formato}\n${hash(INSTRUCOES_STANDBY)}\n${JSON.stringify(conteudo)}`);
   try {
-    const pausas = await cacheResultados.get(chave, () => chamarOpenAI(conteudo, { usuarioId, openai: openai || cliente() }));
+    const pausas = await cacheResultados.get(chave, () => chamarOpenAI(conteudo, { usuarioId, openai: openai || cliente(), formato }));
     return { pausas };
   } catch (error) {
     const traduzido = traduzirErro(error);

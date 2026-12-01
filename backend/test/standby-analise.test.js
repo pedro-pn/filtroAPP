@@ -17,7 +17,7 @@ const quedaDeEnergia = 'Houve uma queda de energia elétrica às 22h57, com rest
 
 function pausa(patch = {}) {
   return { fonte: 0, trecho: '', inicio: null, fim: null, duracaoMinutos: null, diaInteiro: false,
-    resumoDoTotal: false, tempoIncerto: false, responsabilidade: 'indefinida', ...patch };
+    resumoDoTotal: false, tempoIncerto: false, continuacao: false, responsabilidade: 'indefinida', ...patch };
 }
 function respostaFalsa(pausas, extra = {}) {
   return { status: 'completed', model: 'gpt-6-luna', output_text: JSON.stringify({ pausas }),
@@ -43,7 +43,7 @@ test.beforeEach(() => {
   });
 });
 
-test('queda de energia com restabelecimento: chamada com saída estruturada, anotações só no input', async () => {
+test('queda de energia com restabelecimento: chamada em JSON simples, anotações só no input', async () => {
   const openai = openaiFalso(() => respostaFalsa([pausa({
     trecho: 'Houve uma queda de energia elétrica às 22h57, com restabelecimento às 02h05', inicio: '22:57', fim: '02:05', responsabilidade: 'cliente'
   })]));
@@ -53,13 +53,26 @@ test('queda de energia com restabelecimento: chamada com saída estruturada, ano
   assert.equal(p.store, false);
   assert.equal(p.instructions, INSTRUCOES_STANDBY);
   assert.deepEqual(JSON.parse(p.input), { jornada, fontes: [{ indice: 0, nome: 'Atividades do dia', texto: quedaDeEnergia }] });
-  assert.equal(p.text.format.type, 'json_schema');
-  assert.equal(p.text.format.strict, true);
+  // JSON simples (o json_schema estrito deixava cada chamada várias vezes mais lenta); a validação é do backend.
+  assert.deepEqual(p.text.format, { type: 'json_object' });
+  assert.match(p.instructions, /Responda somente com um objeto JSON/);
   assert.match(p.safety_identifier, /^[0-9a-f]{32}$/);
   // Limite diário próprio (não consome as adequações do usuário).
   assert.deepEqual(orcamentoFalso.reservas, ['standby:u1']);
   assert.deepEqual(orcamentoFalso.tokens, [780]);
   assert.match(INSTRUCOES_STANDBY, /queda de energia às 22h57, com restabelecimento às 02h05/);
+});
+
+test('formato json_schema continua disponível para comparação, com cache separado; formato desconhecido é recusado', async () => {
+  const openai = openaiFalso(() => respostaFalsa([]));
+  const entrada = { fontes: [{ indice: 0, nome: 'Atividades do dia', texto: 'Serviço normal.' }], jornada };
+  await analisarStandby(entrada, { openai });
+  await analisarStandby(entrada, { openai, formato: 'json_schema' });
+  assert.equal(openai.chamadas.length, 2);
+  assert.equal(openai.chamadas[1].text.format.type, 'json_schema');
+  assert.equal(openai.chamadas[1].text.format.strict, true);
+  assert.ok(openai.chamadas[1].text.format.schema.properties.pausas.items.required.includes('continuacao'));
+  await assert.rejects(analisarStandby(entrada, { openai, formato: 'texto' }), e => e.status === 400);
 });
 
 test('mesmo conteúdo reaproveita o resultado (sem nova chamada nem custo), inclusive para outro usuário', async () => {
@@ -111,6 +124,24 @@ test('normalização: fonte inexistente é descartada; trecho fora da anotação
   assert.deepEqual(normalizarPausas(null, fontes), []);
 });
 
+test('continuação: vale só sem tempo próprio, com trecho literal e depois de outra pausa', () => {
+  const texto = 'Às 14h10 houve queda de energia, com restabelecimento às 15h40; foi identificado vazamento de vapor; '
+    + 'as atividades foram paralisadas preventivamente; a equipe permaneceu aguardando a normalização.';
+  const r = normalizarPausas({ pausas: [
+    pausa({ trecho: 'as atividades foram paralisadas preventivamente', continuacao: true }),
+    pausa({ fonte: '0', trecho: 'Às 14h10 houve queda de energia, com restabelecimento às 15h40', inicio: '14:10', fim: '15:40', responsabilidade: 'cliente' }),
+    pausa({ trecho: 'as atividades foram paralisadas preventivamente', continuacao: true, tempoIncerto: true, inicio: 'null', fim: '' }),
+    pausa({ trecho: 'a equipe permaneceu aguardando a normalização', continuacao: true, duracaoMinutos: '30' }),
+    pausa({ trecho: 'a equipe ficou parada esperando o técnico', continuacao: true })
+  ] }, [{ indice: 0, texto }]);
+  assert.deepEqual(r.map(p => p.continuacao), [false, false, true, false, false]);
+  assert.equal(r[0].tempoIncerto, false); // sem pausa anterior: pausa comum, sem tempo (o frontend pede o total)
+  assert.equal(r[1].fonte, 0);
+  assert.deepEqual([r[2].inicio, r[2].fim, r[2].tempoIncerto], [null, null, false]);
+  assert.deepEqual([r[3].duracaoMinutos, r[3].tempoIncerto], [30, false]); // duração própria: pausa nova
+  assert.equal(r[4].tempoIncerto, true); // trecho que não está na anotação nunca vira continuação
+});
+
 test('logs registram só métricas, nunca o texto das anotações', async () => {
   const linhas = [];
   const original = console.info;
@@ -123,7 +154,7 @@ test('logs registram só métricas, nunca o texto das anotações', async () => 
   }
   assert.equal(linhas.length, 1);
   const log = JSON.parse(linhas[0]);
-  assert.deepEqual([log.evento, log.pausas, log.tokensEntrada], ['standby_analisado', 1, 700]);
+  assert.deepEqual([log.evento, log.formato, log.pausas, log.tokensEntrada], ['standby_analisado', 'json_object', 1, 700]);
   assert.doesNotMatch(linhas[0], /Fulano|52300/);
 });
 

@@ -77,6 +77,8 @@ export interface StandbyAnalysisPause {
   diaInteiro: boolean;
   resumoDoTotal: boolean;
   tempoIncerto: boolean;
+  /** Consequência ou detalhamento da pausa anterior (sem tempo próprio): vai para os trechos e o motivo, sem somar. */
+  continuacao?: boolean;
   responsabilidade: 'cliente' | 'nossa_conta' | 'indefinida';
 }
 
@@ -92,6 +94,7 @@ interface Occurrence extends StandbyEvidence {
   intervals: Interval[];
   fullDay: boolean;
   summary: boolean;
+  continuation?: boolean;
 }
 
 function fold(text: string) {
@@ -338,9 +341,15 @@ function localOccurrences(input: StandbyReportInput): Occurrence[] {
 function analysisOccurrences(input: StandbyReportInput, pauses: StandbyAnalysisPause[]): Occurrence[] {
   const sources = standbySources(input);
   const worked = workedMinutes(input);
+  let hasBase = false;
   return pauses.flatMap(item => {
     const origin = sources[item.fonte];
     if (!origin) return [];
+    const responsibility = item.responsabilidade === 'cliente' ? 'client' as const : item.responsabilidade === 'nossa_conta' ? 'internal' as const : null;
+    if (item.continuacao === true && hasBase) {
+      return [{ source: origin.source, text: item.trecho, minutes: null, intervals: [], fullDay: false, summary: false, continuation: true, responsibility }];
+    }
+    hasBase = true;
     const start = clockMinutes(item.inicio || '');
     const end = clockMinutes(item.fim || '');
     const intervals: Interval[] = start === null || end === null || start === end ? []
@@ -358,13 +367,15 @@ function analysisOccurrences(input: StandbyReportInput, pauses: StandbyAnalysisP
       intervals: ambiguous ? [] : intervals,
       fullDay: item.diaInteiro && !ambiguous,
       summary: item.resumoDoTotal,
-      responsibility: item.responsabilidade === 'cliente' ? 'client' as const : item.responsabilidade === 'nossa_conta' ? 'internal' as const : null
+      responsibility
     }];
   });
 }
 
 /** Soma, sobreposição, resumo do total e limites da jornada: igual para IA e palavras-chave. */
-function aggregateOccurrences(input: StandbyReportInput, occurrences: Occurrence[]) {
+function aggregateOccurrences(input: StandbyReportInput, allOccurrences: Occurrence[]) {
+  // Continuações descrevem a mesma parada da pausa anterior: não somam nem pedem tempo próprio.
+  const occurrences = allOccurrences.filter(item => !item.continuation);
   const worked = workedMinutes(input);
   const warnings: string[] = [];
   const details = occurrences.filter(item => !item.summary);
@@ -416,7 +427,8 @@ function scheduleKey(input: StandbyReportInput) {
  * revisão; mudar um horário, uma duração ou a jornada reabre.
  */
 function analysisKey(input: StandbyReportInput, occurrences: Occurrence[], totalMinutes: number | null, breaks: StandbyBreak[]) {
-  const items = occurrences.map(item => JSON.stringify([item.intervals, item.minutes, item.fullDay, item.summary])).sort();
+  const items = occurrences.filter(item => !item.continuation)
+    .map(item => JSON.stringify([item.intervals, item.minutes, item.fullDay, item.summary])).sort();
   return sourceFingerprint(JSON.stringify([2, items, totalMinutes, breaks, ...scheduleKey(input)]));
 }
 
@@ -462,7 +474,7 @@ function buildStandbySuggestion(input: StandbyReportInput, occurrences: Occurren
   const classes = new Set(evidence.map(item => item.responsibility).filter(item => item !== null));
   const responsibility: PauseResponsibility | null = classes.size === 0 ? null
     : classes.size === 1 ? [...classes][0] : 'both';
-  const internalEvidence = evidence.filter(item => item.responsibility === 'internal');
+  const internalEvidence = occurrences.filter(item => !item.continuation && item.responsibility === 'internal');
   const internalMinutes = responsibility === 'both' && internalEvidence.every(item => item.minutes !== null)
     ? internalEvidence.reduce((sum, item) => sum + (item.minutes || 0), 0) : null;
 
