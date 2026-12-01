@@ -1,0 +1,186 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+process.env.OPENAI_API_KEY = '';
+const {
+  INSTRUCOES_STANDBY,
+  MAX_CARACTERES_TOTAL,
+  analisarStandby,
+  definirOrcamentoStandby,
+  limparCacheStandby,
+  normalizarPausas
+} = await import('../src/lib/anotacoes/standby.js');
+const { createStandbyAnaliseRouter } = await import('../src/routes/resources/standby-analise.js');
+
+const jornada = { diurna: { entrada: '07:00', saida: '19:00', intervalo: '01:00' }, noturna: { entrada: '19:00', saida: '07:00', intervalo: '01:00' } };
+const quedaDeEnergia = 'Houve uma queda de energia elétrica às 22h57, com restabelecimento às 02h05;';
+
+function pausa(patch = {}) {
+  return { fonte: 0, trecho: '', inicio: null, fim: null, duracaoMinutos: null, diaInteiro: false,
+    resumoDoTotal: false, tempoIncerto: false, responsabilidade: 'indefinida', ...patch };
+}
+function respostaFalsa(pausas, extra = {}) {
+  return { status: 'completed', model: 'gpt-6-luna', output_text: JSON.stringify({ pausas }),
+    usage: { input_tokens: 700, output_tokens: 80, output_tokens_details: { reasoning_tokens: 0 } }, ...extra };
+}
+function openaiFalso(handler) {
+  const chamadas = [];
+  return { chamadas, responses: { create: async params => { chamadas.push(params); return handler(params); } } };
+}
+
+const orcamentoFalso = { reservas: [], tokens: [], bloquear: null };
+test.beforeEach(() => {
+  limparCacheStandby();
+  orcamentoFalso.reservas = [];
+  orcamentoFalso.tokens = [];
+  orcamentoFalso.bloquear = null;
+  definirOrcamentoStandby({
+    reservar: async ({ userId }) => {
+      if (orcamentoFalso.bloquear) throw orcamentoFalso.bloquear;
+      orcamentoFalso.reservas.push(userId);
+    },
+    registrar: async ({ tokens }) => { orcamentoFalso.tokens.push(tokens); }
+  });
+});
+
+test('queda de energia com restabelecimento: chamada com saída estruturada, anotações só no input', async () => {
+  const openai = openaiFalso(() => respostaFalsa([pausa({
+    trecho: 'Houve uma queda de energia elétrica às 22h57, com restabelecimento às 02h05', inicio: '22:57', fim: '02:05', responsabilidade: 'cliente'
+  })]));
+  const r = await analisarStandby({ fontes: [{ indice: 0, nome: 'Atividades do dia', texto: quedaDeEnergia }], jornada }, { usuarioId: 'u1', openai });
+  assert.deepEqual(r.pausas, [pausa({ trecho: 'Houve uma queda de energia elétrica às 22h57, com restabelecimento às 02h05', inicio: '22:57', fim: '02:05', responsabilidade: 'cliente' })]);
+  const [p] = openai.chamadas;
+  assert.equal(p.store, false);
+  assert.equal(p.instructions, INSTRUCOES_STANDBY);
+  assert.deepEqual(JSON.parse(p.input), { jornada, fontes: [{ indice: 0, nome: 'Atividades do dia', texto: quedaDeEnergia }] });
+  assert.equal(p.text.format.type, 'json_schema');
+  assert.equal(p.text.format.strict, true);
+  assert.match(p.safety_identifier, /^[0-9a-f]{32}$/);
+  // Limite diário próprio (não consome as adequações do usuário).
+  assert.deepEqual(orcamentoFalso.reservas, ['standby:u1']);
+  assert.deepEqual(orcamentoFalso.tokens, [780]);
+  assert.match(INSTRUCOES_STANDBY, /queda de energia às 22h57, com restabelecimento às 02h05/);
+});
+
+test('mesmo conteúdo reaproveita o resultado (sem nova chamada nem custo), inclusive para outro usuário', async () => {
+  const openai = openaiFalso(() => respostaFalsa([]));
+  const entrada = { fontes: [{ indice: 0, nome: 'Atividades do dia', texto: 'Serviço normal.' }], jornada };
+  await analisarStandby(entrada, { usuarioId: 'u1', openai });
+  await analisarStandby(entrada, { usuarioId: 'u2', openai });
+  assert.equal(openai.chamadas.length, 1);
+  assert.equal(orcamentoFalso.reservas.length, 1);
+  await analisarStandby({ ...entrada, jornada: { ...jornada, noturna: null } }, { usuarioId: 'u1', openai });
+  assert.equal(openai.chamadas.length, 2);
+});
+
+test('sem anotação não chama a OpenAI; texto grande demais é recusado; sem chave fica desabilitada', async () => {
+  const openai = openaiFalso(() => assert.fail('não deveria chamar'));
+  assert.deepEqual(await analisarStandby({ fontes: [{ indice: 0, nome: 'x', texto: '   ' }], jornada }, { openai }), { pausas: [] });
+  const grande = Array.from({ length: 5 }, (_, indice) => ({ indice, nome: 'x', texto: 'a'.repeat(4000) }));
+  await assert.rejects(analisarStandby({ fontes: grande, jornada }, { openai }), e => e.status === 400 && e.codigo === 'GRANDE_DEMAIS');
+  assert.ok(5 * 4000 > MAX_CARACTERES_TOTAL);
+  await assert.rejects(analisarStandby({ fontes: [{ indice: 0, nome: 'x', texto: 'y' }], jornada }), e => e.status === 503 && e.codigo === 'DESABILITADA');
+});
+
+test('teto de orçamento, resposta incompleta ou inválida viram erro padronizado (o frontend usa a identificação local)', async () => {
+  const entrada = texto => ({ fontes: [{ indice: 0, nome: 'x', texto }], jornada });
+  orcamentoFalso.bloquear = Object.assign(new Error('Limite.'), { status: 429, codigo: 'LIMITE_DIARIO' });
+  await assert.rejects(analisarStandby(entrada('a'), { openai: openaiFalso(() => assert.fail('não deveria chamar')) }), e => e.codigo === 'LIMITE_DIARIO');
+  orcamentoFalso.bloquear = null;
+  await assert.rejects(analisarStandby(entrada('b'), { openai: openaiFalso(() => respostaFalsa([], { status: 'incomplete' })) }), e => e.codigo === 'INCOMPLETA');
+  await assert.rejects(analisarStandby(entrada('c'), { openai: openaiFalso(() => ({ ...respostaFalsa([]), output_text: 'não é json' })) }), e => e.codigo === 'RESPOSTA_INVALIDA');
+  await assert.rejects(analisarStandby(entrada('d'), { openai: openaiFalso(() => { throw new Error('boom'); }) }), e => e.status === 502 && !/boom/.test(e.message));
+});
+
+test('normalização: fonte inexistente é descartada; trecho fora da anotação ou horário inválido exigem conferência', () => {
+  const fontes = [{ indice: 0, texto: 'Equipe parada das 8h às 10h aguardando PT. Choveu forte, paramos por 1 hora.' }, { indice: 3, texto: 'Bomba travou.' }];
+  const r = normalizarPausas({ pausas: [
+    pausa({ fonte: 7, trecho: 'inexistente', duracaoMinutos: 60 }),
+    pausa({ trecho: 'equipe parada das 8h as 10h aguardando PT', inicio: '8:00', fim: '10:00', responsabilidade: 'cliente' }),
+    pausa({ trecho: 'Choveu forte, paramos por 1 hora', duracaoMinutos: 60, responsabilidade: 'qualquer' }),
+    pausa({ fonte: 3, trecho: 'Parada inventada de 3 horas', duracaoMinutos: 180, responsabilidade: 'nossa_conta' }),
+    pausa({ trecho: 'Equipe parada das 8h', inicio: '08:00', fim: '25:00' }),
+    pausa({ trecho: 'paramos por 1 hora', duracaoMinutos: 2000 })
+  ] }, fontes);
+  assert.equal(r.length, 5);
+  assert.deepEqual([r[0].inicio, r[0].fim, r[0].tempoIncerto, r[0].responsabilidade], ['08:00', '10:00', false, 'cliente']);
+  assert.deepEqual([r[1].duracaoMinutos, r[1].tempoIncerto, r[1].responsabilidade], [60, false, 'indefinida']);
+  assert.equal(r[2].tempoIncerto, true); // trecho não existe na anotação
+  assert.deepEqual([r[3].inicio, r[3].fim, r[3].tempoIncerto], [null, null, true]); // horário inválido
+  assert.deepEqual([r[4].duracaoMinutos, r[4].tempoIncerto], [null, false]);
+  assert.deepEqual(normalizarPausas(null, fontes), []);
+});
+
+test('logs registram só métricas, nunca o texto das anotações', async () => {
+  const linhas = [];
+  const original = console.info;
+  console.info = linha => linhas.push(String(linha));
+  try {
+    await analisarStandby({ fontes: [{ indice: 0, nome: 'x', texto: 'Sr. Fulano parou o sistema 52300 por 2 horas.' }], jornada },
+      { openai: openaiFalso(() => respostaFalsa([pausa({ trecho: 'Sr. Fulano parou o sistema 52300 por 2 horas', duracaoMinutos: 120 })])) });
+  } finally {
+    console.info = original;
+  }
+  assert.equal(linhas.length, 1);
+  const log = JSON.parse(linhas[0]);
+  assert.deepEqual([log.evento, log.pausas, log.tokensEntrada], ['standby_analisado', 1, 700]);
+  assert.doesNotMatch(linhas[0], /Fulano|52300/);
+});
+
+// ------------------------------------------------------------------ rota
+function autenticarComo(req, res, next) {
+  const role = req.headers['x-test-role'];
+  if (!role) return res.status(401).json({ error: 'Sessão ausente.' });
+  req.auth = { user: { id: `u-${role}`, accountType: 'INTERNAL', moduleRoles: [role] } };
+  next();
+}
+function dispatch(router, rota, { method = 'GET', role, body } = {}) {
+  const url = new URL(rota, 'http://local.test');
+  const request = { method, url: url.pathname, originalUrl: url.pathname, headers: role ? { 'x-test-role': role } : {}, query: {}, body, ip: '127.0.0.1' };
+  return new Promise((resolve, reject) => {
+    const response = {
+      statusCode: 200,
+      status(code) { this.statusCode = code; return this; },
+      json(payload) { resolve({ status: this.statusCode, body: payload }); return this; },
+      setHeader() {}, getHeader() { return undefined; }
+    };
+    router.handle(request, response, error => (error ? reject(error) : resolve({ status: 404, body: null })));
+  });
+}
+
+const corpo = { fontes: [{ indice: 0, nome: 'Atividades do dia', texto: quedaDeEnergia }], jornada };
+
+test('rota: quem preenche ou revisa o RDO (inclusive colaborador); cliente e outros módulos não', async () => {
+  let chamadas = 0;
+  const router = createStandbyAnaliseRouter({ authenticate: autenticarComo, limites: [], configurada: () => true,
+    analisar: async () => { chamadas += 1; return { pausas: [] }; } });
+  assert.equal((await dispatch(router, '/', { method: 'POST', body: corpo })).status, 401);
+  for (const role of ['rdo:client', 'acompanhamento:manager']) {
+    assert.equal((await dispatch(router, '/', { method: 'POST', role, body: corpo })).status, 403, role);
+  }
+  assert.equal(chamadas, 0);
+  for (const role of ['rdo:manager', 'rdo:coordinator', 'rdo:collaborator']) {
+    const r = await dispatch(router, '/', { method: 'POST', role, body: corpo });
+    assert.deepEqual([r.status, r.body], [200, { pausas: [] }], role);
+  }
+});
+
+test('rota: config sem segredos; validação do corpo; erro padronizado', async () => {
+  process.env.OPENAI_API_KEY = 'sk-nao-pode-vazar';
+  const router = createStandbyAnaliseRouter({ authenticate: autenticarComo, limites: [], configurada: () => true,
+    analisar: async entrada => {
+      if (entrada.fontes[0]?.texto === 'falha') throw Object.assign(new Error('A OpenAI demorou demais para responder.'), { status: 504, codigo: 'TIMEOUT' });
+      return { pausas: [] };
+    } });
+  const role = 'rdo:collaborator';
+  const config = await dispatch(router, '/config', { role });
+  assert.deepEqual(config.body, { disponivel: true });
+  for (const body of [{}, { fontes: 'x', jornada }, { fontes: [{ indice: -1, nome: 'x', texto: 'y' }], jornada },
+    { fontes: [{ indice: 0, nome: 'x', texto: 'y'.repeat(4001) }], jornada }]) {
+    const r = await dispatch(router, '/', { method: 'POST', role, body });
+    assert.deepEqual([r.status, r.body.codigo], [400, 'INVALIDA']);
+  }
+  const falha = await dispatch(router, '/', { method: 'POST', role, body: { fontes: [{ indice: 0, nome: 'x', texto: 'falha' }], jornada } });
+  assert.deepEqual([falha.status, falha.body.codigo], [504, 'TIMEOUT']);
+  process.env.OPENAI_API_KEY = '';
+});

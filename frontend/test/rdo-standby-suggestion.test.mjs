@@ -7,10 +7,12 @@ let suggestStandby;
 let standbyMinutesAfterBreaks;
 let reviewedStandbyFields;
 let readStandbyReviewReceipt;
+let suggestStandbyFromAnalysis;
+let standbyAnalysisRequest;
 before(async () => {
   server = await createServer({ configFile: false, root: new URL('..', import.meta.url).pathname,
     server: { middlewareMode: true, hmr: false }, optimizeDeps: { noDiscovery: true }, appType: 'custom' });
-  ({ suggestStandby, standbyMinutesAfterBreaks, reviewedStandbyFields, readStandbyReviewReceipt } = await server.ssrLoadModule('/src/utils/standbySuggestion.ts'));
+  ({ suggestStandby, standbyMinutesAfterBreaks, reviewedStandbyFields, readStandbyReviewReceipt, suggestStandbyFromAnalysis, standbyAnalysisRequest } = await server.ssrLoadModule('/src/utils/standbySuggestion.ts'));
 });
 after(async () => { await server?.close(); });
 
@@ -342,4 +344,129 @@ test('registro manual somando cliente + nossa conta cobre a pausa detectada', ()
     internalStandby: true, internalStandbyDuration: '01:00', internalStandbyMotivo: 'Falha na bomba'
   });
   assert.equal(suggestStandby(input), null);
+});
+
+// --- Revisão desatualizada: o texto muda depois que a sugestão foi aplicada ---
+
+test('anotação editada depois de aplicar a sugestão: a sugestão volta atualizada, inclusive para um tempo menor', () => {
+  const input = report('Equipe parada das 08:00 às 12:00 aguardando liberação.');
+  const suggestion = suggestStandby(input);
+  const fields = reviewedStandbyFields(suggestion, suggestion.duration, suggestion.reason, 0, 'client');
+  assert.equal(suggestStandby({ ...input, ...fields }), null);
+  const shorter = suggestStandby({ ...input, ...fields, dailyDescription: 'Equipe parada das 08:00 às 10:00 aguardando liberação.' });
+  assert.equal(shorter.totalMinutes, 120);
+  assert.equal(shorter.stale, true);
+  assert.equal(shorter.clears, false);
+  // Corrigir só a redação (mesmos horários) não reabre a revisão.
+  assert.equal(suggestStandby({ ...input, ...fields, dailyDescription: 'A equipe ficou parada das 08:00 às 12:00, aguardando a liberação da área.' }), null);
+});
+
+test('anotação sem pausa depois de aplicar a sugestão: propõe remover o standby aplicado', () => {
+  const input = report('Equipe parada das 08:00 às 10:00 aguardando liberação.');
+  const suggestion = suggestStandby(input);
+  const fields = reviewedStandbyFields(suggestion, suggestion.duration, suggestion.reason, 0, 'client');
+  const edited = { ...input, ...fields, dailyDescription: 'Serviço executado normalmente.' };
+  const clear = suggestStandby(edited);
+  assert.equal(clear.clears, true);
+  assert.equal(clear.totalMinutes, 0);
+  assert.deepEqual(clear.evidence, []);
+  const cleared = reviewedStandbyFields(clear, '00:00', '', 0);
+  assert.equal(cleared.standby, false);
+  assert.equal(cleared.internalStandby, false);
+  assert.equal(suggestStandby({ ...edited, ...cleared }), null);
+});
+
+test('standby alterado à mão depois da sugestão continua valendo como registro manual', () => {
+  const input = report('Equipe parada das 08:00 às 12:00 aguardando liberação.');
+  const suggestion = suggestStandby(input);
+  const fields = reviewedStandbyFields(suggestion, suggestion.duration, suggestion.reason, 0, 'client');
+  const manual = { ...input, ...fields, standbyDuration: '05:00', dailyDescription: 'Equipe parada das 08:00 às 10:00 aguardando liberação.' };
+  assert.equal(suggestStandby(manual), null);
+  assert.equal(suggestStandby({ ...manual, dailyDescription: 'Serviço executado normalmente.' }), null);
+});
+
+test('recibo antigo (versão 1) continua reconhecido; mudar a anotação reabre a revisão', () => {
+  // Gerado pelo código anterior à análise por IA para esta anotação e jornada.
+  const text = 'Equipe parada das 08:00 às 10:00 aguardando liberação.';
+  const legacy = { standby: true, standbyDuration: '02:00', standbyMotivo: `Paralisações registradas: ${text}`,
+    standbySuggestionReview: { version: 1, sourceKey: 'e08c1e8ec6323e5d', standby: true, totalMinutes: 120, deductedBreakMinutes: 0, internalMinutes: 0 } };
+  const input = report(text, legacy);
+  assert.ok(readStandbyReviewReceipt(input.standbySuggestionReview));
+  assert.equal(suggestStandby(input), null);
+  assert.equal(suggestStandbyFromAnalysis(input, [pause({ trecho: text, inicio: '08:00', fim: '10:00', responsabilidade: 'cliente' })]), null);
+  const edited = suggestStandby({ ...input, dailyDescription: 'Equipe parada das 08:00 às 11:00 aguardando liberação.' });
+  assert.equal(edited.stale, true);
+  assert.equal(edited.totalMinutes, 180);
+});
+
+// --- Pausas extraídas pelo GPT: as contas continuam determinísticas no frontend ---
+
+function pause(patch = {}) {
+  return { fonte: 0, trecho: '', inicio: null, fim: null, duracaoMinutos: null, diaInteiro: false,
+    resumoDoTotal: false, tempoIncerto: false, responsabilidade: 'indefinida', ...patch };
+}
+
+test('queda de energia com restabelecimento (atravessando a meia-noite) vira o intervalo correto', () => {
+  const text = 'Houve uma queda de energia elétrica às 22h57, com restabelecimento às 02h05;';
+  const input = report(text, { arrivalTime: '07:00', departureTime: '19:00', lunchBreak: '01:00',
+    noturno: true, noturnoStart: '19:00', noturnoEnd: '07:00', noturnoInterval: '01:00' });
+  const result = suggestStandbyFromAnalysis(input, [pause({ trecho: 'Houve uma queda de energia elétrica às 22h57, com restabelecimento às 02h05', inicio: '22:57', fim: '02:05', responsabilidade: 'cliente' })]);
+  assert.equal(result.method, 'ai');
+  assert.equal(result.totalMinutes, 188);
+  assert.equal(result.duration, '03:08');
+  assert.equal(result.responsibility, 'client');
+  assert.deepEqual(result.breaks.map(option => option.id), ['night']);
+  assert.equal(standbyMinutesAfterBreaks(result, { night: 0 }), 188);
+});
+
+test('pausas da IA em várias fontes: união de horários, resumo do total e responsabilidade mista', () => {
+  const input = report('Aguardando PT das 08:00 às 10:00. Total de standby: 3 horas.', { services: [
+    { data: { notes: 'Bomba travou; parados das 09:00 às 11:00.' } }
+  ] });
+  const result = suggestStandbyFromAnalysis(input, [
+    pause({ trecho: 'Aguardando PT das 08:00 às 10:00', inicio: '08:00', fim: '10:00', responsabilidade: 'cliente' }),
+    pause({ trecho: 'Total de standby: 3 horas', duracaoMinutos: 180, resumoDoTotal: true }),
+    pause({ fonte: 1, trecho: 'Bomba travou; parados das 09:00 às 11:00', inicio: '09:00', fim: '11:00', responsabilidade: 'nossa_conta' })
+  ]);
+  assert.equal(result.totalMinutes, 180);
+  assert.deepEqual(result.warnings, []);
+  assert.equal(result.responsibility, 'both');
+  assert.deepEqual(result.evidence.map(item => item.source), ['Atividades do dia', 'Atividades do dia', 'Observações do serviço 1']);
+});
+
+test('pausa da IA com tempo incerto pede conferência; fonte inexistente é ignorada; lista vazia não sugere', () => {
+  const input = report('Equipe aguardando liberação por cerca de 2 horas.');
+  const uncertain = suggestStandbyFromAnalysis(input, [pause({ trecho: 'Equipe aguardando liberação por cerca de 2 horas', duracaoMinutos: 120, tempoIncerto: true })]);
+  assert.equal(uncertain.totalMinutes, null);
+  assert.ok(uncertain.warnings.length > 0);
+  assert.equal(suggestStandbyFromAnalysis(input, [pause({ fonte: 5, trecho: 'x', duracaoMinutos: 60 })]), null);
+  assert.equal(suggestStandbyFromAnalysis(input, []), null);
+});
+
+test('IA e palavras-chave com os mesmos horários geram a mesma chave: aplicar por uma não reabre pela outra', () => {
+  const text = 'Equipe parada das 08:00 às 10:00 aguardando liberação.';
+  const input = report(text);
+  const local = suggestStandby(input);
+  const ai = suggestStandbyFromAnalysis(input, [pause({ trecho: 'Equipe parada das 08:00 às 10:00 aguardando liberação', inicio: '08:00', fim: '10:00', responsabilidade: 'cliente' })]);
+  assert.equal(ai.key, local.key);
+  const fields = reviewedStandbyFields(ai, ai.duration, ai.reason, 0, 'client');
+  assert.equal(suggestStandby({ ...input, ...fields }), null);
+});
+
+test('pedido para a IA leva só anotações com texto, com o índice da fonte, e a jornada normalizada', () => {
+  assert.equal(standbyAnalysisRequest(report('   ')), null);
+  const request = standbyAnalysisRequest(report('', { arrivalTime: '07:00:00', departureTime: '17:00', lunchBreak: '01:00:00',
+    noturno: true, noturnoStart: '19:00', noturnoEnd: '07:00', noturnoInterval: '00:30',
+    services: [{ data: { notes: '' } }, { data: { Observações: ' Parados por 1 hora. ' } }] }));
+  assert.deepEqual(request, {
+    fontes: [{ indice: 2, nome: 'Observações do serviço 2', texto: 'Parados por 1 hora.' }],
+    jornada: { diurna: { entrada: '07:00', saida: '17:00', intervalo: '01:00' }, noturna: { entrada: '19:00', saida: '07:00', intervalo: '00:30' } }
+  });
+});
+
+test('palavras-chave (reserva sem IA) ao menos apontam a queda de energia para conferência', () => {
+  const result = suggestStandby(report('Houve uma queda de energia elétrica às 22h57, com restabelecimento às 02h05;'));
+  assert.equal(result.method, 'local');
+  assert.equal(result.evidence.length, 1);
+  assert.equal(result.totalMinutes, null);
 });

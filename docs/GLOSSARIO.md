@@ -22,6 +22,7 @@ este arquivo no mesmo PR (pilar 13.7/13.8).
 | **Data Book** | Dossiê final do projeto em PDF: relatórios, certificados, FDS e revisões, gerado pelo gerador Python. | `backend/databook/`, `backend/src/routes/resources/databook.js`, `docs/DATABOOK_*.md` |
 | **FDS** | Ficha de Dados de Segurança de um produto químico; vinculada a itens do Estoque e citada no RLQ/Data Book. | `docs/DATABOOK_MAPA_DE_CAMPOS.md` |
 | **Adequar para relatório** | Botão que reescreve as anotações do RDO em linguagem de relatório usando a OpenAI. | `backend/src/lib/anotacoes/adequar.js`, `docs/ADEQUAR_ANOTACOES.md` |
+| **Sugestão de standby** | Aviso no RDO que identifica pausas nas anotações (pela OpenAI; sem ela, por palavras-chave) e propõe o standby do cliente ou a pausa por nossa conta, para revisão humana. | `backend/src/lib/anotacoes/standby.js`, `frontend/src/utils/standbySuggestion.ts`, `docs/ADEQUAR_ANOTACOES.md` |
 
 ## Projeto, proposta e acompanhamento
 

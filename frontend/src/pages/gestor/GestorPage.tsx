@@ -15,7 +15,7 @@ import { ProjectSortButton } from '../../utils/ProjectSortButton';
 import { reportDownloadFileName } from '../../utils/reportFileName';
 import { canRegenerateReport, reportRegenerationMessage } from '../../utils/reportRegeneration';
 import { SITE_RDO_DRAFT_FORM_PATH } from '../../utils/reportDraft';
-import { readStandbyReviewReceipt } from '../../utils/standbySuggestion';
+import { readStandbyReviewReceipt } from '../../utils/standbyReceipt';
 import { matchesSearch, reportSearchParts } from '../../utils/search';
 import { isReportManuallyReleased, toggleReportClientRelease } from '../../utils/reportClientRelease';
 import { handleHorizontalTabListKeyDown } from '../../utils/tabKeyboard';

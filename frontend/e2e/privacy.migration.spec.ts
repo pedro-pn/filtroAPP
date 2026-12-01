@@ -32,6 +32,8 @@ async function useFixtures(page: Page, theme: 'light' | 'dark' = 'light') {
     if (!url.pathname.startsWith('/api/')) return route.fallback();
     let body: unknown = {};
     if (url.pathname === '/api/auth/me') body = { user: admin };
+    else if (url.pathname.startsWith('/api/notifications'))
+      body = { items: [], criticalItems: [], unreadCount: 0, nextCursor: null, snapshotAt: '2026-09-30T12:00:00.000Z' };
     else if (url.pathname === '/api/privacy/requests' && route.request().method() === 'GET') {
       const status = url.searchParams.get('status') || 'OPEN';
       const requests = status === 'OPEN' ? [openRequest] : status === 'IN_REVIEW' ? [reviewedRequest] : status === 'ALL' ? [openRequest, reviewedRequest] : [];

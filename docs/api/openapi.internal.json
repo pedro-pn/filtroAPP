@@ -57036,6 +57036,270 @@
         }
       }
     },
+    "/api/rdo/standby-analise": {
+      "post": {
+        "operationId": "postApiRdoStandbyAnalise",
+        "summary": "Standby: identificar pausas nas anotações do RDO com IA (OpenAI)",
+        "tags": [
+          "anotacoes"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerSession": []
+          }
+        ],
+        "x-auth": "session",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "fontes": {
+                    "maxItems": 31,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "indice": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 30
+                        },
+                        "nome": {
+                          "type": "string",
+                          "maxLength": 80
+                        },
+                        "texto": {
+                          "type": "string",
+                          "maxLength": 4000
+                        }
+                      },
+                      "required": [
+                        "indice",
+                        "nome",
+                        "texto"
+                      ]
+                    }
+                  },
+                  "jornada": {
+                    "type": "object",
+                    "properties": {
+                      "diurna": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "entrada": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "maxLength": 8
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "saida": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "maxLength": 8
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "intervalo": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "maxLength": 8
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "entrada",
+                              "saida",
+                              "intervalo"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "noturna": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "entrada": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "maxLength": 8
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "saida": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "maxLength": 8
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "intervalo": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "maxLength": 8
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "entrada",
+                              "saida",
+                              "intervalo"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "diurna",
+                      "noturna"
+                    ]
+                  }
+                },
+                "required": [
+                  "fontes",
+                  "jornada"
+                ]
+              }
+            }
+          }
+        },
+        "x-validated-by": "handler (mesmo schema do contrato)",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "JSON (ver o handler para os campos)"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/rdo/standby-analise/config": {
+      "get": {
+        "operationId": "getApiRdoStandbyAnaliseConfig",
+        "summary": "Standby: disponibilidade da análise de pausas por IA",
+        "tags": [
+          "anotacoes"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerSession": []
+          }
+        ],
+        "x-auth": "session",
+        "x-validated-by": "handler (sem corpo; parâmetros e consulta conferidos no handler)",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "JSON (ver o handler para os campos)"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/rdo/statistics/allocation-report": {
       "get": {
         "operationId": "getApiRdoStatisticsAllocationReport",
@@ -67258,6 +67522,270 @@
           },
           "429": {
             "description": "Muitas requisições",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/standby-analise": {
+      "post": {
+        "operationId": "postApiStandbyAnalise",
+        "summary": "Standby: identificar pausas nas anotações do RDO com IA (OpenAI)",
+        "tags": [
+          "anotacoes"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerSession": []
+          }
+        ],
+        "x-auth": "session",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "fontes": {
+                    "maxItems": 31,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "indice": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 30
+                        },
+                        "nome": {
+                          "type": "string",
+                          "maxLength": 80
+                        },
+                        "texto": {
+                          "type": "string",
+                          "maxLength": 4000
+                        }
+                      },
+                      "required": [
+                        "indice",
+                        "nome",
+                        "texto"
+                      ]
+                    }
+                  },
+                  "jornada": {
+                    "type": "object",
+                    "properties": {
+                      "diurna": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "entrada": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "maxLength": 8
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "saida": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "maxLength": 8
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "intervalo": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "maxLength": 8
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "entrada",
+                              "saida",
+                              "intervalo"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "noturna": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "entrada": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "maxLength": 8
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "saida": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "maxLength": 8
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "intervalo": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "maxLength": 8
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "entrada",
+                              "saida",
+                              "intervalo"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "diurna",
+                      "noturna"
+                    ]
+                  }
+                },
+                "required": [
+                  "fontes",
+                  "jornada"
+                ]
+              }
+            }
+          }
+        },
+        "x-validated-by": "handler (mesmo schema do contrato)",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "JSON (ver o handler para os campos)"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/standby-analise/config": {
+      "get": {
+        "operationId": "getApiStandbyAnaliseConfig",
+        "summary": "Standby: disponibilidade da análise de pausas por IA",
+        "tags": [
+          "anotacoes"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerSession": []
+          }
+        ],
+        "x-auth": "session",
+        "x-validated-by": "handler (sem corpo; parâmetros e consulta conferidos no handler)",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "JSON (ver o handler para os campos)"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão",
             "content": {
               "application/json": {
                 "schema": {
