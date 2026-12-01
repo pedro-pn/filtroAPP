@@ -51,6 +51,7 @@ import { collaboratorsCache } from '../lib/resource-list-cache.js';
 import {
   createMission,
   deleteMission,
+  extendMissionForecastEnd,
   getMission,
   listMissions,
   moveMissionStage,
@@ -89,6 +90,7 @@ import {
   idSchema,
   intervalQuerySchema,
   jobRolePlanningInputSchema,
+  missionForecastEndInputSchema,
   missionInputSchema,
   missionUpdateInputSchema,
   mobilizationCycleInputSchema,
@@ -264,6 +266,11 @@ defineRoute(router, efetivoRoute('DELETE /missions/:missionId/weekly-targets', {
 defineRoute(router, efetivoRoute('PATCH /missions/:missionId', { summary: 'Atualizar missão', tag: 'efetivo', body: missionUpdateInputSchema, responses: { 200: jsonResponseSchema }, errors: [400, 401, 403, 404, 409] }), requireEfetivoManager, asyncHandler(async (req, res) => {
   const version = z.coerce.number().int().min(1).parse(req.get('If-Match-Version'));
   res.json(await updateMission(idSchema.parse(req.params.missionId), missionUpdateInputSchema.parse(req.body), { ...context(req), version }));
+}));
+
+defineRoute(router, efetivoRoute('PATCH /missions/:missionId/forecast-end', { summary: 'Estender a previsão de término da missão (exige If-Match-Version)', tag: 'efetivo', body: missionForecastEndInputSchema, responses: { 200: jsonResponseSchema }, errors: [400, 401, 403, 404, 409] }), requireEfetivoManager, asyncHandler(async (req, res) => {
+  const version = z.coerce.number().int().min(1).parse(req.get('If-Match-Version'));
+  res.json(await extendMissionForecastEnd(idSchema.parse(req.params.missionId), missionForecastEndInputSchema.parse(req.body), { ...context(req), version }));
 }));
 
 defineRoute(router, efetivoRoute('DELETE /missions/:missionId', { summary: 'Excluir missão', tag: 'efetivo', noBody: 'Sem corpo: a ação é definida pelo caminho.', responses: { 204: EMPTY }, errors: [400, 401, 403, 404] }), requireEfetivoManager, asyncHandler(async (req, res) => {

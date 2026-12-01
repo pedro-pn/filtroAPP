@@ -15,7 +15,7 @@ import { RemoveIconButton } from '../../../components/ui/RemoveIconButton';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { Modal } from '../../../components/ui/Modal';
 import { displayDateOnly } from '../../../utils/calendarGrid';
-import { AVAILABILITY_STATUSES, buildMissionAvailabilityColumns, type AvailabilityStatus } from '../../../utils/collaboratorAvailability';
+import { AVAILABILITY_STATUSES, buildMissionAvailabilityColumns, unavailableReasonText, type AvailabilityStatus } from '../../../utils/collaboratorAvailability';
 import { allocationOverlapsPeriod } from '../../../utils/missionAllocationPeriod';
 import { isOffshoreJobRole, jobRoleFilterOptions } from '../../../utils/jobRoleDisplay';
 import { filterCollaboratorsByActivity, filterMissionTeamCollaborators, missionTeamCollaboratorPeriods, plannedRoleCoverage, plannedRoleIdSet, toggleMissionCollaborator, type CollaboratorActivityFilter, type PlannedTeamRole } from '../../../utils/missionTeam';
@@ -165,6 +165,8 @@ export function MissionTeamSelector({ mission, planId, roles, plannedRoles, sele
   const visibleIds = new Set(AVAILABILITY_STATUSES.flatMap(status => columns[status].map(entry => entry.collaborator.id)));
   const hiddenSelected = options.filter(collaborator => draftIds.includes(collaborator.id) && !visibleIds.has(collaborator.id)
     && (activityFilter === 'ACTIVE' || collaborator.isActive !== false));
+  // Quem ficou fora do quadro também responde à busca, para achar alguém pelo nome.
+  const unavailableMatches = unavailable.filter(entry => filterMissionTeamCollaborators([entry.collaborator], search).length > 0);
   const inactivePeople = filterMissionTeamCollaborators(filterCollaboratorsByActivity(options, 'INACTIVE'), search)
     .filter(person => matchesRole(person) && matchesSkill(person))
     .sort(bySkillLevel);
@@ -283,7 +285,7 @@ export function MissionTeamSelector({ mission, planId, roles, plannedRoles, sele
             : queryLoading ? <div aria-label="Calculando disponibilidade no período" aria-busy="true"><Skeleton variant="card" height={160} /></div>
               : queryError ? <Alert tone="danger" title="Não foi possível consultar a disponibilidade" action={{ label: 'Tentar novamente', onClick: () => { void Promise.all([collaborators.refetch(), missions.refetch(), absences.refetch()]); } }}>A seleção foi mantida. Tente atualizar a consulta.</Alert>
                 : <>
-                  {otherUnavailable ? <Alert tone="info">{otherUnavailable} colaborador(es) não estará disponível no período por folga, afastamento ou fim do vínculo e não aparece no quadro.</Alert> : null}
+                  {otherUnavailable ? <Alert tone="info">{otherUnavailable} colaborador(es) não estará disponível no período por folga, afastamento, admissão posterior ou fim do vínculo e não aparece no quadro.{unavailableMatches.length ? <details className="efetivo-team-unavailable"><summary>Ver quem e por quê</summary><ul>{unavailableMatches.map(entry => <li key={entry.collaborator.id}><strong>{entry.collaborator.name}</strong> · {unavailableReasonText(entry, { startDate, endDate })}</li>)}</ul></details> : null}</Alert> : null}
                   {hiddenSelected.length ? <section className="efetivo-team-section" aria-label="Selecionados fora do quadro">
                     <header><h4>Selecionados fora do quadro</h4><p>Use o filtro Inativos para consultar os colaboradores desligados.</p></header>
                     {hiddenSelected.map(collaborator => <div className="efetivo-team-cycle-row" key={collaborator.id}>

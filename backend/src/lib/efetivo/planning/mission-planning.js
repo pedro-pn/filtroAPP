@@ -12,6 +12,7 @@ import {
   missionCycles
 } from './allocation-period.js';
 import { resolveSelectedMissionTeam, syncSelectedMissionTeam } from './mission-team.js';
+import { missionEndDate } from './mission-period.js';
 import { efetivoProjectWhere } from '../project-visibility.js';
 import { synchronizeProjectReportArchive } from '../project-report-archive.js';
 import { assertProjectMobilizationAuthorized } from '../project-workflow/operational-gate.js';
@@ -462,6 +463,73 @@ export async function updateMission(missionId, payload, context = {}, dependenci
       action: 'MISSION_UPDATE', entityType: 'MISSION', entityId: missionId,
       summary: `Programação de ${updated.project.name} atualizada.`,
       beforeData: existing, afterData: { ...updated, confirmedPreAdmissionCollaboratorIds: payload.confirmedPreAdmissionCollaboratorIds || [], confirmedInactiveCollaboratorIds: payload.confirmedInactiveCollaboratorIds || [] }, evidence: context.evidence
+    });
+    return missionWithCurrentRoles(updated);
+  });
+}
+
+// Etapas em que a obra ainda não registrou a desmobilização: a data de retorno é só previsão.
+const FORECAST_EXTENSION_MISSION_STAGES = ['STANDBY', 'MOBILIZATION', 'EXECUTION'];
+const FORECAST_EXTENSION_BLOCKED_WORKFLOW_STAGES = ['DEMOBILIZATION', 'POST_JOB', 'FINAL_MEASUREMENT', 'FINISHED'];
+
+function displayDateKey(value) {
+  const [year, month, day] = parseDateKey(value).split('-');
+  return `${day}/${month}/${year}`;
+}
+
+/**
+ * Estende a previsão de término quando ela venceu com a obra ainda em campo (ex.: incluir alguém
+ * na equipe depois do término previsto). Só avança datas: não registra desmobilização nem mexe nos
+ * ciclos. Atualiza o fim da execução da programação, o retorno previsto já vencido (espelhado na
+ * desmobilização do projeto, como na edição da missão) e o fim da execução previsto do fluxo.
+ */
+export async function extendMissionForecastEnd(missionId, payload, context = {}, dependencies = {}) {
+  const database = await resolvePlanningDatabase(dependencies.database);
+  const nextEnd = parseDateKey(payload.executionEndDate, 'a nova previsão de término');
+  return runPlanningTransaction(database, async tx => {
+    const existing = await tx.efetivoMissionPlan.findUnique({ where: { id: missionId }, include: { ...missionInclude, plan: true } });
+    if (!existing || existing.deletedAt) throw notFound('Missão operacional não encontrada.');
+    const plan = await requireEditablePlan(tx, existing.planId, { actorUserId: context.actorUserId });
+    if (context.version && existing.version !== context.version) throw conflictError('A missão foi alterada por outra pessoa.', [], 'MISSION_VERSION_CONFLICT');
+    if (!FORECAST_EXTENSION_MISSION_STAGES.includes(existing.stage)
+      || FORECAST_EXTENSION_BLOCKED_WORKFLOW_STAGES.includes(existing.project?.workflow?.stage)) {
+      throw planningError('A previsão de término só pode ser estendida enquanto a obra não entrou em desmobilização.', {
+        statusCode: 409,
+        code: 'MISSION_FORECAST_STAGE_LOCKED'
+      });
+    }
+    const currentEnd = missionEndDate(existing);
+    if (nextEnd <= currentEnd) {
+      throw planningError(`Informe uma previsão de término posterior à atual (${displayDateKey(currentEnd)}).`, {
+        code: 'MISSION_FORECAST_NOT_EXTENDED'
+      });
+    }
+    const extendsReturn = Boolean(existing.returnDate) && parseDateKey(existing.returnDate) < nextEnd;
+    if (plan.kind === 'OFFICIAL' && extendsReturn) await syncMissionDemobilization(tx, existing.project, nextEnd);
+    await tx.efetivoMissionPlan.update({
+      where: { id: missionId },
+      data: {
+        executionEndDate: dateValue(nextEnd),
+        ...(extendsReturn ? { returnDate: dateValue(nextEnd) } : {}),
+        updatedByUserId: context.actorUserId || null,
+        version: { increment: 1 }
+      }
+    });
+    if (plan.kind === 'OFFICIAL' && tx.projectWorkflow?.updateMany) {
+      // Nunca antecipa o fim previsto do fluxo: só acompanha a extensão.
+      await tx.projectWorkflow.updateMany({
+        where: { projectId: existing.projectId, OR: [{ plannedExecutionEndDate: null }, { plannedExecutionEndDate: { lt: dateValue(nextEnd) } }] },
+        data: { plannedExecutionEndDate: dateValue(nextEnd), version: { increment: 1 } }
+      });
+    }
+    const updated = await tx.efetivoMissionPlan.findUnique({ where: { id: missionId }, include: missionInclude });
+    await bumpPlanRevision(tx, plan);
+    await recordEfetivoAudit(tx, {
+      planId: plan.id,
+      actorUserId: context.actorUserId,
+      action: 'MISSION_UPDATE', entityType: 'MISSION', entityId: missionId,
+      summary: `Previsão de término de ${updated.project.name} estendida de ${displayDateKey(currentEnd)} para ${displayDateKey(nextEnd)}.`,
+      beforeData: existing, afterData: updated, evidence: context.evidence
     });
     return missionWithCurrentRoles(updated);
   });

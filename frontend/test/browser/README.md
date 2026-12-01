@@ -170,6 +170,11 @@ Check adding a collaborator, editing the first open individual cycle to a day
 before the general cycle, and saving with no demobilization date. The general
 cycle and the other collaborators must keep their dates. Add `?stage=mobilization`
 to check editing without exposing new mobilization cycles.
+The fixture dates are relative to today, so the forecast end is current by
+default. Add `?forecast=expired&lateAdmission=1` to simulate a project still in
+the field with an expired forecast and a collaborator hired after it: adding her
+must open "Atualizar previsão de término" and extend the forecast before the
+allocation (`e2e/efetivo-forecast-end.behavior.spec.ts`).
 
 For initial team dates, open `/test/browser/initial-team-dates.html` and run
 `playwright-cli run-code --filename frontend/test/browser/initial-team-dates.js`.
