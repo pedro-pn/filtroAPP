@@ -29,13 +29,22 @@ function servicesOf(progress) {
   return grouped?.length ? grouped : progress?.services?.map(service => ({ ...service, scopeName: null })) ?? [];
 }
 
+const UNIT_TYPES = ['SISTEMA', 'MANGOTE'];
+
+// O cartão conta pelos totais (medições ainda não conciliadas inclusive) e mantém
+// os sistemas só para a contagem. Sem totais, usa as linhas dos sistemas.
+function partialCard(service, systems, totals, equipmentName) {
+  const metrics = totals?.length ? totals : systems;
+  return { ...service, systems, metrics, executionPct: progressOfSystems(metrics), equipmentName };
+}
+
 export function projectServiceComposition({ target, fallbackProgress, fallbackServices } = {}) {
   const targetServices = servicesOf(target);
   const progressServices = servicesOf(fallbackProgress);
   const services = targetServices.length ? targetServices : progressServices.length ? progressServices
     : fallbackServices?.map(service => ({ ...service, scopeName: null })) ?? [];
   const cards = services.flatMap(service => {
-    const linkedUnits = service.systems.filter(system => ['SISTEMA', 'MANGOTE'].includes(system.systemType)
+    const linkedUnits = service.systems.filter(system => UNIT_TYPES.includes(system.systemType)
       && (system.equipment?.trim() || system.systemName?.trim()));
     if (!linkedUnits.length) return [{ ...service, systems: service.totals ?? service.systems, equipmentName: null }];
     const systemsByEquipment = new Map();
@@ -46,15 +55,18 @@ export function projectServiceComposition({ target, fallbackProgress, fallbackSe
       systemsByEquipment.set(name, systems);
     }
     const otherSystems = service.systems.filter(system => !linkedUnits.includes(system));
+    const otherTypes = new Set(otherSystems.map(system => system.systemType));
     return [
-      ...(otherSystems.length ? [{ ...service, systems: otherSystems, executionPct: progressOfSystems(otherSystems), equipmentName: null }] : []),
-      ...[...systemsByEquipment].map(([equipmentName, systems]) => ({ ...service, systems, executionPct: progressOfSystems(systems), equipmentName }))
+      ...(otherSystems.length ? [partialCard(service, otherSystems, service.totals?.filter(total => otherTypes.has(total.systemType)), null)] : []),
+      ...[...systemsByEquipment].map(([equipmentName, systems]) => partialCard(service, systems, service.equipmentTotals?.filter(total =>
+        total.equipment?.trim() === equipmentName && UNIT_TYPES.includes(total.systemType)), equipmentName))
     ];
   });
   return cards.map(service => {
-    const measured = service.systems.filter(system => system.plannedQty != null && system.realizedQty != null);
+    const metrics = service.metrics ?? service.systems;
+    const measured = metrics.filter(system => system.plannedQty != null && system.realizedQty != null);
     const unit = measured[0] ? physicalUnit(measured[0].systemType, measured[0].unit) : null;
-    const canSum = measured.length === service.systems.length && measured.length > 0
+    const canSum = measured.length === metrics.length && measured.length > 0
       && measured.every(system => physicalUnit(system.systemType, system.unit) === unit);
     // Allowlist também nos objetos aninhados: nunca publica os sistemas ou textos do RDO.
     return {

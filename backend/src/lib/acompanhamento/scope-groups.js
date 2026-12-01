@@ -1,4 +1,4 @@
-import { diameterKey, summarizeProgressSystems } from './system-progress.js';
+import { diameterKey, summarizeEquipmentTotals, summarizeProgressSystems } from './system-progress.js';
 import { systemNameKey } from './project-systems.js';
 
 const scopeName = service => service.scopeName?.trim() || null;
@@ -82,10 +82,13 @@ export function withScopeGroups(progress, plannedServices, normalizeServiceType)
       const attributed = (progress.pendingMeasurements ?? [])
         .filter(item => item.serviceType === type && item.attributedScope
           && systemNameKey(item.attributedScope.scopeName) === systemNameKey(name))
-        .map(item => ({ systemType: item.systemType, realizedQty: item.quantity }));
+        .map(item => ({ systemType: item.systemType, realizedQty: item.quantity, equipment: item.attributedScope.equipment }));
       const totals = original.totals ? (wholeService ? original.totals : summarizeProgressSystems([...systems, ...attributed])) : null;
+      const equipmentTotals = original.equipmentTotals
+        ? (wholeService ? original.equipmentTotals : summarizeEquipmentTotals(systems, attributed)) : null;
       return [{ ...original, weight: group.weight, systems,
         ...(totals ? { totals } : {}),
+        ...(equipmentTotals ? { equipmentTotals } : {}),
         executionPct: wholeService ? original.executionPct : executionPct(totals ?? systems) }];
     })
   })) };

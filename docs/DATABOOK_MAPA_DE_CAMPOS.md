@@ -234,6 +234,8 @@ Resumo (Seção 2): "Testes de pressão: N realizados, N aprovados".
 4. FDS: reaproveitar Estoque (`StockItem` `PRODUTO_QUIMICO` + `StockItemDocument`) com sinônimos e metadados da FDS.
    Os produtos vêm de `getProductForStep`; **confirmação adicional pelos romaneios** do projeto (produtos levados).
 5. Avanço físico segue o quadro de progresso do RDO (todos os serviços previstos no contrato).
+   Com unidades mistas, a tabela de avanço por escopo (`avanco_escopos`) tem uma linha por serviço e métrica,
+   com o total do Acompanhamento. Medições ainda não conciliadas com um sistema também entram nesse total.
 6. Python 3 + venv na imagem do backend; geração como job no `worker`, chamando `python -m databook`.
 7. Botão "Gerar Data Book" no gestor (Projetos e Arquivados) **e no coordenador**.
 8. Acrescentados ao schema: `jornada_noturna`, `efetivo_noturno`, `horas_extras_noturno`, `dds_noturno`, `rdos_extras`.

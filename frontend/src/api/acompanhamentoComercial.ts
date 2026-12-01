@@ -629,6 +629,8 @@ export interface ProgressService {
   executionPct: number | null;
   systems: ProgressSystem[];
   totals?: ProgressSystem[];
+  // Realizado por equipamento, inclusive medições atribuídas por escopo/UG sem conciliação.
+  equipmentTotals?: Array<ProgressSystem & { equipment: string }>;
 }
 
 export interface ProjectProgress {
@@ -678,6 +680,7 @@ export interface RequiredWeeklyProgress {
     executionPct: number | null;
     systems: RequiredWeeklyProgressSystem[];
     totals?: RequiredWeeklyProgressSystem[];
+    equipmentTotals?: Array<RequiredWeeklyProgressSystem & { equipment: string }>;
   }>;
   scopeGroups?: Array<{ scopeName: string | null; services: RequiredWeeklyProgress['services'] }>;
 }

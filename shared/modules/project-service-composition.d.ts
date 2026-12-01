@@ -14,6 +14,7 @@ export type CompositionService = {
   executionPct: number | null;
   systems: CompositionSystem[];
   totals?: CompositionSystem[];
+  equipmentTotals?: (CompositionSystem & { equipment: string })[];
 };
 export type CompositionProgress = {
   services: CompositionService[];

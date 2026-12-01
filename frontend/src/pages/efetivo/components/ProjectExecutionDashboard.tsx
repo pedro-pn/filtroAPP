@@ -137,7 +137,11 @@ function ExecutionScopeProgress({ data }: { data: DashboardData }) {
         {progress.scopeGroups ? <strong>Escopo: {group.scopeName || 'Sem escopo definido'}</strong> : null}
         {group.services.map((service, index) => <article key={index}>
           <div><strong>{SERVICE_LABELS[service.serviceType] || service.serviceType}</strong><small>peso {service.weight.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}% · {fmtPct(service.executionPct)}</small></div>
-          <ul>{service.systems.map((system, systemIndex) => <li key={systemIndex}>{system.projectSystemId ? `${system.equipment} · ${system.systemName} · ` : ''}{SYSTEM_LABELS[system.systemType] || system.systemType}{system.diameter ? ` · ${system.diameter} ${system.diameterUnit || 'pol'}` : ''}: {system.realizedQty ?? '—'} / {system.plannedQty ?? '—'} {system.unit || ''} · {fmtPct(system.pct)}</li>)}</ul>
+          <ul>
+            {/* O total já conta medições pendentes de conciliação; as linhas abaixo detalham só as conciliadas. */}
+            {service.totals?.map(total => <li key={`total-${total.systemType}`}>Total do serviço · {SYSTEM_LABELS[total.systemType] || total.systemType}: {total.realizedQty ?? '—'} / {total.plannedQty ?? '—'} {total.unit || ''} · {fmtPct(total.pct)}</li>)}
+            {service.systems.map((system, systemIndex) => <li key={systemIndex}>{system.projectSystemId ? `${system.equipment} · ${system.systemName} · ` : ''}{SYSTEM_LABELS[system.systemType] || system.systemType}{system.diameter ? ` · ${system.diameter} ${system.diameterUnit || 'pol'}` : ''}: {system.realizedQty ?? '—'} / {system.plannedQty ?? '—'} {system.unit || ''} · {fmtPct(system.pct)}</li>)}
+          </ul>
         </article>)}
       </div>) : <p className="field-hint">Cadastre o escopo previsto para calcular o avanço físico.</p>}
         </div>

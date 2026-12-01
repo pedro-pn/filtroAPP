@@ -6,6 +6,8 @@ import {
 } from '../src/lib/acompanhamento/avanco.js';
 import { combineProgressBreakdowns } from '../src/lib/acompanhamento/progress-groups.js';
 import { extractServiceMeasurements } from '../src/lib/acompanhamento/realized-measurements.js';
+import { avancoPorEscopo } from '../src/lib/databook/progresso.js';
+import { projectServiceComposition } from '../../shared/modules/project-service-composition.js';
 
 const equipment = number => `Unidade Geradora ${number}`;
 function planned(scopeName, number) {
@@ -117,4 +119,49 @@ test('vínculo individual explícito continua tendo precedência sobre os nomes 
   const slices = buildProgressSlices(plannedServices, reports);
   assert.equal(slice(slices, 'ilha solteira', '14').progress.progressPct, 3.6);
   assert.equal(slice(slices, 'jupia', '14').progress.progressPct, 0);
+});
+
+// 5824: limpeza química de sistemas completos com o nome do RDO diferente do cadastro.
+function unitScope(equipments = ['APVs']) {
+  return [{ scopeName: 'APVs', serviceType: 'LIMPEZA_QUIMICA', weight: 100, systems: equipments.map((name, index) => {
+    const projectSystem = { id: `apv-${index}`, equipment: name, name: 'NA', aliases: [] };
+    return { projectSystemId: projectSystem.id, projectSystem, systemType: 'SISTEMA', unit: 'UN', quantity: 32 / equipments.length };
+  }) }];
+}
+const unitReport = (system, equipmentId, quantity, patch = {}) => ({ serviceType: 'limpeza', system, finalized: true,
+  reportType: 'RDO', reportDate: '2026-11-30', extraData: { system, equipmentId, __scopeName: 'APVs',
+    __scopeKey: '["ACCESS_IMPORT:4339","APVs"]', __projectSystemId: null, limpezaTubulacao: 'Não', quantidadeSistemas: quantity, ...patch } });
+
+test('5824: APVs sem conciliação contam no cartão do equipamento, igual ao avanço geral', () => {
+  const plannedServices = unitScope();
+  const reports = [unitReport('APVs auxiliares', 'APVs', 3), unitReport('APVS auxiliates 1 e 3', 'APVS', 2)];
+  const current = calc(plannedServices, reports);
+  assert.equal(current.progressPct, 15.6);
+  const [service] = current.scopeGroups[0].services;
+  assert.deepEqual(service.systems.map(row => row.realizedQty), [0], 'não concilia o sistema por conta própria');
+  assert.deepEqual(service.equipmentTotals, [{ equipment: 'APVs', systemType: 'SISTEMA', unit: 'UN', plannedQty: 32, realizedQty: 5, pct: 15.6 }]);
+  const weekly = buildRequiredWeeklyProgress(current, { referenceDate: '2026-11-30', expectedEndDate: '2026-12-28' });
+  assert.equal(weekly.scopeGroups[0].services[0].equipmentTotals[0].equipment, 'APVs');
+  assert.equal(weekly.scopeGroups[0].services[0].equipmentTotals[0].remainingQty, 27);
+  const card = progress => projectServiceComposition({ target: buildRequiredWeeklyProgress(progress), fallbackProgress: progress })
+    .map(item => [item.escopo, item.equipamento, item.realizado, item.previsto, item.avancoPct]);
+  assert.deepEqual(card(current), [['APVs', 'APVs', 5, 32, 15.6]]);
+  assert.equal(avancoPorEscopo(current)[0].realizado, 5);
+
+  const linked = calc(plannedServices, reports.map(item => ({ ...item, extraData: { ...item.extraData, __projectSystemId: 'apv-0' } })));
+  assert.deepEqual(linked.scopeGroups[0].services[0].systems.map(row => row.realizedQty), [5]);
+  assert.deepEqual(card(linked), card(current), 'conciliar depois não muda o cartão');
+});
+
+test('com vários equipamentos, a medição sem conciliação entra só no equipamento informado no RDO', () => {
+  const plannedServices = unitScope(['UH-01', 'UH-02']);
+  const current = calc(plannedServices, [unitReport('Sistema sem nome no cadastro', 'uh-02', 3)]);
+  assert.deepEqual(projectServiceComposition({ fallbackProgress: current }).map(item => [item.equipamento, item.realizado, item.avancoPct]),
+    [['UH-01', 0, 0], ['UH-02', 3, 18.8]]);
+  const grouped = combineProgressBreakdowns([current, calc(plannedServices, [unitReport('Outro', 'UH-01', 2)])]);
+  assert.deepEqual(projectServiceComposition({ fallbackProgress: grouped }).map(item => [item.equipamento, item.realizado, item.previsto]),
+    [['UH-01', 2, 32], ['UH-02', 3, 32]]);
+  const unknown = calc(plannedServices, [unitReport('Sem UG', 'UH-09', 3)]);
+  assert.equal(unknown.services[0].totals[0].realizedQty, 3);
+  assert.deepEqual(projectServiceComposition({ fallbackProgress: unknown }).map(item => item.realizado), [0, 0], 'sem destino único não escolhe equipamento');
 });

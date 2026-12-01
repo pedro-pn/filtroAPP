@@ -320,7 +320,9 @@ export function buildRequiredWeeklyProgress(progress, {
     serviceType: service.serviceType,
     executionPct: service.executionPct,
     systems: weeklySystems(service.systems),
-    ...(service.totals ? { totals: weeklySystems(service.totals) } : {})
+    ...(service.totals ? { totals: weeklySystems(service.totals) } : {}),
+    ...(service.equipmentTotals ? { equipmentTotals: service.equipmentTotals.map(total =>
+      ({ equipment: total.equipment, ...weeklySystems([total])[0] })) } : {})
   }));
   const services = weeklyServices(progress?.services);
 

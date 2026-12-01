@@ -119,7 +119,8 @@ export function avancoPorEscopo(progresso) {
   const linhas = [];
   for (const grupo of grupos) {
     for (const service of grupo.services) {
-      for (const sys of service.systems || []) {
+      // Totais por métrica contam também as medições ainda não conciliadas.
+      for (const sys of service.totals || service.systems || []) {
         if (!(sys.plannedQty > 0)) continue;
         const servico = NOME_SERVICO[service.serviceType] || String(service.serviceType || '');
         const sistema = NOME_SISTEMA[sys.systemType] || '';
