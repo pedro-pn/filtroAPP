@@ -470,3 +470,48 @@ test('palavras-chave (reserva sem IA) ao menos apontam a queda de energia para c
   assert.equal(result.evidence.length, 1);
   assert.equal(result.totalMinutes, null);
 });
+
+// --- Continuação: frases que detalham a mesma parada não somam nem travam o total ---
+
+test('continuação da pausa anterior entra nos trechos e no motivo, sem somar nem exigir tempo próprio', () => {
+  const lines = [
+    'Às 14h10 houve queda de energia na planta, com restabelecimento às 15h40;',
+    'Foi identificado vazamento de vapor na contenção;',
+    'As atividades foram paralisadas preventivamente;',
+    'A equipe permaneceu aguardando a normalização da condição.'
+  ];
+  const input = report('', { services: [{ data: { notes: lines.join('\n') } }] });
+  const base = pause({ fonte: 1, trecho: 'Às 14h10 houve queda de energia na planta, com restabelecimento às 15h40', inicio: '14:10', fim: '15:40', responsabilidade: 'cliente' });
+  const result = suggestStandbyFromAnalysis(input, [
+    base,
+    pause({ fonte: 1, trecho: 'As atividades foram paralisadas preventivamente', continuacao: true, responsabilidade: 'cliente' }),
+    pause({ fonte: 1, trecho: 'A equipe permaneceu aguardando a normalização da condição', continuacao: true, responsabilidade: 'indefinida' })
+  ]);
+  assert.equal(result.totalMinutes, 90);
+  assert.equal(result.duration, '01:30');
+  assert.deepEqual(result.warnings, []);
+  assert.equal(result.evidence.length, 3);
+  assert.match(result.reason, /paralisadas preventivamente; A equipe permaneceu aguardando/);
+  assert.equal(result.responsibility, 'client');
+  // A chave depende só dos tempos: com ou sem as continuações, a revisão é a mesma.
+  assert.equal(result.key, suggestStandbyFromAnalysis(input, [base]).key);
+});
+
+test('continuação sem pausa anterior vira pausa comum sem tempo e pede conferência', () => {
+  const input = report('As atividades foram paralisadas preventivamente.');
+  const result = suggestStandbyFromAnalysis(input, [pause({ trecho: 'As atividades foram paralisadas preventivamente', continuacao: true })]);
+  assert.equal(result.totalMinutes, null);
+  assert.ok(result.warnings.length > 0);
+});
+
+test('continuação por nossa conta não duplica os minutos internos de "parte de cada"', () => {
+  const input = report('Bomba travou das 08h às 09h; equipe aguardando o reparo. Aguardando PT das 10h às 11h.');
+  const result = suggestStandbyFromAnalysis(input, [
+    pause({ trecho: 'Bomba travou das 08h às 09h', inicio: '08:00', fim: '09:00', responsabilidade: 'nossa_conta' }),
+    pause({ trecho: 'equipe aguardando o reparo', continuacao: true, responsabilidade: 'nossa_conta' }),
+    pause({ trecho: 'Aguardando PT das 10h às 11h', inicio: '10:00', fim: '11:00', responsabilidade: 'cliente' })
+  ]);
+  assert.equal(result.totalMinutes, 120);
+  assert.equal(result.responsibility, 'both');
+  assert.equal(result.internalMinutes, 60);
+});
