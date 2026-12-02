@@ -35,8 +35,11 @@ Para o que aconteceu **antes do último deploy** ou em vários serviços ao mesm
 Grafana Cloud (**Explore**, `{env="production"}`; buscas prontas em
 [deploy/LOGS.md](../deploy/LOGS.md#buscas-úteis-logql)). O `dcp logs` só tem o contêiner atual.
 
-O painel **Administração → Operações** (`/api/operations/status`) mostra jobs,
-filas, último backup e último restore. O cartão **Cópia externa (B2)** mostra o último envio ao Backblaze; ele é separado do backup local, que roda várias vezes ao dia.
+O painel de Operações é o módulo **Sincronizações** do hub (`/operacoes`, só contas
+ADMIN; dados de `GET /api/operations/status`). Ele lista os pontos de atenção e mostra
+último deploy, backup, cópia externa, teste de restauração, abuso e uso da OpenAI,
+Omie, banco comercial, jobs recorrentes e alertas (detalhes em `deploy/PRODUCTION.md`,
+"Observabilidade operacional"). O cartão **Cópia externa (B2)** mostra o último envio ao Backblaze; ele é separado do backup local, que roda várias vezes ao dia.
 
 | Sintoma | Vá para |
 |---|---|
@@ -68,8 +71,13 @@ o flag ligado.
 4. Se o site continua fora, mas `dcp ps` está saudável, o problema está no proxy
    compartilhado (Caddy): `docker compose -f ../infra-proxy/docker-compose.yml ps`
    e `deploy/INFRA-PROXY.md`.
-5. Certificado vencido: veja `deploy/PRODUCTION.md`, seção "Certificado".
-6. Se começou depois de um deploy, vá direto para a seção 3.
+5. Certificado vencido: quem emite e renova é o Caddy do `infra-proxy`
+   (`docker logs --since 1h infra-proxy-caddy`); veja `deploy/PRODUCTION.md`, seção
+   "Certificado".
+6. Worker `unhealthy`: `dcp exec -T worker node scripts/check-worker-health.js` mostra o
+   motivo (`stale-snapshot`, `task-stalled`, `no-job-progress`). O Docker não o reinicia
+   sozinho; depois de olhar os logs, `dcp up -d --no-deps --force-recreate worker`.
+7. Se começou depois de um deploy, vá direto para a seção 3.
 
 Modo manutenção (página estática enquanto corrige): `deploy/PRODUCTION.md`,
 seção "Modo manutenção".
@@ -144,13 +152,25 @@ feito pelo próprio deploy, segundos antes de subir a versão nova:
 
 ```bash
 ls -1 /root/backups/filtrovali/pre-deploy/        # escolha o dump do deploy com problema
-# Para tudo que grava, restaura só o banco e volta o código anterior:
+deploy/maintenance.sh on "restauração do banco"
+# 1. Código anterior no ar (pule se a volta automática já aconteceu):
+deploy/deploy-prod.sh --rollback
+# 2. O restore-prod.sh termina com "up" do backend, e o Compose roda antes o serviço
+#    migrate. A imagem dele ainda é a da versão nova e reaplicaria a migration ruim
+#    sobre o dump. Use a imagem anterior (o migrate sai do mesmo backend/Dockerfile)
+#    e apague o container antigo:
+docker tag filtrovali-backend:previous filtrovali-migrate:latest
+dcp rm -f migrate
+# 3. Para tudo que grava, restaura só o banco e religa o worker (o script não o religa):
 dcp stop backend worker
 BACKUP_SOURCE=/root/backups/filtrovali/pre-deploy/<timestamp> \
   RESTORE_REPORTS=false RESTORE_CERTS=false RESTORE_PROXY=false REQUIRE_CHECKSUMS=true \
   deploy/restore-prod.sh
-deploy/deploy-prod.sh --rollback
+dcp up -d --no-deps worker
+deploy/maintenance.sh off
 ```
+
+O próximo `deploy-prod.sh` rebuilda o `migrate` normalmente.
 
 O que foi gravado entre o deploy e o restore se perde: avise os usuários e
 registre no incidente. Antes de publicar a correção, deixe o checkout no commit
@@ -195,11 +215,15 @@ e a evidência operacional mais recente da verificação.
 
 ```bash
 ls -1 /root/backups/filtrovali/                 # escolha o backup local
+dcp stop worker                                 # o script para backend e nginx, mas não o worker
 BACKUP_SOURCE=/root/backups/filtrovali/<timestamp> deploy/restore-prod.sh
+dcp up -d --no-deps worker
 ```
 
 O script confere os checksums, restaura relatórios, certificados e banco (nesta
-ordem) e só então sobe a aplicação. Detalhes e restore parcial: `deploy/BACKUP.md`.
+ordem) e só então sobe backend e nginx (o `migrate` roda antes, aplicando as
+migrations do código no ar que faltarem no backup). Detalhes e restore parcial:
+`deploy/BACKUP.md`.
 
 ### 4b. Backup só no B2 (local perdido ou servidor novo)
 
@@ -211,7 +235,10 @@ set +a
 b2 ls b2://filtrovali-backups/daily/
 mkdir -p /root/restore && b2 sync b2://filtrovali-backups/daily/<timestamp> /root/restore/<timestamp>
 BACKUP_SOURCE=/root/restore/<timestamp> RESTORE_PROXY=true deploy/restore-prod.sh
+dcp up -d --no-deps worker                      # o script não sobe o worker
 ```
+
+No mesmo servidor, com o worker rodando, pare-o antes do restore (`dcp stop worker`).
 
 Servidor novo: antes, instale Docker, clone o repositório, recupere
 `backend/.env.production` do cofre e crie volumes e redes externos como em
@@ -257,7 +284,7 @@ saber quando voltou.
 |---|---|---|
 | **Omie** | painel de Operações: "Sincronização Omie falhou" | Nada se perde: o próximo ciclo retoma. Se a falha persistir horas ou travar o worker, desligue com `OMIE_SYNC_ENABLED=false` e `dcp up -d worker`; religue depois. |
 | **Conecta RH** | alocações/colaboradores sem atualizar | Cada leitura já tem até 3 tentativas com espera crescente (falha de rede, prazo, 429/502/503/504; 4xx não repete), e o alerta por e-mail só sai depois de `CONECTA_RH_ALERT_AFTER_FAILURES` ciclos seguidos com falha (padrão 3 = 15 min). Confira o status do Conecta com a equipe deles; os eventos têm deduplicação, então reprocessar depois é seguro. |
-| **ZapSign** | assinatura avulsa não envia/retorna | Os documentos ficam pendentes; avise os usuários; reenvie depois que voltar. |
+| **ZapSign (legado)** | PDF assinado de RDO antigo (assinado pela ZapSign) não baixa; job `legacy-zapsign-reconciliation` falhando | Só afeta RDOs antigos: PDFs já baixados saem do cache local e as Assinaturas Avulsas não usam a ZapSign. A reconciliação repete a cada 15 min; sem credenciais (`ZAPSIGN_*`), o download responde 503 e o job só registra o aviso. |
 | **OpenAI** | "adequar anotações" / revisão do Data Book falha | Funcionalidade auxiliar: os usuários seguem sem ela. Conferir a chave e o limite de gasto no painel da OpenAI. |
 | **E-mail (SMTP/Microsoft)** | e-mails de assinatura/liberação não chegam | A fila `ReportEmailJob` guarda e tenta de novo sozinha (espera crescente). Consulta em `deploy/PRODUCTION.md`, "Entrega dos e-mails". Não reenvie à mão: o worker retoma. |
 

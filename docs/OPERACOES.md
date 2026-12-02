@@ -5,7 +5,7 @@
 
 ## Runbook: suspeita de vazamento de token
 
-1. No painel **Administração → Tokens de API**, localize a credencial pelo nome, destinatário ou identificação mascarada. Não copie o segredo para chamado, chat, motivo, query string ou log.
+1. No módulo **Gestão de Contas → Tokens de API** (`/admin/tokens`, só ADMIN), localize a credencial pelo nome, destinatário ou identificação mascarada. Não copie o segredo para chamado, chat, motivo, query string ou log.
 2. Se houver risco real, escolha **Revogar**, informe um motivo sem dados pessoais/segredos e confirme. A revogação é terminal e vale para a requisição seguinte.
 3. Registre no incidente apenas ID da credencial, prefixo mascarado, horários, operações, códigos de resultado e `X-Request-Id`. Preserve os eventos administrativos; eles não contêm corpo nem `Authorization`.
 4. Avalie o impacto no painel de uso: período, volume, operações, status e IPs conhecidos. Correlacione por request ID, sem exportar respostas integrais.
@@ -18,7 +18,7 @@
 
 - Alertar para crescimento de `401`, `403`, `429` e `5xx`, sem capturar headers ou corpo.
 - Monitorar cotas por minuto/dia, linhas e bytes; cliente deve respeitar `Retry-After` e usar backoff com jitter.
-- Executar retenção primeiro em `--dry-run`; logs/buckets expiram conforme política, eventos críticos são preservados.
+- Executar a retenção primeiro em simulação (`npm run retention:dry-run` no `backend/`; o script só grava com `--apply`). Logs de requisição e buckets de uso expiram depois de `API_TOKEN_LOG_RETENTION_DAYS` (padrão 365) quando o job diário (`DATA_RETENTION_JOB_ENABLED=true`) ou o `--apply` roda; os eventos administrativos dos tokens são preservados.
 - Manter `API_TOKEN_HASH_KEY_V1` e futuras versões somente no cofre de produção. Falha de boot por chave ausente/curta é intencional.
 - Aceitar tráfego externo somente por HTTPS e proxies confiáveis. CORS da árvore `/api/integracoes/v1` é fechado por padrão.
 - Fazer restauração e testes de contrato em homologação antes de liberar uma mudança de schema ou nova família de endpoints.

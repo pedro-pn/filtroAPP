@@ -95,25 +95,31 @@ O arquivo `deploy/backup-prod.sh` faz:
 - `pg_dump` do banco
 - compactação do volume `filtrovali_relatorios`
 - compactação do volume `filtrovali_certs`
+- compactação do volume `infra_proxy_data` (Caddy), se existir
 - checksum SHA256
 - envio opcional para Backblaze B2
-- limpeza dos backups locais antigos quando o envio remoto termina com sucesso
-- publicação de status operacional em JSON para o backend monitorar backup velho,
-  ausente ou com falha
+- limpeza dos backups locais antigos (por quantidade com `LOCAL_BACKUP_KEEP`, ou
+  quando o envio remoto termina com sucesso)
+- publicação de status operacional em JSON (`backup-latest.json` e, nas rotinas com
+  B2, `offsite-latest.json`) para o backend monitorar backup velho, ausente ou com falha
+- aviso no Telegram em qualquer falha, quando `TELEGRAM_TOKEN` e `TELEGRAM_CHAT_ID`
+  estão no ambiente
+
+O `deploy/deploy-prod.sh` usa o mesmo script para o dump pré-deploy, só do banco, em
+`/root/backups/filtrovali/pre-deploy` (status próprio em `pre-deploy/status.json`; não
+mexe em `backup-latest.json`).
 
 ## Uso no servidor
 
-1. Dê permissão ao script:
-
-```bash
-chmod +x deploy/backup-prod.sh
-```
-
-2. Rode manualmente:
+Os scripts de `deploy/` já vêm executáveis do Git. Rode manualmente:
 
 ```bash
 ./deploy/backup-prod.sh
 ```
+
+Sem o `filtroapp-backup-run`, as variáveis de `/root/.config/filtroapp-backup/env`
+(inclusive as do Telegram) não são carregadas; para repetir uma rotina do cron, use os
+comandos de [Agendamento no cron](#agendamento-no-cron).
 
 Por padrão ele usa:
 
@@ -122,12 +128,14 @@ Por padrão ele usa:
 - `POSTGRES_DB=filtrovali`
 - `POSTGRES_USER=postgres`
 - `REPORTS_VOLUME=filtrovali_relatorios`
+- `CERTS_VOLUME=filtrovali_certs`
 - `INCLUDE_REPORTS=true`
 - `INCLUDE_CERTS=true`
 - `PROXY_VOLUME=infra_proxy_data`
 - `INCLUDE_PROXY=true`
 - `BACKUP_LOCK_TIMEOUT_SECONDS=0`
 - `BACKUP_STATUS_FILE=/root/backups/filtrovali/status/backup-latest.json`
+- `OFFSITE_STATUS_FILE=/root/backups/filtrovali/status/offsite-latest.json` (só com `B2_URI`)
 - `LOCAL_BACKUP_KEEP` vazio, sem retenção local por quantidade
 - `BACKUP_NICE_LEVEL=19`, reduzindo a prioridade da compressão local
 - `BACKUP_DOCKER_CPUS=0.5`, limitando CPU dos arquivos tar executados em containers auxiliares
@@ -180,6 +188,7 @@ Ao final de cada backup, ou quando ocorre falha, o script atualiza um JSON em
   "runDir": "/root/backups/filtrovali/2026-07-02-020000",
   "includeReports": true,
   "includeCerts": true,
+  "includeProxy": true,
   "b2Configured": true,
   "uploadSucceeded": true,
   "exitCode": 0,
@@ -189,8 +198,8 @@ Ao final de cada backup, ou quando ocorre falha, o script atualiza um JSON em
 
 Para o endpoint administrativo `GET /api/operations/status` monitorar isso, o
 compose de produção já monta por padrão
-`/root/backups/filtrovali/status:/ops-status:ro` no backend. Crie o diretório no
-host e configure:
+`/root/backups/filtrovali/status:/ops-status:ro` no backend e no worker. Crie o
+diretório no host e configure:
 
 ```env
 OPERATIONS_BACKUP_STATUS_FILE=/ops-status/backup-latest.json
@@ -356,7 +365,8 @@ B2_URI=b2://filtrovali-backups/daily BACKUP_LOCK_TIMEOUT_SECONDS=7200 /usr/local
 
 ## Restore do banco
 
-Suba a stack e depois restaure:
+Só num banco vazio (o dump não apaga o que já existe; para trocar um banco em uso, use
+o [Restore automatizado](#restore-automatizado)). Suba só o Postgres e restaure:
 
 ```bash
 gunzip -c /caminho/do/postgres.sql.gz | docker compose -f docker-compose.prod.yml exec -T postgres psql -U postgres -d filtrovali
@@ -372,27 +382,32 @@ docker run --rm -v filtrovali_relatorios:/to -v /caminho/do/backup:/backup alpin
 
 O arquivo `deploy/restore-prod.sh` automatiza:
 
-- validação de `SHA256SUMS`
+- validação de `SHA256SUMS` (`REQUIRE_CHECKSUMS=true` por padrão)
 - preflight obrigatório de `postgres.sql.gz`, `relatorios.tar.gz`, `certs.tar.gz` e `proxy.tar.gz` quando seus restores estão habilitados
 - extração de `relatorios.tar.gz`, `certs.tar.gz` e `proxy.tar.gz` em staging temporário antes de tocar no banco
 - subida apenas do Postgres e parada de backend/nginx antes de trocar volumes e banco
-- restore do volume `filtrovali_relatorios` a partir do staging antes do drop do banco
+  (o **worker não é parado** pelo script: pare-o antes com `docker compose ... stop worker`)
+- restore do volume `filtrovali_relatorios` a partir do staging antes do drop do banco (`RESTORE_REPORTS=false` pula)
 - restore opcional de `filtrovali_certs` a partir do staging antes do drop do banco
 - restore opcional de `infra_proxy_data`, parando e subindo o infra-proxy em volta da troca
-- restore do banco
-- `prisma migrate deploy` em container one-off (aplica migrations versionadas)
-- subida de backend/nginx somente após banco, migrations e arquivos concluírem
-- publicação de status operacional em JSON para comprovar o último restore/teste
+- drop e recriação do banco, criação do papel `filtrovali_app` (sem login) se ele não
+  existir, e restore do dump
+- com `RUN_MIGRATIONS=true` (padrão `false`), `prisma migrate deploy` em container
+  one-off (serviço `migrate`; no compose local, o backend)
+- reaplicação dos GRANTs do papel restrito (`deploy/db/app-role.sql`)
+- subida de backend/nginx (`up -d --no-recreate`) somente após banco e arquivos
+  concluírem; no compose de produção o backend depende do `migrate`, então as
+  migrations pendentes também rodam nessa subida
+- publicação de status operacional em JSON (`kind: restore`) para comprovar o último restore/teste
 
 Uso:
 
 ```bash
-chmod +x deploy/restore-prod.sh
-```
-
-```bash
 BACKUP_SOURCE=/root/backups/filtrovali/2026-04-24-030001 ./deploy/restore-prod.sh
 ```
+
+O script não religa o worker. Se ele foi parado antes do restore, suba-o no fim com
+`docker compose --env-file backend/.env.production -f docker-compose.prod.yml up -d --no-deps worker`.
 
 Por padrão, o restore escreve status em
 `/root/backups/filtrovali/status/restore-latest.json`. Para o backend monitorar o
@@ -441,10 +456,11 @@ Restore parcial explícito (uso excepcional, pois o banco pode referenciar arqui
 BACKUP_SOURCE=/root/backups/filtrovali/2026-04-24-030001 ALLOW_PARTIAL_RESTORE=true ./deploy/restore-prod.sh
 ```
 
-Sem rodar migrations:
+Aplicando as migrations explicitamente, antes de subir a aplicação (o padrão é
+`RUN_MIGRATIONS=false`):
 
 ```bash
-BACKUP_SOURCE=/root/backups/filtrovali/2026-04-24-030001 RUN_MIGRATIONS=false ./deploy/restore-prod.sh
+BACKUP_SOURCE=/root/backups/filtrovali/2026-04-24-030001 RUN_MIGRATIONS=true ./deploy/restore-prod.sh
 ```
 
 Num ambiente local (`docker-compose.local.yml`, só `postgres` e `backend`), o
@@ -472,8 +488,9 @@ Backup que nunca foi restaurado não é backup comprovado. O ensaio:
    `relatorios.tar.gz`;
 3. restaura o dump com `ON_ERROR_STOP` num container `postgres:16-alpine`
    descartável, **sem rede** e apagado no fim (nunca no banco de produção);
-4. confere migrations aplicadas, usuários, projetos, colaboradores, relatórios e
-   a idade do último relatório (`RESTORE_DRILL_MAX_DATA_AGE_HOURS`, padrão 96);
+4. confere migrations aplicadas, usuários, projetos, relatórios (todos maiores que
+   zero) e a idade do último relatório (`RESTORE_DRILL_MAX_DATA_AGE_HOURS`, padrão 96);
+   a contagem de colaboradores e o tamanho do banco só são registrados;
 5. grava `restore-latest.json` (`kind: restore-drill`, duração, contagens), lido
    pelo painel de Operações.
 
@@ -484,7 +501,17 @@ cd ~/apps/filtroAPP
 B2_BIN=/root/.local/bin/b2 B2_ENV_FILE=/root/.config/filtroapp-backup/b2.env bash deploy/restore-drill.sh
 ```
 
+Passe sempre `B2_ENV_FILE`: o padrão do script ainda é o caminho antigo
+`/root/.config/newrdo-backup/b2.env`, que não existe nessa VPS. Outras variáveis:
+`RESTORE_DRILL_B2_URI` (ex.: `b2://filtrovali-backups/monthly`), `RESTORE_DRILL_SOURCE`
+(pasta local, sem B2), `RESTORE_DRILL_WORK_ROOT` (padrão
+`/root/backups/filtrovali/restore-drill`, onde o dump é baixado e apagado no fim),
+`RESTORE_DRILL_MEMORY`/`RESTORE_DRILL_CPUS` (padrão `1g`/`1`) e
+`RESTORE_DRILL_CHECK_REPORTS_ARCHIVE=false` (pula a leitura do `relatorios.tar.gz`).
+
 Em produção já estão ativos `OPERATIONS_REQUIRE_RESTORE_STATUS=true` e
 `OPERATIONS_RESTORE_MAX_AGE_DAYS=35` no `backend/.env.production`. Se
 `TELEGRAM_TOKEN`/`TELEGRAM_CHAT_ID` estiverem no ambiente do cron, uma falha também
-avisa no Telegram, como no backup.
+avisa no Telegram, como no backup. A linha de cron acima não as define nem passa pelo
+`filtroapp-backup-run`; sem elas, a falha aparece no painel e no alerta por e-mail do
+job de status.

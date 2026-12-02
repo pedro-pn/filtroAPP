@@ -17,7 +17,17 @@ PRs que violem estas regras:
   - `frontend/src/pages/collaborator/NewReportPage.tsx`: 1702 linhas;
 - `backend/src/server.js` nao pode importar de `backend/src/routes`;
 - arquivos de rota nao podem exportar jobs, queues, schedules ou processors;
-- arquivo novo de dominio nao pode ser criado solto na raiz de `backend/src/lib/`.
+- arquivo novo de dominio nao pode ser criado solto na raiz de `backend/src/lib/`;
+- `shared/modules/registry.json` precisa ser valido, `frontend/src/modules/registry.generated.ts`
+  precisa estar sincronizado e os enums `AppModule`/`ModuleRoleCode` do Prisma precisam
+  conter o que o registry declara (ver "Permissoes");
+- `backend/Dockerfile` precisa copiar `shared` e `backend/prisma.config.ts`, e o
+  `docker-compose.local.yml` precisa montar `./shared` (o backend le o registry em runtime);
+- nos `.tsx`/`.jsx` alterados no PR: `input` dentro de linha flex com `style` inline e
+  `input` com placeholder como unico rotulo sao recusados;
+- toda escrita da API de integracao v1 precisa de operacao no catalogo, executor
+  transacional e caso de simulacao com rollback
+  (`scripts/check-integration-write-simulation.mjs`).
 
 Quando uma refatoracao reduzir um arquivo critico, o budget deve ser reduzido no
 mesmo PR. O teto existe para impedir piora progressiva.
@@ -40,6 +50,12 @@ backend/test/<modulo>.test.js
 
 Arquivos opcionais devem ser criados apenas quando houver necessidade real. A rota
 deve ficar fina: validar entrada, aplicar permissao e chamar servicos de dominio.
+
+Toda rota montada em `backend/src/routes/index.js` precisa de contrato: declare-a com
+`defineRoute` (`backend/src/lib/api-contract/registry.js`) e regere
+`docs/api/openapi.internal.json` com `npm --prefix backend run contract:build`. O teste
+`backend/test/internal-api-contract.test.js` reprova rota sem contrato e arquivo
+desatualizado. Detalhes em [docs/api/README.md](api/README.md).
 
 Nao colocar em rota:
 
@@ -158,13 +174,12 @@ O CI valida que `frontend/src/modules/registry.generated.ts` esta sincronizado
 com `shared/modules/registry.json` e que os enums `AppModule` e `ModuleRoleCode`
 do Prisma contem os valores declarados no registry.
 
-Roles modulares seguem o formato:
-
-```text
-<modulo>:manager
-<modulo>:viewer
-<modulo>:signer
-```
+Roles modulares seguem o formato `<modulo>:<papel>`: o validador do registry recusa
+role publica que nao comece com o id do modulo. O scaffold cria `<modulo>:manager`
+(Gestor) e `<modulo>:viewer` (Visualizador), com codigos Prisma `<MODULO>_MANAGER` e
+`<MODULO>_VIEWER`. Papeis especificos usam nomes do proprio dominio, como
+`romaneio:operator`, `epi:technician`, `assinaturas:user` ou
+`efetivo:allocation-review`.
 
 Evitar novas regras baseadas apenas em `MANAGER`, `COORDINATOR` ou `ADMIN`, exceto
 quando a regra for realmente de administracao global.
@@ -177,7 +192,8 @@ Para criar a estrutura inicial de um modulo, use:
 npm run new:module -- <nome-do-modulo> --title "Nome do Modulo"
 ```
 
-O scaffold cria:
+O nome vira o id do modulo (letras minusculas, numeros e hifen). `--title` e opcional;
+sem ele, o titulo sai do nome. O scaffold cria:
 
 - entrada em `shared/modules/registry.json`;
 - arquivo gerado do frontend via `npm run modules:generate`;
@@ -193,6 +209,10 @@ O scaffold cria:
 O scaffold entrega apenas a casca minima e segura. A regra de negocio real,
 auditoria, documentos, jobs e testes do fluxo principal ainda precisam ser
 implementados no PR do modulo.
+
+A rota `GET /api/<modulo>/status` gerada usa `router.get` sem contrato. Antes do PR,
+troque-a por `defineRoute` e rode `npm --prefix backend run contract:build`; sem isso o
+teste de contrato da API falha (ver "Backend").
 
 ## Banco
 
@@ -248,12 +268,16 @@ deve falhar cedo quando:
 
 - `DATABASE_URL` nao estiver configurado;
 - variavel numerica ou booleana tiver valor invalido;
-- em producao faltar `TRUST_PROXY`, `SIGNATURE_TOKEN_SECRET` ou
-  `SURVEY_TOKEN_SECRET`;
+- em producao (`NODE_ENV=production`) faltar `TRUST_PROXY`, `ALLOWED_ORIGIN`,
+  `SIGNATURE_TOKEN_SECRET` ou `SURVEY_TOKEN_SECRET`, ou `API_TOKEN_HASH_KEY_V1` tiver
+  menos de 32 caracteres;
 - em producao `TRUST_PROXY=true` for usado.
 
 Modulo novo que exigir env propria deve adiciona-la ao schema, documentar no
-`backend/.env.example` e incluir teste em `backend/test/env.test.js`.
+`backend/.env.example` e incluir teste em `backend/test/env.test.js`. O teste
+`backend/test/env-example-coverage.test.js` falha se uma variavel lida em `env.js` ou
+por `process.env` em `backend/src` faltar no `.env.example`. Documente tambem a variavel
+na tabela "Variaveis de Ambiente" do README.
 
 ## Testes e CI
 
@@ -263,11 +287,22 @@ Todo modulo novo deve ter teste no mesmo PR. A suite minima esperada e:
 - frontend: teste de utilitario/hook quando houver transformacao de payload ou
   estado persistido;
 - arquitetura: `npm run architecture:check`;
-- backend: `npm test`;
-- frontend: `npm run lint`, `npm test` e `npm run build`.
+- backend: `npm test` (inclui o contrato da API, a cobertura do `.env.example` e a
+  regra expand/contract das migrations);
+- frontend: `npm run lint`, `npm test`, `npm run build` e
+  `npm run performance:check` (depois do build).
 
-O CI obrigatorio em `main` roda `Architecture`, `Backend` e `Frontend`. Nao fazer
-merge quando algum desses checks falhar.
+A protecao da `main` exige os checks `Architecture`, `Backend`, `Frontend`, `Docker`,
+`Database least-privilege role (PostgreSQL)`, os jobs de PostgreSQL por tema
+(`Commercial contributions`, `PrismaCRM planning`, `Omni phase 2`,
+`HTTP performance contracts`, `Conecta allocation`, `Notifications`, `RDO equipment`),
+`E2E (real stack)` e `Docs in sync`. Nao fazer merge quando algum deles falhar.
+
+`Docs in sync` (`scripts/check-docs-sync.mjs`) cobra documentacao no mesmo PR quando o
+codigo muda um tema de `.github/docs-map.json`; sem mudanca de documentacao, a
+descricao do PR precisa da linha `Documentação: não se aplica — <motivo>`. Ao criar
+documentacao para um tema novo, acrescente a regra no mapa
+(`docs/decisoes/2026-11-25-documentacao-no-mesmo-pr.md`).
 
 ## Definicao de pronto
 

@@ -1,6 +1,6 @@
 # Serviços históricos
 
-No Painel do gestor, abra **Upload de relatórios antigos** no resumo ou no cartão de um projeto ativo/arquivado e selecione a aba **Serviços históricos**. A aba **PDFs antigos** mantém o envio dos documentos. As duas abas compartilham o projeto selecionado e preservam os dados preenchidos ao alternar entre elas; trocar o projeto reinicia a prévia e o formulário de serviços para evitar lançamentos no projeto errado. Baixe o modelo CSV, substitua os exemplos e importe. A prévia não grava dados; **Confirmar importação** grava o lote inteiro apenas se não houver erros ou conflitos.
+No Painel do gestor, abra **Upload de relatórios antigos** no resumo ou pelo botão **Upload antigo** de um projeto ativo ou arquivado e selecione a aba **Serviços históricos**. A aba **PDFs antigos** mantém o envio dos documentos. As duas abas compartilham o projeto selecionado e preservam os dados preenchidos ao alternar entre elas; trocar o projeto reinicia a prévia e o formulário de serviços para evitar lançamentos no projeto errado. Baixe o modelo CSV, substitua os exemplos e importe. A prévia não grava dados; **Confirmar importação** grava o lote inteiro apenas se não houver erros ou conflitos.
 
 Cada linha representa uma medição final de um relatório emitido. As linhas são agrupadas pelo tipo e número do relatório dentro do projeto. Equipamento do cliente e sistema são textos livres, sem vínculo com os equipamentos da empresa. Não são necessárias etapas, horários, colaboradores, RDO ou PDF para cadastrar os quantitativos.
 
@@ -29,7 +29,7 @@ RCPU;002;04/01/2026;Flushing;Unidade Geradora 01;Kaplan;3;45;m
 
 ## Consulta e correção
 
-O histórico permite filtrar por serviço, período e texto (equipamento, sistema, diâmetro e relatório), com totais separados por serviço e unidade. **Adicionar relatório** permite lançar medições sem CSV. **Editar** substitui as medições do relatório, com controle de revisão para impedir perda de alterações simultâneas.
+O histórico permite filtrar por serviço, período e texto (equipamento, sistema, diâmetro e relatório), com totais separados por serviço e unidade. **Adicionar relatório** permite lançar medições sem CSV. **Editar** substitui as medições do relatório, com controle de revisão para impedir perda de alterações simultâneas. O vínculo de cada medição a um sistema do escopo é feito no Acompanhamento: **Conciliar sistemas no Acompanhamento** abre a tela de conciliação para quem tem acesso ao módulo ([conciliação por medição](conciliacao-por-medicao.md)).
 
 Reenviar dados iguais não duplica registros, inclusive quando o arquivo troca cm por m ou mL por L equivalentes. Dados diferentes para um relatório já importado geram conflito e devem ser corrigidos pelo histórico. A identidade é protegida por uma restrição única no banco e cada lote é transacional.
 

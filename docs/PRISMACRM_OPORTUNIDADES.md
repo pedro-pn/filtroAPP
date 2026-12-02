@@ -32,7 +32,7 @@ Confirmar essa configuração e emitir tokens próprios em cada ambiente antes d
 
 ## Retrato completo
 
-O [JSON Schema](prisma-planning.schema.json) e o [OpenAPI 1.8.0](../specs/015-api-token-playground/contracts/openapi.yaml) descrevem os campos, limites e respostas. Os [dez exemplos recebidos do Prisma](../backend/test/fixtures/crm-planning-events.json) são sintéticos e foram mantidos intactos como fixtures de contrato; não são instruções de envio em produção.
+O [JSON Schema](prisma-planning.schema.json) e o [OpenAPI da API de integrações](../specs/015-api-token-playground/contracts/openapi.yaml) descrevem os campos, limites e respostas. Os [dez exemplos recebidos do Prisma](../backend/test/fixtures/crm-planning-events.json) são sintéticos e foram mantidos intactos como fixtures de contrato; não são instruções de envio em produção.
 
 Todos os campos são obrigatórios na estrutura; valores desconhecidos aceitam `null` somente onde previsto. Não é PATCH: omitir uma propriedade obrigatória retorna `422`. Propriedades extras também são rejeitadas. Não inventar ator, motivo, CNPJ ou identificadores para preencher lacunas históricas.
 
@@ -69,7 +69,7 @@ As invariantes entre campos e transições são aplicadas pelo serviço além da
 
 A oportunidade não cria fluxo operacional, RDO, reserva de equipe ou orçamento durante a negociação. Valores recebidos são estimativas comerciais.
 
-Ao receber `WON` principal, o receptor cria o cadastro operacional pelo fluxo normal somente quando há classificação `PRIMARY`, missão estável, número e escopo do número, nome do cliente, CNPJ, local e proposta aceita com código/revisão suportados pelo cadastro atual. Os sete campos do cadastro são derivados desse retrato. Os demais dados podem continuar nullable. O registro antecipado mantém o mesmo `accompanimentId` e passa a guardar `projectId`; o acompanhamento exibe um único card de projeto. Orçamento comercial ainda pendente continua indicado pelo fluxo existente.
+Ao receber `WON` principal, o receptor cria o cadastro operacional pelo fluxo normal somente quando há classificação `PRIMARY`, missão estável, número e escopo do número, nome do cliente, CNPJ, local e proposta aceita com código/revisão suportados pelo cadastro atual. Os sete campos do cadastro são derivados desse retrato, e `client.segment`, quando informado, preenche o segmento. Os demais dados podem continuar nullable. Diferente do webhook de projetos, essa criação não seleciona automaticamente a revisão do Access: o orçamento chega pelo fluxo comercial. O registro antecipado mantém o mesmo `accompanimentId` e passa a guardar `projectId`; o acompanhamento exibe um único card de projeto. Orçamento comercial ainda pendente continua indicado pelo fluxo existente.
 
 O exemplo `05_ganho_principal` tem `client.taxId=null`: ele é **válido e resulta em `PENDING_DATA`**. Para homologar a criação, usar outra versão/evento com CNPJ conhecido e os demais dados completos, sem alterar/reutilizar a versão original.
 
@@ -130,6 +130,8 @@ ACKs de reenvio informam o estado **atual**, que pode estar em versão superior 
 | `PENDING_LINK` | Aguarda missão/projeto/proposta principal |
 | `LINKED` | Referência operacional resolvida; conferir `projectId` e `targetProjectId` para distinguir ganho de planejamento |
 | `NEEDS_REVIEW` | Cadastro, classificação ou referência exige conferência; motivo em `projectLinkReason` |
+
+Motivos em `projectLinkReason`: `PROJECT_DATA_MISSING` (ganho sem os dados do cadastro), `PROJECT_DATA_UNSUPPORTED` (dados recusados pelo cadastro de projetos), `EXISTING_PROJECT_MAPPING_REQUIRED` (número já usado sem mapeamento), `PROJECT_MAPPING_REQUIRED` (sem missão/projeto resolvido), `PRIMARY_PROPOSAL_REQUIRED` (adicional sem proposta principal), `SCOPE_UNCLASSIFIED`, `PROJECT_REFERENCE_MISSING` (retrato posterior sem a referência já vinculada) e `PROJECT_UNAVAILABLE` (projeto inativo, excluído ou com o canal **CRM e propostas comerciais** desligado na distribuição do projeto). Adicionais pendentes reavaliados quando a principal chega podem ficar em `NEEDS_REVIEW` com o código do conflito encontrado.
 
 Erros comuns: `400` para cabeçalho/filtros/cursor, `401` para token, `403` para escopo/recorte/namespace, `409` para conflito de identidade/conteúdo ou concorrência, `422` para retrato inválido e `429` para cotas. Retentativas de timeout, `429`, `5xx` e `CONCURRENT_UPDATE` mantêm mesmo evento/conteúdo, com backoff e respeito a `Retry-After`. Conflitos de conteúdo exigem análise; não gerar evento novo para contornar uma divergência de versão.
 

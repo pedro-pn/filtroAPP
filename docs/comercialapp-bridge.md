@@ -46,8 +46,9 @@ o receptor, pois o contrato anterior rejeita propriedades desconhecidas.
 
 Quando o PrismaCRM cria um projeto ou informa uma revisão superior da mesma
 proposta, o FiltroAPP agenda uma busca persistida no ComercialAPP. O mesmo
-acontece no cadastro manual do projeto, na alteração do vínculo da proposta e
-na escolha manual de uma revisão do orçamento (Access ou ComercialAPP).
+acontece no cadastro manual do projeto, na alteração do vínculo da proposta ou
+do CNPJ do cliente e na escolha manual de uma revisão do orçamento (Access ou
+ComercialAPP).
 Salvar outros campos ou repetir um evento não refaz uma importação concluída
 nem desfaz uma revisão escolhida manualmente.
 
@@ -75,18 +76,30 @@ nem permissões da Central de API.
 O ComercialAPP oferece:
 
 - `GET /api/integrations/filtroapp/propostas/:code/revisoes/:revision`:
-  contrato versão 1 com cadastro da proposta, preço de venda, custo previsto,
-  margem, resumo calculado de horas/custos, escopo, levantamento da finalização
-  e metadados dos PDFs.
+  contrato versão 1 (principal) ou 3 (adicional) com cadastro da proposta,
+  preço de venda, custo previsto, margem, resumo calculado de horas/custos,
+  escopo, levantamento da finalização e metadados dos PDFs. O FiltroAPP envia
+  `X-Comercial-Contract: 3` em todas as consultas.
 - `GET /api/integrations/filtroapp/propostas/:code/revisoes/:revision/documentos/:documentId`:
   download autenticado do PDF daquela proposta/revisão.
+- `POST /api/integrations/filtroapp/propostas/:code/revisoes/:revision/recebimento`:
+  confirmação da importação (ver abaixo).
+- `POST /api/integrations/filtroapp/localizacoes`: localização dos endereços de
+  obra e da Sede usada pela Conferência de alocação (até 25 endereços por
+  chamada; contrato em `specs/043-localizacao-ponto-conferencia/contracts/precifica-localizacao.md`).
+  Falha nessa consulta vira aviso na preparação dos locais, sem erro.
 
 A proposta precisa estar finalizada e ter os PDFs comercial e técnico da mesma
-geração, correspondentes ao conteúdo atual. A consulta independe da aprovação
-no CRM. O FiltroAPP verifica código, revisão, CNPJ, vínculo do projeto quando
-informado, tamanho e SHA-256 dos arquivos. Não busca uma revisão diferente
-quando a solicitada estiver ausente. Cada PDF aceita até 10 MB, também sujeito
-ao limite de documentos configurado no FiltroAPP.
+geração, correspondentes ao conteúdo atual. Locação de equipamentos exige só o
+PDF comercial. Venda de equipamentos não integra o acompanhamento: a consulta
+termina como `EXCLUDED` (`COMERCIALAPP_SALE_EXCLUDED`), sem retentativa, e o
+envio direto responde 422. A consulta independe da aprovação no CRM. O
+FiltroAPP verifica código, revisão, CNPJ (o projeto precisa ter CNPJ),
+vínculo do projeto quando informado, tamanho, tipo PDF e SHA-256 dos arquivos.
+Não busca uma revisão diferente quando a solicitada estiver ausente. Cada PDF
+aceita até 10 MB, também sujeito ao limite de documentos configurado no
+FiltroAPP. Cada chamada tem prazo de 15 s; falhas transitórias são repetidas
+no mesmo ciclo antes de contar como tentativa.
 
 Os arquivos ficam no armazenamento local do FiltroAPP, com versões imutáveis
 e acesso pelas permissões existentes do projeto. Aparecem em **Efetivo →
@@ -110,12 +123,15 @@ preservadas; serviços sem unidades ou quantidades seguras ficam como pendência
 na origem do escopo. Sem levantamento estruturado, os PDFs continuam disponíveis
 e o escopo exige conferência manual.
 
-O worker consulta a fila a cada minuto, em lotes de dois projetos, com trava
-compartilhada entre processos. Falhas e documentos ainda indisponíveis geram
-retentativas persistidas de um minuto até uma hora. Uma alteração de revisão
-substitui a solicitação anterior; respostas antigas são descartadas. Projetos
-inativos, excluídos ou encerrados não são importados. A interface informa quando
-os documentos da revisão ainda estão sendo aguardados.
+O worker consulta a fila a cada minuto, em lotes de dois projetos e até cinco
+consultas de propostas adicionais, com trava compartilhada entre processos.
+Falhas e documentos ainda indisponíveis geram retentativas persistidas de um
+minuto até uma hora. Uma alteração de revisão substitui a solicitação anterior;
+respostas antigas são descartadas. Projetos inativos, excluídos, encerrados ou
+com o canal **CRM e propostas comerciais** desligado na distribuição do projeto
+não são importados nem recebem confirmação. A interface informa quando os
+documentos da revisão ainda estão sendo aguardados e, quando o FiltroAPP recusa
+a revisão por regra de negócio, mostra o motivo da recusa.
 
 Para implantar, publique primeiro as rotas do ComercialAPP; aplique a migração
 `20261007190000_commercialapp_proposal_pull` no FiltroAPP e atualize API, worker
@@ -194,18 +210,26 @@ no CI de contribuições. Para executá-lo localmente, configure
 
 ## Receptor de propostas aprovadas no Acompanhamento
 
-Esta branch adiciona uma entrada de serviço isolada do importador Access.
+O FiltroAPP tem uma entrada de serviço isolada do importador Access.
 Configure `COMERCIALAPP_SERVICE_TOKEN` no `backend/.env` do FiltroAPP e use o
 mesmo valor como `FILTROAPP_API_TOKEN` no ComercialAPP. Implante a migração
 `20260929233000_comercialapp_bridge` antes de habilitar a entrega.
 
 `POST /api/acompanhamento/comercial/comercialapp/propostas` exige Bearer token e
-o contrato JSON versão 1 documentado em `comercialAPP/docs/INTEGRACOES.md`.
+o contrato JSON versão 1 documentado em `comercialAPP/docs/INTEGRACOES.md`
+(versão 3 para adicionais, ver [extra escopo](COMERCIALAPP_EXTRA_ESCOPO.md)).
 O receptor valida o projeto, grava proposta/revisão e evento de entrega com
 identificadores únicos. Repetir um evento idêntico não duplica o orçamento.
+Respostas: `201` entrega nova, `200` evento repetido, `400` corpo inválido,
+`401` token inválido, `404` projeto com o canal **CRM e propostas comerciais**
+desligado, `409` evento ou revisão já recebidos com outro conteúdo, `422`
+projeto inexistente/inativo ou venda de equipamentos e `503` sem
+`COMERCIALAPP_SERVICE_TOKEN`.
 `GET /api/acompanhamento/comercial/comercialapp/projetos?busca=...` usa o mesmo
 token e permite ao gestor do Comercial localizar projetos ativos para o fallback
-manual.
+manual: busca de 2 a 100 caracteres no número, nome ou cliente, com até 20
+resultados. `GET /api/acompanhamento/comercial/comercialapp/capabilities`, com
+o mesmo token, informa o contrato aceito (ver extra escopo).
 
 Uma primeira revisão aprovada preenche um orçamento vazio e aparece no
 dashboard. Revisões posteriores ficam em staging; consulte por
@@ -216,7 +240,9 @@ autenticação normal do FiltroAPP; a seleção exige gestor do Acompanhamento.
 Quando já existe orçamento de origem Access, a revisão nova fica em staging e
 a seleção automática não o substitui. O gestor pode escolher a revisão na tela
 do projeto; a interface pede confirmação da troca de origem antes de atualizar
-o orçamento.
+o orçamento (na API, `replaceLegacy: true`; sem ele, a troca responde 409).
+Trocar a principal também responde 409 enquanto houver propostas adicionais
+ativas de outra proposta mãe; remova ou substitua essas contribuições antes.
 
 ## Origem dos dados do projeto e da proposta
 
@@ -258,13 +284,26 @@ propostas recebidas antes desta funcionalidade.
 
 Tubulações usam quantidade × comprimento em metros. A bitola informada em
 polegadas no ComercialAPP é gravada em milímetros para o cálculo de volume e
-volta a polegadas no cronograma (por exemplo, 50,8 mm → 2 pol). Volumes de
-óleo usam litros, sem multiplicar pelos ciclos do circuito. Limpeza química,
-teste hidrostático, flushing e filtragem entram nas categorias acompanhadas
-pelo RDO; serviços sem categoria ou unidade segura aparecem como pendências
-para conferência no editor do cronograma. Flushing primário e secundário no
-mesmo item compõem uma única medição de flushing. Os pesos iniciais das
-categorias são distribuídos igualmente e podem ser editados pelo gestor.
+volta a polegadas no cronograma (por exemplo, 50,8 mm → 2 pol); bitola
+informada em mm permanece em mm. Volumes de óleo usam litros, sem multiplicar
+pelos ciclos do circuito. Limpeza química, teste hidrostático (teste de
+pressão), flushing, filtragem/desidratação e limpeza mecânica (passagem de pig,
+hidrojateamento e limpeza de reservatório) entram nas categorias acompanhadas
+pelo RDO. Boroscopia não tem meta de avanço e não é importada. Serviços orçados
+que não constam da proposta final, ou sem categoria ou unidade segura, aparecem
+como pendências para conferência no editor do cronograma. Flushing primário e
+secundário no mesmo item compõem uma única medição de flushing. Os pesos
+iniciais das categorias são distribuídos igualmente e podem ser editados pelo
+gestor.
+
+Proposta de locação de equipamentos (`locacao_equipamentos`,
+`locacao_hidrojato` ou natureza `equipment_rental`) vira um serviço
+**Locação de equipamentos**, com um item por equipamento e quantidade em dias
+(`LOCACAO/DIA`). Na principal, o projeto passa à categoria **Locação de
+equipamentos**: sem operador nem responsável padrão de relatório, oculto para
+colaboradores e sem exigir assinatura em relatórios de serviço. Proposta mista
+acrescenta a locação ao escopo de serviços. Locação sem equipamentos e dias
+dimensionados fica como pendência.
 
 Itens com `measurementUnit` usam o quantitativo contratado nessa unidade antes
 de qualquer dedução pelo tipo do item. `quantity` é a contagem de itens e as
@@ -302,11 +341,20 @@ O **PrismaCRM** (não o ComercialAPP) cria e atualiza projetos no FiltroAPP pelo
 | `POST /api/webhooks/projects` | **Descontinuado.** Continua funcionando igual, mas responde com `Deprecation` (RFC 9745) e `Link: </api/webhooks/v1/projects>; rel="successor-version"`. Quando a data de desligamento for definida, responde também com `Sunset` (RFC 8594). |
 
 Contrato (sem mudança): corpo JSON validado por `projectIntakeSchema`
-(`lib/projects/project-intake.js`), `Authorization: Bearer <PROJECT_INTAKE_WEBHOOK_TOKEN>`,
-respostas `201 created` / `200 already_exists|updated`, `409` para revisão inferior ou
-dados divergentes, `401` para token ausente ou inválido, `503` se o token não estiver
-configurado, `429` acima de 60 envios por minuto. Documentado em
-`docs/api/openapi.internal.json` (operação marcada `deprecated` no caminho antigo).
+(`lib/projects/project-intake.js`), `Authorization: Bearer <PROJECT_INTAKE_WEBHOOK_TOKEN>`.
+Campos obrigatórios: `code`, `name`, `clientName`, `clientCnpj` (14 dígitos),
+`proposalCode`, `revision` (inteiro; `-1` = sem revisão) e `location`;
+`clientSegment` é opcional. Outros campos, inclusive `contractCode`, são
+recusados. A resposta traz `status`, o projeto e `commercialRevision`, com o
+resultado da seleção automática da revisão do Access (`selected`,
+`already_selected`, `existing_selection_preserved` ou `not_found`).
+Respostas `201 created` / `200 already_exists|updated`, `400` para corpo
+inválido, `404` para projeto existente com o canal **CRM e propostas
+comerciais** desligado, `409` (`PROJECT_CODE_CONFLICT`) para revisão inferior,
+dados divergentes ou projeto excluído, `401` para token ausente ou inválido,
+`503` se o token não estiver configurado, `429` acima de 60 envios por minuto.
+Documentado em `docs/api/openapi.internal.json` (operação marcada `deprecated`
+no caminho antigo).
 
 ### O que muda no PrismaCRM
 

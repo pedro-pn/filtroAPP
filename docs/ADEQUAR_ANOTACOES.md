@@ -1,14 +1,20 @@
 # Adequar anotações para relatório (OpenAI)
 
-Botão **"Adequar para relatório"** nos campos **Atividades do dia** e **Observações** (dos serviços) do RDO. Envia a
+Botão **"Adequar para relatório"** nos textos livres do RDO: **Atividades do dia**, **Observações** dos serviços,
+**Motivo da hora extra** e **Motivo do standby**. Também aparece nos textos editoriais da revisão do Data Book. Envia a
 anotação ao backend, que chama a OpenAI (Responses API) com as instruções do GPT personalizado e devolve o texto adequado.
 O usuário revisa e edita o texto ao lado do original e só o aplica no campo se clicar em **Aplicar ao campo**. Nada é
 salvo automaticamente: o RDO continua sendo salvo pelo fluxo normal.
 
 - **Quem usa:** gestor e coordenador do RDO (`rdo:manager`, `rdo:coordinator`). Colaborador, cliente e os relatórios de
   manutenção/produção não têm o botão.
-- **Onde aparece:** criação do RDO (`NewReportPage`), revisão/edição (`ReportDetailPage`) e Observações dos serviços
-  (`ServiceFields`, inclusive o serviço de inibição).
+- **Onde aparece:**
+  - criação do RDO (`NewReportPage`): Atividades do dia, Motivo da hora extra e Motivo do standby
+    (`NewReportSpecialConditions`);
+  - revisão/edição (`ReportDetailPage`): Atividades do dia e Motivo da hora extra;
+  - Observações dos serviços (`ServiceFields`, inclusive o serviço de inibição);
+  - upload manual de RDO com dados operacionais (`ManualReportOperationalFields`): Motivo do standby;
+  - revisão do Data Book (`DatabookRevisaoForm`): Escopo, Resumo executivo, Destaques de SMS e Considerações finais.
 - **Sem `OPENAI_API_KEY` no servidor**, o botão não aparece.
 
 ## Configuração
@@ -19,6 +25,15 @@ salvo automaticamente: o RDO continua sendo salvo pelo fluxo normal.
 | `OPENAI_MODEL` | `gpt-6-luna` | Modelo. Luna é o mais econômico (US$ 0,10 / 0,50 por 1M tokens). Trocar = mudar a variável e reiniciar. |
 | `OPENAI_REASONING_EFFORT` | `low` | `none`, `minimal`, `low`, `medium`, `high`. `low` funciona em todos os modelos atuais. |
 | `OPENAI_TIMEOUT_MS` | `30000` | Tempo máximo por chamada (o SDK tenta mais 1 vez em falha de rede). |
+| `OPENAI_DAILY_TOKEN_BUDGET` | `1500000` | Teto diário de tokens (entrada + saída) somando todos os usuários. `0` desliga. |
+| `OPENAI_MONTHLY_TOKEN_BUDGET` | `20000000` | Teto mensal de tokens somando todos os usuários. `0` desliga. |
+| `OPENAI_USER_DAILY_CALLS` | `100` | Chamadas por usuário por dia. A adequação e a análise de standby contam separadamente. `0` desliga. |
+| `OPENAI_BUDGET_ALERT_PERCENT` | `80` | Percentual do teto diário/mensal que dispara o e-mail de alerta operacional. |
+| `OPENAI_USD_PER_MILLION_TOKENS` | vazio (`0`) | Opcional: preço médio por 1M de tokens, só para estimar o custo no alerta e no diagnóstico operacional. |
+
+Os tetos ficam contados no banco (dia e mês no horário de Brasília) e sobrevivem a deploys. O uso do dia e do mês aparece
+no diagnóstico operacional (`/operacoes`). O teto no painel da OpenAI continua necessário: este é o controle do lado do
+sistema (`src/lib/abuse/openai-budget.js`).
 
 Depois de configurar, valide a chave e o modelo (sem custo, não gera texto):
 
@@ -26,7 +41,8 @@ Depois de configurar, valide a chave e o modelo (sem custo, não gera texto):
 cd backend && npm run openai:check
 ```
 
-No servidor, as variáveis vão no `.env` do backend e valem no próximo `docker compose up -d` do serviço `backend`.
+No servidor, as variáveis vão no `backend/.env.production` e valem quando o serviço `backend` é recriado (deploy normal
+ou `docker compose -f docker-compose.prod.yml up -d backend`).
 
 ## Instruções do GPT personalizado
 
@@ -62,25 +78,29 @@ Na integração inicial, os arquivos foram usados **sem alteração**. Pontos em
 
 ## Proteções
 
-- **Custo e abuso:** limite de 4.000 caracteres por anotação; 10 adequações por minuto e 100 por dia por usuário; a mesma
-  anotação do mesmo usuário reaproveita o resultado por 10 min (inclusive clique duplo); só por ação explícita, nunca
-  enquanto digita; sem histórico de conversa.
+- **Custo e abuso:** limite de 4.000 caracteres por anotação; 10 adequações por minuto e 100 por dia por usuário
+  (`OPENAI_USER_DAILY_CALLS`); tetos globais diário e mensal de tokens; a mesma anotação do mesmo usuário reaproveita o
+  resultado por 10 min (inclusive clique duplo), sem nova chamada à OpenAI nem consumo do limite diário; só por ação
+  explícita, nunca enquanto digita; sem histórico de conversa.
 - **Dados:** `store: false`, para que a OpenAI não guarde a resposta para consulta posterior (o padrão é guardar por 30
   dias). O usuário vai como `safety_identifier`, em hash. Os logs registram só métricas (`evento`, `modelo`, tokens,
   tempo), nunca o texto.
 - **Aderência:** depois da resposta, o backend compara com o original e avisa na tela, antes de aplicar, se o texto
   adequado tiver números, horários, datas ou códigos que **não estão na anotação**, ou se sumiu uma pessoa citada com
   Sr./Sra. (`aderencia.js`).
-- **Erros padronizados:** timeout (504), limite da OpenAI, chave inválida ou falha de conexão (503), resposta incompleta
-  ou vazia (502). A mensagem ao usuário não traz detalhes internos.
+- **Erros padronizados:** timeout (504), limite da OpenAI, chave inválida, falha de conexão ou adequação desabilitada
+  (503), resposta incompleta ou vazia (502), limite diário do usuário ou teto diário/mensal de tokens atingido (429). A
+  mensagem ao usuário não traz detalhes internos.
 
 ## Custos e erros
 
-Cada adequação registra no log do backend uma linha JSON `{"evento":"anotacao_adequada","modelo":…,"tokensEntrada":…,
-"tokensSaida":…,"ms":…}`, e cada falha registra `{"evento":"anotacao_falhou","codigo":…}`. Para acompanhar no servidor:
+Cada adequação registra no log do backend uma linha JSON `{"evento":"anotacao_adequada","modelo":…,"status":…,
+"tokensEntrada":…,"tokensSaida":…,"tokensRaciocinio":…,"ms":…}`, e cada falha registra
+`{"evento":"anotacao_falhou","codigo":…,"status":…}`. Ao passar de `OPENAI_BUDGET_ALERT_PERCENT` ou atingir um teto, sai
+um e-mail de alerta operacional (um por período e faixa). Para acompanhar no servidor:
 
 ```bash
-docker compose logs backend | grep anotacao_
+docker compose -f docker-compose.prod.yml logs backend | grep anotacao_
 ```
 
 Estimativa com `gpt-6-luna`: instruções e exemplos (~1,5 mil tokens) mais a anotação, e uma saída de ~300 tokens dão
@@ -144,6 +164,11 @@ o desconto do intervalo e limite da jornada.
   atividades foram paralisadas preventivamente", "a equipe permaneceu aguardando a normalização") vêm com
   `continuacao: true`. Elas entram nos trechos e no motivo, mas não somam tempo nem impedem o preenchimento do total.
   O backend só aceita continuação com trecho literal, sem tempo próprio e depois de outra pausa.
+- **Responsabilidade:** a revisão pergunta, de forma obrigatória, se a pausa foi **Por conta do cliente**, **Por nossa
+  conta** ou **Parte de cada** (informando o tempo por nossa conta), já pré-selecionando pela `responsabilidade`
+  sugerida. Só a parte do cliente entra como standby do RDO. A parte por nossa conta fica em
+  `specialConditions.internalStandby`/`internalStandbyDetails`: controle interno, fora do DOCX/PDF e do Data Book e
+  removida das respostas ao perfil cliente (`backend/src/lib/reports/internal-pause.js`).
 - **Total parcial:** se alguma pausa não tem tempo (ex.: "posteriormente… as atividades foram paralisadas", sem
   horário de retorno), o total sugerido soma só as pausas com horário ou duração e a revisão avisa para completar. O
   total só fica vazio quando nenhuma pausa tem tempo. Recibos v1 continuam conferidos pela regra antiga.
@@ -163,7 +188,8 @@ o desconto do intervalo e limite da jornada.
   aplicado antes. Standby alterado à mão depois da sugestão continua valendo como registro manual. Recibos da versão 1
   são conferidos pela chave antiga.
 - **Logs:** `{"evento":"standby_analisado","formato":…,"pausas":…,"tokensEntrada":…}` e
-  `{"evento":"standby_analise_falhou","codigo":…,"status":…,"codigoOpenai":…,"param":…}`, sem o texto. No servidor: `docker compose logs backend | grep standby_`.
+  `{"evento":"standby_analise_falhou","codigo":…,"status":…,"codigoOpenai":…,"param":…}`, sem o texto. No servidor:
+  `docker compose -f docker-compose.prod.yml logs backend | grep standby_`.
 - **Avaliação real:** `cd backend && npm run openai:avaliar-standby -- --confirmar` (11 anotações de teste, uma chamada
   cada, inclusive "queda de energia às 22h57, com restabelecimento às 02h05" e um caso com continuação). Com
   `--comparar`, roda cada caso também com o `json_schema` estrito e mostra acertos e tempo mediano/máximo de cada
@@ -175,15 +201,19 @@ o desconto do intervalo e limite da jornada.
   - `src/lib/anotacoes/` (`adequar.js`, `instrucoes.js`, `aderencia.js`, `instrucoes/*.md`)
   - `src/routes/resources/anotacoes.js` (rota `POST /api/rdo/anotacoes/adequar` e `GET /api/rdo/anotacoes/config`)
   - `src/routes/index.js`, `src/config/env.js`, `.env.example`
+  - Tetos e contagem de uso: `src/lib/abuse/openai-budget.js`, `src/lib/abuse/usage-counters.js`
   - `scripts/check-openai-model.js`, `scripts/avaliar-adequacao.js`, `test/anotacoes.test.js`, `test/env.test.js`
   - `package.json` (dependência `openai` e scripts `openai:check`/`openai:avaliar`/`openai:avaliar-standby`)
   - Standby: `src/lib/anotacoes/standby.js`, `src/routes/resources/standby-analise.js`, `scripts/avaliar-standby.js`,
     `test/standby-analise.test.js`
 - Frontend:
   - `src/components/anotacoes/AdequarAnotacaoButton.tsx` (+ `.css`), `src/hooks/useAdequacaoAnotacao.ts`, `src/api/anotacoes.ts`
-  - Integração em `src/pages/collaborator/NewReportPage.tsx`, `src/pages/ReportDetailPage.tsx` e `src/components/reports/ServiceFields.tsx`
+  - Integração em `src/pages/collaborator/NewReportPage.tsx`, `src/components/reports/NewReportSpecialConditions.tsx`,
+    `src/pages/ReportDetailPage.tsx`, `src/components/reports/ServiceFields.tsx`,
+    `src/components/reports/ManualReportOperationalFields.tsx` e `src/components/databook/DatabookRevisaoForm.tsx`
   - Standby: `src/api/standbyAnalysis.ts`, `src/hooks/useStandbySuggestion.tsx`, `src/utils/standbySuggestion.ts`,
     `src/components/reports/StandbySuggestionReview.tsx`, `test/rdo-standby-suggestion.test.mjs`
   - `test/adequar-anotacao.test.mjs`, `test/browser/adequar-anotacao.{html,tsx}`
 
-Banco de dados: **sem alteração.**
+Banco de dados: a adequação e a análise de standby não gravam anotações nem resultados. Só os tetos de uso são contados
+na tabela `UsageCounter` (compartilhada com a detecção de abuso).

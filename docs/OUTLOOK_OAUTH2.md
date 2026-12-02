@@ -37,7 +37,7 @@ a função será concedida de forma limitada diretamente no Exchange.
 
 O valor aparece apenas uma vez. Não use o campo **Secret ID**, não coloque o segredo
 no Git e programe sua rotação antes do vencimento. Depois da rotação, basta atualizar
-a variável no servidor e reiniciar o backend.
+a variável no servidor e recriar o backend e o worker (comando na seção 5).
 
 ## 3. Copiar o Object ID correto
 
@@ -160,10 +160,19 @@ SMTP_TEST_DEST="seu-email@suaempresa.com.br"
 `SMTP_FROM` igual ao de `SMTP_USER`, a menos que o administrador tenha concedido uma
 permissão de envio adicional.
 
-Reinicie o backend para carregar as variáveis novas. Na instalação Docker de produção:
+Sem `SMTP_AUTH_MODE`, o backend usa `oauth2` sempre que alguma variável
+`MICROSOFT_*` estiver preenchida (senão, `password` com `SMTP_PASS`). O token é pedido
+a `login.microsoftonline.com` e reaproveitado até perto de vencer. O mesmo SMTP envia
+os e-mails de relatório, os avisos dos jobs, os alertas operacionais
+(`OPERATIONS_ALERT_EMAILS`) e os códigos da verificação em duas etapas. Com
+`SEND_CLIENT_EMAILS=false`, nenhum desses e-mails sai.
+
+Recrie o backend e o worker para carregar as variáveis novas (os dois enviam e-mail).
+Na instalação Docker de produção:
 
 ```bash
-docker compose -f docker-compose.prod.yml up -d --force-recreate backend
+docker compose --env-file backend/.env.production -f docker-compose.prod.yml \
+  up -d --no-deps --force-recreate backend worker
 ```
 
 ## 6. Testar
@@ -174,7 +183,14 @@ Dentro do diretório `backend`, execute:
 node scripts/test-email.js
 ```
 
-O script primeiro valida a autenticação SMTP/XOAUTH2 e depois envia uma mensagem para
+Na instalação Docker de produção, rode no servidor:
+
+```bash
+docker compose --env-file backend/.env.production -f docker-compose.prod.yml \
+  exec backend node scripts/test-email.js
+```
+
+O teste usa o transporte SMTP direto: envia mesmo com `SEND_CLIENT_EMAILS=false`. O script primeiro valida a autenticação SMTP/XOAUTH2 e depois envia uma mensagem para
 `SMTP_TEST_DEST`. Erros `invalid_client`/`AADSTS` indicam tenant, client ID ou segredo;
 erros SMTP `535` normalmente indicam autorização RBAC, propagação, caixa fora do grupo
 ou SMTP autenticado desabilitado.

@@ -1,12 +1,18 @@
 # Horas previstas no acompanhamento
 
-O cronograma, os cards e os detalhes (inclusive agrupamentos) usam a mesma previsão efetiva. A fonte comercial é o `rawRow` de `CommercialProposal`, importado do Access; a revisão usada é a selecionada em `ProjectBudget.version = 1`, acrescida das propostas de `ProjectAdditionalProposal`. Revisões mais novas não selecionadas não substituem a vigente.
+O cronograma, os cards e os detalhes (inclusive agrupamentos) usam a mesma previsão efetiva. A revisão usada é a selecionada em `ProjectBudget.version = 1`, acrescida das propostas adicionais ativas de `ProjectAdditionalProposal` (Access ou ComercialAPP) que mantêm marcada a inclusão **Horas previstas (normais e extras)**. Revisões mais novas não selecionadas não substituem a vigente.
+
+Proposta do Access (`rawRow` de `CommercialProposal`):
 
 - Horas normais: `hh_util_diurno + hh_util_noturno`.
 - Horas extras: `hh_util_extra_diurno + hh_util_extra_noturno + hh_sab_diurno + hh_sab_noturno + hh_dom_diurno + hh_dom_noturno`.
 - `hh_total` valida a soma, com tolerância de 0,01 h. As horas já são totais da equipe, sem multiplicação por colaborador.
 
+Revisão do ComercialAPP: `estimateSummary.hours` da revisão selecionada (`normal`, `overtime` e `total`), com tolerância de 0,02 h na soma. Sem `estimateSummary`, a revisão não tem horas comerciais.
+
 Quando todas as propostas selecionadas têm total positivo e detalhamento válido, as horas comerciais são usadas automaticamente. Total ausente ou zerado não representa uma previsão útil e mantém o cadastro manual disponível. Dados negativos, componentes ausentes, total inconsistente ou adicionais incompletos não substituem a previsão manual; o cronograma informa o problema. Não se soma uma previsão comercial parcial ao total manual, evitando duplicidade e subestimação.
+
+Enquanto as horas comerciais estiverem em uso, o cronograma não aceita edição das horas manuais (HTTP 409). Quando o **Percentual da proposta considerado** é menor que 100%, o cadastro e a comparação usam os valores integrais; os indicadores consideram esse percentual das horas.
 
 ## Divergências
 
@@ -20,7 +26,7 @@ A pendência aparece no card/detalhe do projeto e no topo do cronograma, com ata
 
 A decisão é salva imediatamente, identificando usuário, data, valores e assinatura dos dados conferidos em `Project.plannedHoursResolution`. Ela vale somente para aquele conjunto de propostas e horas. Uma mudança nesses dados volta a ser comparada e pode reabrir a pendência. Alterações irrelevantes em outros campos comerciais e novas importações idênticas não a reabrem.
 
-O cronograma verifica atualizações ao retornar à aba, ao reconectar e após mutações relacionadas. Alterações locais ainda não salvas são preservadas. Tentativas de salvar ou resolver usando uma versão antiga das horas recebem HTTP 409 e pedem atualização. O endpoint de resolução exige a mesma permissão de gestor que a edição do cronograma.
+O cronograma verifica atualizações ao retornar à aba, ao reconectar e após mutações relacionadas. Alterações locais ainda não salvas são preservadas. Tentativas de salvar ou resolver usando uma versão antiga das horas recebem HTTP 409 e pedem atualização. A resolução usa `POST /api/acompanhamento/comercial/projetos/:projectId/horas-previstas/resolver`, com `{ "choice": "COMMERCIAL" | "MANUAL", "fingerprint": "<hoursPlan.fingerprint>" }`, e exige gestor do Acompanhamento, como a edição das horas no escopo previsto.
 
 ## Publicação e verificação
 

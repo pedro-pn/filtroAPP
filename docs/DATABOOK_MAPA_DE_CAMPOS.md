@@ -23,7 +23,7 @@ referência em todas as páginas, e o JSON valida contra `schema.json`.
 
 Tabela única `Report` (`reportType`, `sequenceNumber` por projeto+tipo, `reportDate`, `projectId`).
 O RDO tem N `ReportService` (`serviceType`, `extraData` JSON, `finalized`, `startTime`, `endTime`, `equipmentId`).
-Cada serviço **finalizado** do RDO gera um relatório derivado (`derivedReportTypesForService`, `routes/resources/reports.js:3770`):
+Cada serviço **finalizado** do RDO gera um relatório derivado (`derivedReportTypesForService` em `routes/resources/reports.js`):
 
 | `serviceType` (RDO) | Relatório derivado | Gerador | Fotos (rótulos de upload) |
 |---|---|---|---|
@@ -40,8 +40,8 @@ O relatório derivado guarda uma cópia do serviço em `specialConditions.servic
 (`resolvedUnits`, `resolvedManometers`, `resolvedCounter`, `__leaderSnapshot`).
 
 **Vínculo explícito serviço ↔ relatório:** `specialConditions.serviceLinkKey` / `serviceId` /
-`serviceData.__serviceLinkKey` / `__sourceServiceId` / `__ongoingKey` (`existingDerivedReportLinkKeys`,
-`reports.js:4606`). O mapper usa esse vínculo primeiro e só cai para data+tags e depois só data quando ele faltar.
+`serviceData.__serviceLinkKey` / `__sourceServiceId` / `__ongoingKey` (`existingDerivedReportLinkKeys`
+em `reports.js`). O mapper usa esse vínculo primeiro e só cai para data+tags e depois só data quando ele faltar.
 
 Um serviço "Em andamento" (`finalized = false`) continua no RDO seguinte com a mesma `__ongoingKey`. Isso
 explica o mesmo serviço aparecer em dois dias, e o relatório derivado só nasce no dia em que ele é finalizado.

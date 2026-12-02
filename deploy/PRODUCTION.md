@@ -1,26 +1,37 @@
 # Produção
 
-Este repositório agora tem o esqueleto inicial de produção:
+A stack de produção é definida por:
 
-- `docker-compose.prod.yml`
-- `backend/Dockerfile`
-- `deploy/nginx/Dockerfile`
-- `backend/.env.production`
-- `deploy/nginx/default.conf`
+- `docker-compose.prod.yml` (serviços `postgres`, `migrate`, `backend`, `worker` e `nginx`)
+- `backend/Dockerfile` (imagem de `migrate`, `backend` e `worker`)
+- `deploy/nginx/Dockerfile` e `deploy/nginx/default.conf`
+- `backend/.env.production`, que fica só no servidor, fora do Git (modelo em `backend/.env.example`)
 
 ## O que já está pronto
 
 - PostgreSQL isolado na rede interna Docker
+- Serviço one-shot `migrate`, que aplica as migrations e termina antes de backend e worker subirem
 - Backend sem porta exposta diretamente ao host
 - Worker de jobs recorrentes separado do processo HTTP
 - Nginx HTTP interno, conectado ao proxy externo pela rede `proxy-net`
-- Volumes nomeados para banco, relatórios, assets e certificados
+- Volumes nomeados externos: `filtrovali_pgdata` (banco), `filtrovali_relatorios`
+  (relatórios e anexos) e `filtrovali_certs`/`filtrovali_certbot_www` (legado do Certbot,
+  veja "Certificado")
 - Frontend React compilado no build da imagem do nginx
-- SPA React servida pelo nginx, com proxy para `/api`, `/assets`, `/uploads` e `/relatorios`
+- SPA React servida pelo nginx, com proxy para `/api`, `/health`, `/uploads`,
+  `/relatorios` e `/certificados-calibracao`; `/assets` sai primeiro da imagem do nginx
+  e, se o arquivo não estiver lá, do backend
 
-Na homologação atual, os assets padrão da aplicação são servidos da própria
-imagem do backend. Por isso o `docker-compose.prod.yml` não monta um volume
-separado em `/data/assets`.
+Os assets padrão (`backend/assets`) vão dentro das imagens: o nginx os copia para
+`/usr/share/nginx/html/assets` e o backend os lê de `ASSETS_DIR`. Por isso o
+`docker-compose.prod.yml` não monta um volume separado em `/data/assets`.
+
+O nginx aceita corpo de até **270 MB** por requisição (`client_max_body_size`), porque
+PDFs de assinatura avulsa de até 200 MB chegam em base64 no JSON, e espera o backend
+por até 75 s (`proxy_read_timeout`). Cada rota do backend tem o próprio limite, menor:
+por exemplo, 200 MB para o PDF de assinatura avulsa (`ASSINATURAS_MAX_PDF_MB`), 50 MB
+para o PDF de RDO enviado à mão, 20 MB para documentos do projeto
+(`PROJECT_DOCUMENT_MAX_MB`) e 1 MB para o JSON comum.
 
 ## Proxy compartilhado e TLS
 
@@ -43,7 +54,10 @@ O cutover para React em produção é feito pelo nginx:
 - `deploy/nginx/Dockerfile` compila `frontend/` com `npm run build`
 - o resultado de `frontend/dist` é copiado para `/usr/share/nginx/html`
 - `deploy/nginx/default.conf` usa `try_files` para rotas da SPA
-- chamadas `/api`, arquivos `/assets`, `/uploads` e `/relatorios` continuam no backend
+- `/api`, `/health`, `/uploads`, `/relatorios` e `/certificados-calibracao` vão para o
+  backend; `/assets` tenta o arquivo da imagem e cai no backend se ele não existir
+- o build grava `app-version.json` com o commit (`APP_GIT_SHA`); o app aberto o consulta
+  para avisar que há versão nova
 
 ## Modo manutenção
 
@@ -94,6 +108,9 @@ app.filtrovali.com.br {
 O método antigo (rebuild do nginx com `VITE_MAINTENANCE_MODE=true`) continua
 funcionando, mas troca a imagem no ar; prefira o flag acima.
 
+O CI confere esse comportamento num nginx descartável (`deploy/test-nginx-maintenance.py`)
+e o `/nginx-health` em `deploy/test-nginx-health.py`.
+
 ## Conversão DOCX -> PDF em produção
 
 O backend agora suporta dois caminhos:
@@ -102,19 +119,21 @@ O backend agora suporta dois caminhos:
 - Linux: LibreOffice headless (`soffice`)
 
 No container de produção, o `Dockerfile` já instala `LibreOffice Writer`
-e o exemplo de ambiente define:
+e o exemplo de ambiente (`backend/.env.example`) define:
 
 ```env
-LIBREOFFICE_BINARY=/usr/bin/soffice
+LIBREOFFICE_BINARY="soffice"
 ```
 
-Isso remove o bloqueio principal que existia para o `P3`.
+O binário está no `PATH` da imagem; `/usr/bin/soffice` também funciona. A conversão
+tem prazo de `DOCX_TO_PDF_TIMEOUT_MS` (padrão 60000). O caminho do Word só vale para
+desenvolvimento local em Windows.
 
-## Caminho recomendado
+## Validação dos PDFs
 
-1. Validar a stack Docker em um ambiente de homologação
-2. Confirmar que os PDFs gerados no Linux mantêm a formatação esperada
-3. Só então subir a stack final no Windows Server com WSL2
+Produção roda essa stack Docker numa VPS Linux. Quando um modelo DOCX ou a geração
+de PDF mudar, confira em homologação ([STAGING.md](STAGING.md)) se os PDFs gerados
+pelo LibreOffice mantêm a formatação esperada antes de publicar.
 
 ## Subida em produção
 
@@ -146,15 +165,22 @@ docker compose --env-file backend/.env.production -f docker-compose.prod.yml exe
      `VITE_ERROR_TRACKING_ENABLED` e, se necessário, `VITE_ERROR_TRACKING_ENDPOINT`
      antes do build da imagem `nginx`.
 2. Garantir que o Compose receba `POSTGRES_PASSWORD`. Use `--env-file backend/.env.production` nos comandos abaixo ou mantenha um `.env` na raiz do projeto no servidor com essa variável.
-3. Garantir que o diretório de status operacional exista no host:
+3. Garantir que o diretório de status operacional, os volumes externos e a rede
+   do proxy existam no host (num servidor novo, o Compose recusa subir sem eles):
 
 ```bash
 mkdir -p /root/backups/filtrovali/status
+for v in filtrovali_pgdata filtrovali_relatorios filtrovali_certs filtrovali_certbot_www; do
+  docker volume inspect "$v" >/dev/null 2>&1 || docker volume create "$v"
+done
+docker network inspect proxy-net >/dev/null 2>&1 || docker network create proxy-net
 ```
 
-O `docker-compose.prod.yml` monta esse diretório em `/ops-status:ro` no backend
-por padrão. Para usar outro caminho no host, defina `OPERATIONS_STATUS_DIR` no
-env-file usado pelo Compose.
+O `docker-compose.prod.yml` monta esse diretório em `/ops-status:ro` no backend e no
+worker por padrão. Para usar outro caminho no host, defina `OPERATIONS_STATUS_DIR` no
+env-file usado pelo Compose. A pasta do flag de manutenção
+(`/root/backups/filtrovali/maintenance`, ou `MAINTENANCE_DIR`) é montada no nginx da
+mesma forma.
 
 4. Buildar as imagens sem iniciar o backend. O serviço `migrate` aplica as
    migrations antes de o backend subir, então nada além do Postgres deve subir antes
@@ -241,8 +267,9 @@ Se o `migrate` falhar, veja o motivo com
 `docker compose --env-file backend/.env.production -f docker-compose.prod.yml logs migrate`.
 Backend e worker continuam na versão anterior até a migration passar.
 
-Para deploys futuros que não adicionem índices grandes, o fluxo normal pode voltar a
-ser:
+Para deploys futuros que não adicionem índices grandes, o fluxo normal é
+`deploy/deploy-prod.sh` (seção seguinte). O equivalente manual, sem marcação por
+commit nem volta automática, é:
 
 ```bash
 docker compose --env-file backend/.env.production -f docker-compose.prod.yml up -d --build
@@ -266,8 +293,8 @@ O que o script faz, em ordem:
 1. recusa checkout com arquivo rastreado alterado (o que vai ao ar precisa estar no Git);
 2. lê o commit em execução (`APP_GIT_SHA` gravado na imagem) e marca as imagens
    em execução como `:previous`;
-3. builda backend, worker e nginx com `APP_GIT_SHA=<sha de HEAD>`; se o build
-   falhar, nada muda;
+3. builda `migrate`, backend, worker e nginx com `APP_GIT_SHA=<sha de HEAD>`; se o
+   build falhar, nada muda;
 4. faz um dump só do banco em `/root/backups/filtrovali/pre-deploy` (mantém 3);
 5. liga a página de manutenção se houver migration pendente (veja "Modo
    manutenção") e roda `docker compose up -d --wait` (migrations antes do backend);
@@ -280,7 +307,10 @@ O que o script faz, em ordem:
 
 Depois de um deploy ou de uma volta, `:latest` aponta para o que está no ar; por
 isso `docker compose ... up -d backend` sem `APP_GIT_SHA` continua subindo a versão
-certa. O script mantém as 5 imagens de commit mais recentes (`KEEP_IMAGES`).
+certa. O script mantém as 5 imagens de commit mais recentes (`KEEP_IMAGES`). Um
+deploy bem-sucedido grava o commit em `/root/backups/filtrovali/deploy/current-sha`.
+Só um deploy roda por vez: um segundo `deploy-prod.sh` encontra a trava
+(`deploy.lock`, na mesma pasta) e sai com "outro deploy está em andamento".
 
 Volta manual:
 
@@ -545,17 +575,79 @@ em GET/downloads) e imagens remotas do PDF de relatório
 imagem). Conecta RH, ComercialAPP, PontoMais, OpenAI e o token OAuth2 do SMTP
 já tinham prazo próprio.
 
+## Worker e jobs recorrentes
+
+O serviço `worker` (`node src/worker.js`) roda todos os jobs; a API não roda nenhum
+(`BACKGROUND_JOBS_IN_API=false` no Compose). Os jobs agendados gravam cada execução
+em `JobRun` e usam uma trava em `JobLock` para não rodar duas vezes ao mesmo tempo;
+as três filas (pós-aprovação, e-mails de relatório e Data Book) reservam item a item.
+
+| Job (nome em `JobRun`) ou fila | Frequência | Liga quando |
+|---|---|---|
+| fila de pós-aprovação de RDO (`ReportApprovalPostProcessingJob`) | 10 s | sempre |
+| fila `ReportEmailJob` (e-mails de assinatura e liberação) | 10 s | sempre; com `SEND_CLIENT_EMAILS=false` as tarefas ficam pendentes |
+| fila do Data Book | 10 s | sempre |
+| `assinaturas:finalization` e `assinaturas:file-purge` | 1 min | sempre |
+| convites e avisos de conclusão das assinaturas avulsas | 5 min | sempre |
+| `commercialapp-proposal-sync` (PDFs e escopo do ComercialAPP) | 1 min | `COMERCIALAPP_API_URL` e `COMERCIALAPP_SERVICE_TOKEN` |
+| `conecta-rh` | 5 min | `CONECTA_RH_COMPANY_ID` |
+| `pontomais-sync` (inclui a manutenção diária das batidas) | 15 min | `PONTOMAIS_API_TOKEN` |
+| `legacy-zapsign-reconciliation` | 15 min | sempre; sem credenciais ZapSign, só registra o aviso |
+| `project-workflow-email-alerts` (Efetivo) | 30 min, numa janela do dia | sempre |
+| `survey-reminders`, `signature-reminders`, `monthly-allocation-report` | 1 h | sempre |
+| `calibration-reminders` | 1 h; envia só entre 9h e 10h de Brasília | sempre |
+| `omie-sync` | `OMIE_SYNC_INTERVAL_MINUTES` (padrão 360) | `OMIE_SYNC_ENABLED=true` e credenciais Omie |
+| `operational-alert-check` | `OPERATIONS_ALERT_INTERVAL_MS` (padrão 1 h) | `OPERATIONS_ALERT_JOB_ENABLED=true` |
+| retenção de dados (`DataRetentionRun`) | na subida do worker e a cada 24 h | `DATA_RETENTION_JOB_ENABLED=true` |
+
+Na subida, o worker também sincroniza o catálogo do romaneio e passa a recarregar as
+regras de visibilidade do Efetivo a cada 5 s. As falhas de job saem por e-mail e
+webhook (veja "Alertas por e-mail").
+
+**Healthcheck do worker.** O worker grava a cada 15 s um arquivo de progresso
+(`WORKER_HEALTH_FILE`, padrão `/tmp/filtro-worker-health.json`), e
+`scripts/check-worker-health.js` o confere. O container fica `unhealthy` quando o
+arquivo tem mais de 45 s, quando uma tarefa passa do próprio prazo ou quando, depois dos
+primeiros 2 min, nenhuma rodada termina em 2 min. O Docker não reinicia container
+`unhealthy`; o `deploy-prod.sh` exige `healthy` na conferência. Para ver o motivo
+(rode no servidor):
+
+```bash
+docker compose --env-file backend/.env.production -f docker-compose.prod.yml exec -T worker \
+  node scripts/check-worker-health.js
+```
+
 ## Observabilidade operacional
 
-O backend expõe `GET /api/operations/status` para administradores. O endpoint
-mostra:
+O backend expõe `GET /api/operations/status` só para contas ADMIN. A tela é o módulo
+**Sincronizações** do hub (`/operacoes`), chamado nesta documentação de painel de
+Operações. Ela se atualiza a cada minuto e mostra:
 
-- últimos jobs recorrentes e locks ativos;
-- fila de pós-processamento de aprovação;
-- retenção de dados;
-- último backup e último restore/teste, quando os arquivos de status estiverem
-  montados no container;
-- estado do rastreamento de erros e do job de alertas.
+- status geral e a lista de pontos de atenção (`problems`);
+- "Deploy, backups e restauração": último deploy, backup local, cópia externa (B2) e
+  último teste de restauração, lidos dos arquivos de status montados em `/ops-status`;
+- "Abuso e custo": sinais de abuso da janela atual e uso da OpenAI no dia e no mês;
+- "Sincronizações e recebimentos": Omie por escopo, último recebimento do banco
+  comercial e uso do caminho antigo do webhook do PrismaCRM;
+- "Rotinas e monitoramento": os jobs recorrentes com a última execução, as travas
+  ativas, a configuração dos alertas (e-mail, webhook, intervalo, repetição) e do
+  rastreamento de erros;
+- "Privacidade (LGPD)": as exceções da retenção (veja "Retenção LGPD").
+
+A resposta também traz a fila de pós-processamento de aprovação, a última retenção
+de dados e o papel do banco em uso. Vira ponto de atenção: job com falha, travado ou
+sem execução recente, fila de aprovação com falha, retenção com falha, backup/cópia
+externa/restore com falha, velho ou ausente (quando obrigatório), deploy com
+`FAILURE`/`ROLLED_BACK`, Omie com erro, recebimento comercial com erro ou parcial, API
+com papel de dono (com `OPERATIONS_REQUIRE_RESTRICTED_DB_ROLE=true`), abuso e uso da
+OpenAI acima do alerta.
+
+As outras rotas de `/api/operations`:
+
+- `POST /api/operations/client-errors`: pública, recebe erros do navegador (até 60 por
+  minuto) e os repassa só ao webhook de rastreamento; responde 202;
+- `GET` e `PUT /api/operations/retention-holds`: só ADMIN, listam e gravam as exceções
+  da retenção LGPD.
 
 Configuração recomendada em produção:
 
@@ -563,12 +655,17 @@ Configuração recomendada em produção:
 OPERATIONS_BACKUP_STATUS_FILE=/ops-status/backup-latest.json
 OPERATIONS_RESTORE_STATUS_FILE=/ops-status/restore-latest.json
 OPERATIONS_REQUIRE_BACKUP_STATUS=true
+# false no deploy inicial; true depois do primeiro ensaio de restauração (produção já usa true).
 OPERATIONS_REQUIRE_RESTORE_STATUS=false
 OPERATIONS_BACKUP_MAX_AGE_HOURS=26
 OPERATIONS_RESTORE_MAX_AGE_DAYS=35
 # Cópia externa (B2), separada do backup local (deploy/BACKUP.md).
+# OPERATIONS_OFFSITE_BACKUP_STATUS_FILE já vem com /ops-status/offsite-latest.json.
 OPERATIONS_OFFSITE_BACKUP_MAX_AGE_HOURS=26
 OPERATIONS_REQUIRE_OFFSITE_BACKUP_STATUS=true
+# Deploy: OPERATIONS_DEPLOY_STATUS_FILE já vem com /ops-status/deploy-latest.json.
+# Depois de ativar o papel restrito (seção "Papel restrito do banco"):
+OPERATIONS_REQUIRE_RESTRICTED_DB_ROLE=true
 OPERATIONS_ALERT_JOB_ENABLED=true
 OPERATIONS_ALERT_INTERVAL_MS=3600000
 OPERATIONS_ALERT_EMAILS=ti@empresa.example,responsavel@empresa.example
@@ -585,8 +682,8 @@ VITE_ERROR_TRACKING_ENDPOINT=
 ### Logs centralizados
 
 Os logs de todos os contêineres vão para o Grafana Cloud (14 dias, com máscara de dado pessoal) e
-cada contêiner guarda no máximo 100 MB no servidor. Ativação, buscas e problemas comuns em
-[LOGS.md](LOGS.md).
+cada contêiner guarda no máximo 100 MB no servidor. Ativação, buscas, o painel "filtroAPP —
+saúde" (`deploy/logs/painel-saude.json`) e problemas comuns em [LOGS.md](LOGS.md).
 
 ### Alertas por e-mail
 
@@ -596,8 +693,15 @@ pelo mesmo SMTP/OAuth2 dos demais e-mails do sistema para:
 - erros HTTP 5xx, `unhandledRejection` e exceções não tratadas da API e do worker;
 - falhas de jobs recorrentes (com o banco fora do ar, as falhas de todos os jobs
   viram um único alerta);
-- o job `operational-alert-check` (backup com falha ou velho, restore, jobs
-  parados, Omie, banco comercial), quando `OPERATIONS_ALERT_JOB_ENABLED=true`.
+- o job `operational-alert-check`, quando `OPERATIONS_ALERT_JOB_ENABLED=true`: ele
+  consulta o mesmo status do painel e avisa qualquer ponto de atenção (backup local
+  ou externo com falha ou velho, restore, deploy com falha ou volta, jobs parados ou
+  com falha, Omie, banco comercial, papel do banco, abuso e teto da OpenAI).
+
+Os e-mails saem em HTML com versão em texto e, com `APP_URL` definido, trazem o link do
+painel (`<APP_URL>/operacoes`). Com `OPERATIONS_ALERT_WEBHOOK_URL`, o status também vai
+em JSON para o webhook; com `ERROR_TRACKING_WEBHOOK_URL`, cada erro vai para o webhook
+de rastreamento, sem controle de repetição. Os dois webhooks têm prazo de 5 s.
 
 Controle de repetição:
 
@@ -641,8 +745,9 @@ Se o endpoint padrão `/api/operations/client-errors` não for usado, defina
 `VITE_ERROR_TRACKING_ENDPOINT`.
 
 Os scripts `deploy/backup-prod.sh`, `deploy/restore-prod.sh` e
-`deploy/restore-drill.sh` escrevem os arquivos de status. O compose de produção já monta
-`${OPERATIONS_STATUS_DIR:-/root/backups/filtrovali/status}` no backend em
+`deploy/restore-drill.sh` escrevem os arquivos de status, e o `deploy/deploy-prod.sh`
+escreve `deploy-latest.json`. O compose de produção já monta
+`${OPERATIONS_STATUS_DIR:-/root/backups/filtrovali/status}` no backend e no worker em
 `/ops-status:ro`; a tarefa manual é criar esse diretório no host e preencher as
 variáveis no env-file de produção.
 
@@ -828,8 +933,10 @@ docker compose --env-file backend/.env.production -f docker-compose.prod.yml exe
 ```
 
 Exceções (projeto com contrato que exige guarda maior, colaborador com processo): marque no painel de Operações, seção
-"Privacidade (LGPD)", pelo código do projeto ou do colaborador, com o motivo. Alternativa por SQL (rode no servidor,
-como dono do banco):
+"Privacidade (LGPD)", pelo código do projeto ou do colaborador, com o motivo (mínimo de 3 caracteres). A tela usa
+`GET`/`PUT /api/operations/retention-holds` (só ADMIN); o `PUT` recebe
+`{"kind": "project" | "collaborator", "code": "...", "hold": true | false, "reason": "..."}`, devolve 404 para código
+inexistente e, com `hold: false`, remove a exceção. Alternativa por SQL (rode no servidor, como dono do banco):
 
 ```bash
 docker compose --env-file backend/.env.production -f docker-compose.prod.yml exec -T postgres \
@@ -876,10 +983,16 @@ mesma exceção, só na cópia descartável.
 
 ## Certificado
 
-O `nginx` já está preparado para servir o domínio principal
-`app.filtrovali.com.br` e redirecionar o domínio legado
-`relatorios.filtrovali.com.br` para ele. Emita/renove o certificado com os
-dois nomes antes do `443` ficar operacional.
+O TLS e o domínio legado ficam no Caddy do `infra-proxy`, não neste nginx (que atende
+qualquer nome em HTTP, `server_name _`). O Caddy emite e renova os certificados de
+`app.filtrovali.com.br` e `relatorios.filtrovali.com.br`; o domínio legado redireciona
+para o principal ([INFRA-PROXY.md](INFRA-PROXY.md)). Certificado vencido ou sem
+renovar: veja os logs do Caddy (`docker logs --since 1h infra-proxy-caddy`) e o
+`RUNBOOK.md` do `infra-proxy`.
+
+Os volumes `filtrovali_certs` e `filtrovali_certbot_www` são da época do Certbot. O
+Compose ainda os monta no nginx (por isso precisam existir), mas o `default.conf`
+atual não os usa; o backup continua arquivando `filtrovali_certs`.
 
 ## Backup
 
@@ -896,6 +1009,8 @@ carrega `/root/.config/filtroapp-backup/env` e chama `deploy/backup-prod.sh`.
 Cada execução completa inclui dump PostgreSQL, relatórios, certificados, o
 volume de dados do Caddy e checksums. Os arquivos de ambiente e o Caddyfile
 precisam ser recuperados separadamente do cofre/configuração da infraestrutura.
+Toda execução grava `status/backup-latest.json`; diário e mensal gravam também
+`status/offsite-latest.json`, que o painel usa para o cartão "Cópia externa (B2)".
 
 A rotina local mantém até duas pastas com timestamp após sucesso; diário e
 mensal deixam somente a pasta da própria execução no host após upload

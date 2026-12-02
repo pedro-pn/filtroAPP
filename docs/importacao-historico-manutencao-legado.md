@@ -41,6 +41,9 @@ O comando baixa cada ID somente uma vez, preserva os metadados em
 dos comandos de simulação e aplicação; as fotos ausentes serão apenas listadas
 como avisos e os PDFs continuarão sendo importados.
 
+Outras opções do download: `--concurrency <n>` (de 1 a 10; padrão 5) e
+`--overwrite`, que baixa de novo os arquivos já indexados.
+
 Se for mais conveniente baixar em uma estação com acesso ao Google e depois
 enviar um único diretório ao servidor:
 
@@ -68,7 +71,8 @@ npm run import:legacy-maintenance -- \
   --require-photos
 ```
 
-O comando usa `DATABASE_URL` e `REPORTS_DIR` já configurados no ambiente. A
+O comando usa `DATABASE_URL` e `REPORTS_DIR` (ou `UPLOAD_DIR`) já configurados
+no ambiente; `--database-url` e `--reports-dir` substituem esses valores. A
 simulação não altera banco ou arquivos. Aplique somente quando o resumo mostrar
 `pronto=sim` e os seguintes totais:
 
@@ -89,6 +93,10 @@ npm run import:legacy-maintenance -- \
 
 O argumento `--equipment-alias` pode ser repetido.
 
+Um PDF ausente ou inválido bloqueia a aplicação. `--allow-missing-documents`
+transforma esse bloqueio em aviso e importa a manutenção sem o PDF; não é
+recomendado.
+
 ## 3. Aplicar
 
 Faça o backup habitual do banco e do volume de relatórios. Repita exatamente a
@@ -102,7 +110,11 @@ npm run import:legacy-maintenance -- \
   --apply
 ```
 
-Os registros entram como aprovados e avulsos, sem distinção visual de origem.
+Os registros entram como aprovados e avulsos, sem marcador próprio de origem.
+Ao abrir a manutenção, a observação da revisão mostra `Importado do controle
+legado. Planilha: ...`. Para registrar quem importou, informe `--actor-user-id <id>`
+de um usuário existente; sem ele, a manutenção fica sem autor e o histórico de
+revisão registra `Importação do controle legado`.
 Os serviços mantêm o texto histórico e são associados aos itens atuais quando
 os nomes coincidem. Os arquivos são gravados pelo mecanismo existente em
 `Equipamentos/Manutenções/<TAG>` e cada PDF aparece no histórico do equipamento.

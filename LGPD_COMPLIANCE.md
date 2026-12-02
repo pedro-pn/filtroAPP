@@ -16,6 +16,11 @@ O NewRDO é um SaaS B2B de gestão de relatórios diários de obras (RDO) com m�
 - **Motoristas** — dados registrados em romaneios
 - **Destinatários de notificação** — e-mails de romaneio
 
+> **Atualização (2026-12-02):** depois desta análise entraram o módulo Assinaturas Avulsas (PDFs enviados por
+> usuários internos e signatários externos), a verificação em duas etapas por e-mail, o Efetivo com Conecta RH e
+> Ponto Mais (inclusive o GPS das batidas), a IA da OpenAI e os logs no Grafana Cloud; a assinatura de RDO pela ZapSign
+> ficou só como legado. O inventário por operação, atualizado, está em `LGPD_ROPA.md`.
+
 ---
 
 ## 2. Inventário de Dados Pessoais (Mapeamento)
@@ -45,6 +50,13 @@ O NewRDO é um SaaS B2B de gestão de relatórios diários de obras (RDO) com m�
 | `SatisfactionSurvey` | `submittedIp`, `submittedUserAgent` | No envio da pesquisa | Banco de dados |
 | `ReportAuditLog` | `ipAddress`, `userAgent` | Em ações de auditoria do relatório | Banco de dados |
 | `PontoPunchLocation` | `latitude`, `longitude`, `accuracyM`, `detectedAddress`, `declaredAddress`, `city` | Na sincronização com o VR Ponto Mais (GPS de cada batida) | Banco de dados; coordenada e endereços expurgados após 90 dias, ficam cidade e `retainedSummary` (local casado e distância) |
+| `SignatureDocumentSigner` | `ipAddress`, `userAgent` | Na assinatura de documento avulso | Banco de dados, página de evidências do PDF final |
+| `SignatureDocumentAuditLog` | `ipAddress`, `userAgent` | A cada evento do documento avulso | Banco de dados; anonimizados após 2 anos |
+| `AuthSecurityEvent` | `ipAddress`, `userAgent` | Em eventos do 2FA (código enviado, confirmado ou errado, navegador lembrado, acesso de emergência) | Banco de dados; anonimizados após 2 anos |
+| `DataSubjectRequest` | `ipAddress`, `userAgent` | Na abertura da solicitação LGPD | Banco de dados; sem expurgo automático |
+| `ApiRequestLog` | `clientIp`, `userAgent` | A cada chamada da API de integração | Banco de dados; apagado após 365 dias |
+| `EfetivoAuditEvent` | `ipAddress`, `userAgent` | Em alterações registradas pelo Efetivo | Banco de dados; sem expurgo automático |
+| `ApiCredentialEvent` | `actorIp`, `actorUserAgent` | Na emissão, rotação e revogação de tokens da API | Banco de dados; sem expurgo automático |
 
 ### 2.3 Dados de assinatura (pessoais comuns)
 
@@ -54,6 +66,7 @@ O NewRDO é um SaaS B2B de gestão de relatórios diários de obras (RDO) com m�
 | `ReportSignature` | `signatureImageDataUrl` | Assinatura coletada no ato (canvas) |
 | `EpiRecord` | `signatureImageDataUrl`, `signatureSignerName` | Assinatura na entrega de EPI |
 | `EpiSignatureRequest` | `signatureImageDataUrl`, `signatureSignerName` | Assinatura via link público |
+| `SignatureDocumentSigner` | `signatureImageDataUrl`, `declaredSignerName` | Assinatura de documento avulso via link público |
 
 > **Posição adotada (2026-05-22):** A assinatura manuscrita digitalizada é tratada como **dado pessoal comum**, não biométrico. O art. 5°, II da LGPD lista "dado biométrico" como sensível, mas o entendimento de mercado (ZapSign, ClickSign, DocuSign) é que uma imagem de assinatura não captura característica biológica única — é um desenho, não uma leitura biométrica. Base legal: execução de contrato (Art. 7°, V). O aviso geral de privacidade cobre a coleta sem necessidade de consentimento específico separado.
 
@@ -220,7 +233,7 @@ Dados que **não integram o documento legal** e existem apenas para operação d
 
 | Dado (model / campo) | Situação atual | Retenção proposta | Ação |
 |---|---|---|---|
-| `UserSession` — tokens de sessão | Indefinida | Apagar quando `expiresAt < now()` | Job periódico |
+| `UserSession` — tokens de sessão | Indefinida | Apagar quando `expiresAt < now()` ou sem uso além de `SESSION_IDLE_HOURS` (12 h) | Job periódico |
 | `PasswordResetToken` — tokens de reset | Indefinida | Apagar quando `expiresAt < now()` | Job periódico |
 | `ReportAuditLog` — `ipAddress`, `userAgent` | Indefinida | Anonimizar IP após 2 anos (manter a ação registrada) | Job periódico |
 | `EpiSignatureRequestAuditLog` — `ipAddress`, `userAgent` | Indefinida | Anonimizar IP após 2 anos | Job periódico |
@@ -229,6 +242,21 @@ Dados que **não integram o documento legal** e existem apenas para operação d
 | `SatisfactionSurvey` — `emailTo`, `followUpNotes`, respostas de texto livre | Indefinida | Apagar após 2 anos da resposta (ou do envio); notas numéricas permanecem sem vínculo | Job periódico com `SURVEY_RESPONSE_RETENTION_ENABLED=true` |
 | Fotos e PDFs anexados aos RDOs (`specialConditions`/`extraData`, `ReportPdfAttachment`, arquivos em `/data/relatorios`) | Indefinida | Remover 10 anos após o encerramento do projeto; PDFs emitidos/assinados (`ReportVersion`), assinaturas e Data Book permanecem; exceção por projeto em `DataRetentionHold` | Job periódico com `PROJECT_FILE_RETENTION_ENABLED=true` (decisão de 2026-11-18) |
 | `Collaborator` desligado (+ ausências, apelidos do ponto, eventos brutos do Conecta RH) | Indefinida | Anonimizar 5 anos após `terminationDate`; nome/CPF/matrícula mantidos só com EPI/RDO vinculados; exceção em `DataRetentionHold` suspende | Job periódico com `COLLABORATOR_RETENTION_ENABLED=true` (decisão de 2026-11-18) |
+
+> **Situação em 2026-12-02:** as regras acima estão implementadas (`backend/src/lib/data-retention.js` e
+> `backend/src/lib/privacy/`); a coluna "Situação atual" registra o estado da análise de 2026-05. Regras incluídas
+> depois:
+
+| Dado (model / campo) | Regra no código | Onde roda |
+|---|---|---|
+| `TwoFactorChallenge`, `TrustedDevice` (2FA) | Apagar quando vencem (10 min; 30 dias) | Job de retenção |
+| `AuthSecurityEvent` — `ipAddress`, `userAgent` | Anonimizar após 2 anos | Job de retenção |
+| `SignatureDocumentAuditLog` — `ipAddress`, `userAgent` | Anonimizar após 2 anos; registra o evento `DADOS_ACESSO_ANONIMIZADOS` no documento | Job de retenção |
+| `ApiRequestLog`, `ApiUsageBucket` (API de integração) | Apagar após 365 dias | Job de retenção |
+| `UsageCounter` de abuso (guarda IP) | Apagar após 30 dias | Monitor de abuso, fora do job de retenção |
+| `PontoPunchLocation` — coordenada e endereços | Expurgar após 90 dias da batida | Manutenção diária do job do Ponto Mais |
+| PDFs de documentos avulsos excluídos (`SignatureDocument.deletedAt`) | Apagar os arquivos após `ASSINATURAS_DELETED_RETENTION_DAYS` (90); registro, hashes e trilha ficam | Job `assinaturas:maintenance`, diário |
+| `EfetivoAuditEvent`, `ApiCredentialEvent`, `ClientReportReview`, `DataSubjectRequest` — IP/User-Agent | Sem regra | Pendente (item 2.3) |
 
 > **Importante:** "anonimizar IP" significa substituir o valor por `null` ou `"[anonimizado]"` no banco — não exclui o registro de auditoria, apenas remove o dado identificador. O log de *que* ação aconteceu permanece.
 
@@ -252,7 +280,7 @@ Banco de dados — dados operacionais
 ├── UserSession.tokenHash       → EXPIRA (token de sessão)
 ├── PasswordResetToken          → EXPIRA (token temporário)
 ├── ReportAuditLog.ipAddress    → ANONIMIZA após 2 anos
-└── SatisfactionSurvey.submittedIp → ANONIMIZA após 2 ano
+└── SatisfactionSurvey.submittedIp → ANONIMIZA após 1 ano da resposta
 ```
 
 ---
@@ -319,6 +347,11 @@ Legenda: `[ ]` pendente, `[x]` concluído. Manter este checklist no repositório
 > **Base legal:** legítimo interesse do controlador (Lei 13.709/2018, Art. 7°, IX).
 > **Retenção:** respostas mantidas por 2 anos; IP e dados do dispositivo anonimizados após 1 ano.
 > **Controlador:** Filtrovali Serviços de Filtragem de Óleos Industriais e Limpeza de Tubulações Ltda — privacidade@filtrovali.com.br
+
+Versões em uso no código (`backend/src/lib/privacy-consent.js` e `frontend/src/constants/privacy.ts`), além das três
+acima: `signature_avulsa_v1` (assinatura de documento avulso), `client_account_privacy_v1` (termo da conta de cliente),
+`collaborator_signature_v1` (assinatura-base do colaborador) e a política pública `privacy_policy_v3`, vigente desde
+01/12/2026.
 
 ---
 
@@ -413,6 +446,8 @@ Legenda: `[ ]` pendente, `[x]` concluído. Manter este checklist no repositório
 - [x] Criar endpoint autenticado para registrar o aceite.
 - [x] Expor no usuário autenticado se o aceite da versão atual está pendente.
 - [x] Bloquear rotas autenticadas de cliente enquanto a versão atual não estiver aceita.
+  > A API responde 428 `CLIENT_PRIVACY_CONSENT_REQUIRED`. Ficam liberados `GET /api/auth/me`, `POST /api/auth/logout`,
+  > `POST /api/auth/client-privacy-consent`, `GET /api/privacy/me/data-export` e `POST /api/privacy/me/delete-request`.
 - [x] Exibir tela obrigatória no primeiro login do cliente antes de liberar o painel.
 - [x] Permitir logout sem aceite.
 - [x] Remover exigência de aviso LGPD no modal de assinatura autenticado do cliente.
@@ -458,7 +493,12 @@ Legenda: `[ ]` pendente, `[x]` concluído. Manter este checklist no repositório
 - [x] Criar model `DataSubjectRequest` se a triagem for feita no sistema.
 - [x] Registrar protocolo, tipo da solicitação, identificação do titular, status, responsável, prazo e histórico de atendimento.
 - [x] Criar endpoint autenticado `GET /api/privacy/me/data-export` para exportação de dados do usuário interno.
+  > Vale para qualquer conta autenticada, inclusive de cliente (botão **Exportar meus dados** em Minha conta ›
+  > Privacidade). O que a exportação cobre e o que falta completar à mão está em
+  > `LGPD_PROCEDIMENTO_TITULARES_INCIDENTES.md`, item 1.5.
 - [x] Criar endpoint autenticado `POST /api/privacy/me/delete-request` para solicitação de exclusão/análise manual.
+  > Botão **Solicitar eliminação**: abre um pedido do tipo eliminação com origem `AUTHENTICATED_DELETE_REQUEST`; nada é
+  > apagado automaticamente.
 - [x] Criar procedimento manual para titulares externos que não possuem conta.
 - [x] Garantir que pedidos de eliminação respeitem a exceção de retenção de documentos legais da Seção 4.
 - [x] Adicionar testes de permissão e escopo para exportação de dados.
@@ -478,13 +518,15 @@ Legenda: `[ ]` pendente, `[x]` concluído. Manter este checklist no repositório
 **Checklist:**
 - [x] Criar job periódico de retenção, seguindo o padrão de `startSurveyReminderJob()` e `startLegacyZapSignReconciliationJob()`.
 - [x] Registrar o job em `backend/src/server.js`.
-- [x] Deletar `UserSession` com `expiresAt < now()`.
+  > Hoje o job é iniciado por `backend/src/jobs/background-jobs.js`, que em produção roda no worker
+  > (`BACKGROUND_JOBS_IN_API=false`). Só liga com `DATA_RETENTION_JOB_ENABLED=true`: executa ao subir e depois a cada 24 h.
+- [x] Deletar `UserSession` com `expiresAt < now()` (e também as paradas além de `SESSION_IDLE_HOURS`).
 - [x] Deletar `PasswordResetToken` com `expiresAt < now()`.
 - [x] Anonimizar `ReportAuditLog.ipAddress` e `ReportAuditLog.userAgent` após 2 anos.
 - [x] Anonimizar `EpiSignatureRequestAuditLog.ipAddress` e `EpiSignatureRequestAuditLog.userAgent` após 2 anos.
 - [x] Anonimizar `SatisfactionSurvey.submittedIp` e `SatisfactionSurvey.submittedUserAgent` após resposta + 1 ano.
 - [x] Não deletar `ReportDraft` no job automático; apenas contabilizar rascunhos antigos no dry-run.
-- [x] Manter exclusão de `ReportDraft` atrás de execução operacional explícita (`npm run retention:apply -- --delete-abandoned-drafts`), com backup e janela controlada.
+- [x] Manter exclusão de `ReportDraft` atrás de execução operacional explícita (`npm run retention:apply -- --delete-abandoned-drafts --delete-abandoned-draft-id=<id>[,<id>]`, com os ids listados no dry-run), com backup e janela controlada.
 - [x] Não alterar `ReportSignature`, `EpiSignatureRequest`, `EpiRecord` nem PDFs de evidência no job automático.
 - [x] Criar logs operacionais sem expor dados pessoais.
 - [x] Criar testes unitários/integrados para cada regra de retenção.
@@ -493,10 +535,12 @@ Legenda: `[ ]` pendente, `[x]` concluído. Manter este checklist no repositório
 - [x] Anonimizar colaboradores desligados há mais de 5 anos (`lib/privacy/collaborator-retention.js`), atrás de `COLLABORATOR_RETENTION_ENABLED`, respeitando as exceções em `DataRetentionHold`.
 - [x] Aplicar a regra de 2 anos das respostas de pesquisa (`lib/privacy/survey-retention.js`), atrás de `SURVEY_RESPONSE_RETENTION_ENABLED`.
 - [x] Remover fotos e anexos dos RDOs 10 anos após o encerramento do projeto (`lib/privacy/project-file-retention.js`), atrás de `PROJECT_FILE_RETENTION_ENABLED`, mantendo PDFs emitidos/assinados e respeitando as exceções.
-- [x] Exceções (legal hold) por projeto ou colaborador no painel de Operações (`/api/operations/retention-holds`, só administrador).
+- [x] Exceções (legal hold) por projeto ou colaborador na tela **Sincronizações** (`/operacoes`), seção Privacidade (LGPD) › Exceções da retenção LGPD (`/api/operations/retention-holds`, só administrador).
 - [x] Expurgar coordenada e endereços das batidas de ponto após 90 dias (`lib/pontomais/punch-locations.js`, manutenção diária do job do Ponto Mais, sem depender de `DATA_RETENTION_JOB_ENABLED`), mantendo cidade e o resumo derivado e respeitando `DataRetentionHold`; a anonimização do colaborador apaga as batidas (feature 043).
+- [x] Anonimizar após 2 anos o IP/User-Agent da trilha das Assinaturas avulsas (`SignatureDocumentAuditLog`) e dos eventos do 2FA (`AuthSecurityEvent`); apagar desafios e navegadores lembrados vencidos do 2FA e as chamadas da API de integração com mais de 365 dias.
+- [ ] Definir retenção do IP/User-Agent de `EfetivoAuditEvent`, `ApiCredentialEvent`, `ClientReportReview` e `DataSubjectRequest` (hoje sem regra automática).
 
-**Execução manual:** em homologação/produção, executar `npm run retention:dry-run` para contagens (a saída inclui o bloco `lgpd` com as contagens de colaboradores e pesquisas e o estado das flags) e `npm run retention:apply` para aplicar anonimização/limpeza não destrutiva. Para excluir rascunhos antigos, usar somente execução operacional explícita com backup: `npm run retention:apply -- --delete-abandoned-drafts`.
+**Execução manual:** em homologação/produção, executar `npm run retention:dry-run` para contagens (não altera nada; a saída inclui o bloco `lgpd` com as contagens de colaboradores, pesquisas e arquivos de projetos e o estado das flags) e `npm run retention:apply` para aplicar anonimização/limpeza não destrutiva. O `apply` manual roda a rotina base mesmo com `DATA_RETENTION_JOB_ENABLED=false` e aplica os alvos LGPD conforme `COLLABORATOR_RETENTION_ENABLED`, `SURVEY_RESPONSE_RETENTION_ENABLED` e `PROJECT_FILE_RETENTION_ENABLED`. Cada execução processa um volume limitado por alvo (padrão: até 20 lotes de 500 registros; `--batch-size=` e `--max-batches-per-target=` ajustam); volumes maiores terminam nas execuções seguintes. Cada `apply` fica em `DataRetentionRun`. Para excluir rascunhos antigos, usar somente execução operacional explícita com backup, informando os ids que o dry-run listou em `abandonedDraftIdsToReview`: `npm run retention:apply -- --delete-abandoned-drafts --delete-abandoned-draft-id=<id>[,<id>]` (sem ids, nada é apagado). Para limpar só o histórico de rotinas (`JobRun`): `npm run retention:apply -- --only-job-runs --job-run-retention-days=<dias>` (o último sucesso e as falhas de cada rotina são mantidos).
 
 **Critério de aceite:** dados operacionais expiráveis são removidos ou anonimizados automaticamente sem afetar evidências legais.
 
@@ -531,8 +575,14 @@ Legenda: `[ ]` pendente, `[x]` concluído. Manter este checklist no repositório
 - [x] Identificar provedor real de e-mail usado em produção: Microsoft Exchange/Microsoft365.
 - [ ] Registrar evidência do DPA Microsoft no repositório documental da empresa.
 - [x] ZapSign: não aplicável para novas assinaturas; revisar/remover menções legadas se não houver uso operacional.
-- [ ] Documentar Microsoft como operador externo no ROPA.
+- [x] Documentar Microsoft como operador externo no ROPA (`ropa_v8`).
 - [ ] Registrar evidências contratuais fora do código-fonte.
+
+**Backblaze B2 — cópias de segurança (2026-12-02):**
+- [x] Documentado no ROPA (`ropa_v8`) como operador.
+- [ ] Confirmar a região do bucket de backup (transferência internacional) e arquivar o DPA da Backblaze fora do código.
+- [ ] Decidir se as cópias devem ser criptografadas antes do envio (hoje vão sem criptografia própria do sistema;
+  `deploy/backup-prod.sh`).
 
 **OpenAI — adequação de anotações por IA (2026-10-13):**
 - [x] Documentada no ROPA (`ropa_v3`) como operador, com finalidade, base legal (legítimo interesse) e transferência internacional.
@@ -675,10 +725,10 @@ Esta seção concentra os testes manuais que dependem de ambiente, perfis de usu
 4. Abrir `/privacidade/direitos` sem estar autenticado.
 5. Confirmar que a página carrega sem redirecionar para login.
 6. Enviar uma solicitação de teste e confirmar que o protocolo é gerado.
-7. Entrar com conta administrativa, abrir o Hub, acessar o módulo `Privacidade` e confirmar que a solicitação aparece com protocolo, titular, e-mail, tipo, status e detalhes.
-8. Confirmar que os gestores/admins com e-mail cadastrado recebem a notificação da nova solicitação.
-9. Responder a solicitação pelo módulo `Privacidade` e confirmar que a resposta chega no e-mail cadastrado na abertura do chamado.
-10. Marcar a solicitação como resolvida e como não resolvida, confirmando que o status muda na lista.
+7. Entrar com conta ADMIN que tenha o papel `privacy:admin`, abrir o Hub, acessar o módulo `Privacidade` (`/privacidade/solicitacoes`) e confirmar que a solicitação aparece com protocolo, titular, e-mail, tipo, status e detalhes.
+8. Confirmar que a notificação da nova solicitação chega às contas ativas com o papel `privacy:admin` e e-mail cadastrado e ao endereço de `PRIVACY_NOTIFICATION_EMAIL` (ou `LGPD_NOTIFICATION_EMAIL`); fora de produção, também ao `SMTP_TEST_DEST`.
+9. Responder a solicitação pelo módulo `Privacidade` e confirmar que a resposta chega no e-mail cadastrado na abertura do chamado. Sem verificação de identidade registrada, só os tipos de resposta **Acuse sem dados pessoais** e **Solicitar verificação** são aceitos; registre a verificação antes de enviar **Resposta final/com dados**.
+10. Marcar a solicitação como resolvida e como não resolvida, confirmando que o status muda na lista (resolver exige verificação de identidade e resposta enviada por e-mail ou evidência do atendimento feito fora do sistema).
 
 ---
 

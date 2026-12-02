@@ -21,7 +21,8 @@ revisão atual da mãe: `sourceProposalId` e `sourceRevisionNumber` identificam 
 `additionalProposalId` é estável; `proposalId` identifica a revisão; `COMERCIAL_APP:{proposalCode}`
 identifica a contribuição. `projectId` sempre identifica um projeto existente do filtroAPP;
 `prismaProjectId` é armazenado separadamente e comparado quando a principal fornece essa referência.
-Cliente/CNPJ e projeto são conferidos. Mãe ausente/não resolvida permanece `STAGED`, sem orçamento,
+Cliente/CNPJ e projeto são conferidos; o CNPJ guardado como número no Access (12 ou 13 dígitos, sem
+zeros à esquerda) é completado até 14 dígitos antes da comparação. Mãe ausente/não resolvida permanece `STAGED`, sem orçamento,
 sem projeto novo e sem proposta mãe fictícia.
 
 A migração `20261019180000_commercial_additional_contributions` é aditiva. As seleções Access,
@@ -70,20 +71,33 @@ do documento à proposta/revisão do projeto.
 - `GET /api/acompanhamento/comercial/comercialapp/capabilities`: Bearer de serviço existente.
 - `POST /api/acompanhamento/comercial/comercialapp/propostas`: push aprovado v1/v3, mesmo Bearer.
 - `POST /api/acompanhamento/comercial/projetos/{id}/comercialapp/consultar-adicional`:
-  gestão autenticada; `{ "proposalCode": "502", "revisionNumber": 0 }`; agenda a consulta v3.
+  gestão autenticada; `{ "proposalCode": "502", "revisionNumber": 0 }` (código só com dígitos);
+  agenda a consulta v3 e responde 202.
 - `GET .../projetos/{id}/comercialapp/revisoes`: principal/adicionais, mãe, situação, versão da seleção,
-  inclusões por campo e documentos por revisão.
+  inclusões por campo e documentos por revisão, mais `budgetSource` e a situação das consultas
+  (`queries`, com o motivo quando a revisão foi recusada).
+- `GET .../projetos/{id}/comercialapp/documentos?proposalId=...&documentId=...`: download, pela tela,
+  do PDF já sincronizado daquela revisão (404 enquanto não sincronizado).
 - `POST .../projetos/{id}/comercialapp/selecionar`: gestão; `externalId`, `expectedSelectionVersion`
-  (zero para primeira seleção), inclusões opcionais. Revisão anterior exige também
-  `allowOlderRevision: true` e `reason`. Consultar adicional não seleciona nem inventa aprovação;
-  `approvedAt:null` permanece nulo na seleção manual.
+  (zero para primeira seleção), inclusões opcionais em `metricInclusion` (as sete chaves juntas:
+  `plannedDays`, `workedDays`, `plannedCost`, `salePrice`, `expectedProfit`, `taxes`, `hours`).
+  Revisão anterior exige também `allowOlderRevision: true` e `reason`. Consultar adicional não
+  seleciona nem inventa aprovação; `approvedAt:null` permanece nulo na seleção manual.
 - `POST .../projetos/{id}/comercialapp/resolver-escopo`: gestão; `proposalCode`,
   `expectedSelectionVersion`, `choice` (`MANUAL`/`COMMERCIAL`) e `reason`.
 - `POST .../projetos/{id}/comercialapp/remover-adicional`: gestão; `proposalCode`,
   `expectedSelectionVersion` e `reason`. Registra `REMOVE`, desativa a contribuição e retira seu escopo
   automático. Preserva documentos, revisões, decisões e overrides manuais. Eventos posteriores não a
   reativam; isso exige seleção manual explícita. O Access usa a mesma operação pela rota de exclusão
-  existente, agora com versão e motivo no corpo. Substituição é a seleção auditada de outra revisão.
+  existente (`DELETE .../projetos/{id}/propostas-adicionais/{codProp}`), agora com
+  `expectedSelectionVersion` e `reason` no corpo; a escolha de revisão Access usa
+  `POST .../projetos/{id}/propostas-adicionais/revisao` com `codBd` e os mesmos campos opcionais da
+  seleção. Substituição é a seleção auditada de outra revisão.
+
+Na tela, cada adicional tem inclusões por campo: **Dias corridos previstos (totais)**, **Dias de
+trabalho previstos**, **Orçamento previsto**, **Receita prevista**, **Lucro previsto**, **Impostos
+previstos** e **Horas previstas (normais e extras)**. Desmarcar um campo retira só aquele valor da
+composição; sem configuração, todos entram.
 
 Recusa/cancelamento do produtor não é comando de remoção do orçamento. Não existe retirada automática
 por novo status comercial. O contrato do push continua aceitando apenas `UPSERT_ADDITIONAL_CONTRIBUTION`.

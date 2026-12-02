@@ -6,7 +6,9 @@ imagem fornecida em 17/11/2026. As regras ficam em `data/epi-sizes-catalog.json`
 Ele não faz parte das migrations nem roda na inicialização da aplicação.
 
 Sem `--apply`, o banco é aberto em uma transação **somente leitura**. Também é
-possível gerar a prévia sem conexão, usando `--input snapshot.json`.
+possível gerar a prévia sem conexão, usando `--input snapshot.json`. Para testar
+outras regras, `--rules /caminho/regras.json` substitui `data/epi-sizes-catalog.json`.
+`--apply` exige `--backup` e `--expect-plan` e não aceita `--input` nem `--dry-run`.
 
 ## Regras da correção
 
@@ -24,6 +26,9 @@ possível gerar a prévia sem conexão, usando `--input snapshot.json`.
   arquivos PDF nem hashes de documentos emitidos.** A ficha atual passa a mostrar
   o cadastro normalizado; o PDF original continua representando o conteúdo da
   emissão original. O backup registra os valores antes/depois da normalização.
+  A guarda de 20 anos no banco (migration `20261119150000_epi_signed_history_guard`)
+  não bloqueia a correção: ela barra exclusão e mudança da evidência de assinatura,
+  campos que o script não altera.
 - Usa o vínculo de catálogo que a ficha já possui quando o nome histórico é
   diferente do cadastro atual; essas diferenças aparecem nos avisos da prévia.
   Conflitos explícitos de tamanho ou de condição usado/novo bloqueiam a correção.
@@ -71,8 +76,16 @@ apenas os campos envolvidos; não substitua o banco inteiro sobre trabalho poste
 
 ## Aplicação no servidor com Docker
 
-Com os dois arquivos desta PR disponíveis no checkout do servidor, copie-os para
-o backend em execução. Isso disponibiliza o utilitário sem fazer deploy da aplicação:
+A imagem do backend já inclui `backend/scripts/` (ver `backend/Dockerfile`).
+Confira se o backend em execução tem o script e as regras:
+
+```sh
+docker exec filtrovali-backend ls scripts/consolidate-epi-sizes.js scripts/data/epi-sizes-catalog.json
+```
+
+Se a imagem for anterior ao script, copie os dois arquivos do checkout do servidor
+para o backend em execução. Isso disponibiliza o utilitário sem fazer deploy da
+aplicação:
 
 ```sh
 docker cp backend/scripts/consolidate-epi-sizes.js \

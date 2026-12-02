@@ -19,6 +19,9 @@ este arquivo no mesmo PR (pilar 13.7/13.8).
 | **RLF / RLI** | Relatórios exclusivos do **serviço de inibição** (ver *Inibição*): RLF registra a etapa de lavagem com água (flushing da inibição) e RLI a circulação de inibidor de corrosão. Não confundir com os serviços de flushing primário e secundário. | `ReportType.RLF`, `ReportType.RLI` |
 | **Relatório liberado** | Relatório revisado e liberado para o cliente ver/baixar. | e-mails em `backend/src/lib/email-templates.js` |
 | **Revisar relatórios** | Permissão extra (`REVIEW_REPORTS`) que deixa o coordenador editar e aprovar RDOs. | `RdoExtraPermission` |
+| **Somente serviço** | Relatórios de serviço criados sem gerar o RDO de obra; ao enviar, já saem aprovados e liberados para o cliente. Gestor sempre pode; coordenador só com a permissão extra `CREATE_SERVICE_ONLY_REPORTS`. | `RdoExtraPermission`, `shared/modules/rdo-permissions.js`, `POST /api/rdo/reports/service-only` |
+| **DDS** | Diálogo Diário de Segurança: registro por turno no RDO, com horário de início e término e os temas abordados. Os temas formam uma lista mantida por gestores e coordenadores. | `model DdsTheme`, `/api/rdo/dds-themes` |
+| **Standby / Pausa por nossa conta** | **Standby**: tempo parado por motivo do cliente, com duração e motivo; entra no RDO. **Pausa por nossa conta** (falha de equipamento nosso, acidente…): registro interno, não aparece no RDO. | `frontend/src/components/reports/NewReportSpecialConditions.tsx`, `frontend/src/utils/internalStandby.ts` |
 | **Data Book** | Dossiê final do projeto em PDF: relatórios, certificados, FDS e revisões, gerado pelo gerador Python. | `backend/databook/`, `backend/src/routes/resources/databook.js`, `docs/DATABOOK_*.md` |
 | **FDS** | Ficha de Dados de Segurança de um produto químico; vinculada a itens do Estoque e citada no RLQ/Data Book. | `docs/DATABOOK_MAPA_DE_CAMPOS.md` |
 | **Adequar para relatório** | Botão que reescreve as anotações do RDO em linguagem de relatório usando a OpenAI. | `backend/src/lib/anotacoes/adequar.js`, `docs/ADEQUAR_ANOTACOES.md` |
@@ -47,11 +50,13 @@ este arquivo no mesmo PR (pilar 13.7/13.8).
 | **Colaborador** | Funcionário cadastrado (vem do Conecta RH). Pode ou não ter conta de usuário. | `model Collaborator` |
 | **Missão** | Período de trabalho de uma equipe em um projeto (planejamento → mobilização → execução → desmobilização). | `model EfetivoMissionPlan`, `EfetivoMissionCycle`, `shared/modules/mission-*.js` |
 | **Mobilização / Desmobilização** | Ida da equipe (pessoas e equipamentos) para o local do cliente e o retorno ao fim da missão. | `shared/modules/mission-mobilization.js` |
-| **Alocação** | Vínculo de um colaborador a uma missão/projeto num intervalo de datas. A conferência mensal compara alocação e ponto. | `docs/INTEGRACAO_CONECTA_ALOCACOES.md`, Efetivo › Conferência de alocação |
+| **Alocação** | Vínculo de um colaborador a uma missão/projeto num intervalo de datas. A conferência semanal confirma ou corrige a alocação calculada. | `docs/INTEGRACAO_CONECTA_ALOCACOES.md`, Efetivo › Conferência de alocação |
+| **Conferência de alocação** | Verificação semanal, por colaborador e dia, de onde a pessoa esteve: projeto, viagem, Sede, folga, férias, afastamento, treinamento ou falta. As batidas do ponto servem de evidência. Semana não conferida mantém a alocação automática; o relatório mensal de alocação usa a conferência. Papel próprio `efetivo:allocation-review`, que não abre o resto do Efetivo. | `model AllocationReviewWeek`, `enum AllocationReviewKind`, `backend/src/lib/efetivo/allocation-review/`, `specs/037-conferencia-alocacao/` |
+| **Plano oficial / Cenário** | O planejamento do Efetivo tem um plano oficial (`OFFICIAL`) e cenários (`SCENARIO`): cópias de trabalho que podem ser comparadas com o oficial, aplicadas ou descartadas, com contratações planejadas. | `enum EfetivoPlanKind`, `model EfetivoPlan`, `model EfetivoPlannedHire`, `/api/efetivo/planning/scenarios` |
 | **Sede** | Colaborador na base da empresa (fora de projeto). Nos dados de alocação aparece como `SEDE`, sem projeto. | `docs/RESPOSTA_FILTROAPP_CONECTA_*.md` |
 | **HH (homem-hora)** | Unidade de esforço: horas trabalhadas por pessoa. Base dos custos de mão de obra e da produtividade. | `backend/src/lib/acompanhamento/labor-cost.js`, `docs/HORAS_PREVISTAS_COMERCIAIS.md` |
 | **Ausência** | Férias, atestado, folga etc. de um colaborador; bloqueia alocação no período. | `model CollaboratorAbsence` |
-| **Classificação da força de trabalho** | Categoria do colaborador (operacional, engenharia, administrativo…) que define em quais módulos ele aparece. | `backend/src/lib/collaborators/workforce-classification.js`, `docs/workforce-classification.md` |
+| **Classificação da força de trabalho** | Operacional, Não operacional ou Aguardando classificação. Vem do padrão do cargo, com exceção individual, e define em quais listagens o colaborador aparece (matriz Visibilidade por módulo, em Administração › Colaboradores e classificação). | `enum WorkforceClassification` (`OPERATIONAL`, `NON_OPERATIONAL`, `PENDING`), `backend/src/lib/collaborators/workforce-classification.js`, `docs/workforce-classification.md` |
 | **Batida confiável** | Batida de ponto que conta como evidência de localização: tem coordenada, veio do app ou do app offline e tem precisão de até 1 km (a do app offline sem precisão informada também conta). WhatsApp, ajuste manual e batida sem GPS aparecem no painel, mas não contam. | `isReliablePunch` em `backend/src/lib/efetivo/allocation-review/location.js`, `model PontoPunchLocation` |
 | **Local da obra** | Onde fica uma obra (ou a Sede) para comparar com o GPS das batidas: centro e raio (2 km se preciso, 30 km se só a região). Vem do orçamento no Precifica, do cadastro do projeto, do GPS observado ou de cadastro manual; quem confere confirma ou descarta. | `model WorkSiteLocation`, `backend/src/lib/work-sites/`, Efetivo › Conferência › Locais |
 | **Local observado** | Onde as batidas confiáveis de uma obra se concentram nos últimos 60 dias (mínimo de 5 batidas em 2 dias, com RDO ou dia conferido). Centro pela mediana, dispersão pelo p90. | `model WorkSiteObservation`, `backend/src/lib/work-sites/observations.js` |
@@ -63,7 +68,7 @@ este arquivo no mesmo PR (pilar 13.7/13.8).
 |---|---|---|
 | **Romaneio** | Documento de saída/entrada de materiais e equipamentos para um projeto (o que foi enviado e o que voltou), com checklist. | `backend/src/routes/resources/romaneios.js`, `specs/002-*` |
 | **Equipamentos** | Cadastro dos equipamentos da empresa (unidades de flushing, limpeza química etc.), com manutenção, dados técnicos e manual. | `backend/src/routes/resources/equipamentos.js` |
-| **Certificado de calibração** | Certificado de instrumento (manômetro etc.) anexado a relatórios e ao Data Book. | rota `/certificados-calibracao` |
+| **Certificado de calibração** | Certificado de instrumento (manômetro etc.) anexado a relatórios e ao Data Book. | `model CalibrationCertificate`, link público `/certificados-calibracao/:token` |
 | **EPI** | Equipamento de Proteção Individual; o módulo registra entregas assinadas por colaborador (guarda de 20 anos). | `backend/src/routes/resources/epis.js`, `LGPD_ROPA.md` |
 | **Qualidade** | Registros do sistema de qualidade (formulário FR-3-4-11-01) e documentos de qualidade do projeto. | `specs/008-*`, `backend/src/lib/qualidade/` |
 | **Estoque** | Itens de consumo (filtros, produtos químicos) e suas movimentações. | `backend/src/lib/estoque/` |
@@ -74,7 +79,7 @@ este arquivo no mesmo PR (pilar 13.7/13.8).
 | Termo | Significado | Onde vive |
 |---|---|---|
 | **Conecta RH** | Sistema de RH que publica colaboradores, vínculos, cargos e documentos no filtroAPP (eventos + snapshot). | `backend/src/lib/conecta-rh/`, `docs/INTEGRACAO_CONECTA_RH.md` |
-| **ComercialAPP** | App comercial da empresa (propostas); envia projetos/propostas para o filtroAPP. | `docs/comercialapp-bridge.md` |
+| **ComercialAPP** | App comercial da empresa (propostas e orçamentos; repositório Precifica). Envia propostas aprovadas ao filtroAPP e responde à busca da revisão vinculada a cada projeto. Os projetos em si chegam pelo webhook do PrismaCRM. | `docs/comercialapp-bridge.md` |
 | **Omie** | ERP financeiro; o worker sincroniza contas a pagar/receber e notas para o custo dos projetos. | `backend/src/lib/omie/` |
 | **Pontomais** | Sistema de ponto eletrônico; fonte das horas trabalhadas. | `backend/src/lib/pontomais/` |
 | **PrismaCRM / planning** | Contrato `planning-1.0` de planejamento consumido por CRM externo. | `docs/PRISMACRM_OPORTUNIDADES.md` |
@@ -85,8 +90,10 @@ este arquivo no mesmo PR (pilar 13.7/13.8).
 | Termo | Significado | Onde vive |
 |---|---|---|
 | **Tipo de conta** | `ADMIN` (administra tudo), `INTERNAL` (funcionário), `CLIENT` (cliente, escopado por CNPJ/e-mails confiáveis). | `enum AccountType` |
-| **Gestor** | `UserRole.MANAGER`: gerencia projetos e equipes, vê `managerOnly`. | `enum UserRole` |
+| **Gestor** | `UserRole.MANAGER`: gerencia projetos e equipes, vê `managerOnly`. O papel `rdo:manager` só vale para conta `ADMIN`. | `enum UserRole`, `shared/modules/registry.json` |
 | **Coordenador** | `UserRole.COORDINATOR`: coordena o projeto em campo; vê os RDOs dos projetos não restritos. | idem, `shared/modules/rdo-permissions.js` |
-| **Operador / Colaborador** | `UserRole.COLLABORATOR`: preenche RDOs dos projetos em que participa. | idem |
-| **Cliente** | `UserRole.CLIENT`: lê relatórios liberados dos próprios projetos. | idem |
-| **Papéis por módulo** | Permissões por módulo (RDO, Romaneio, Efetivo, Equipamentos…) atribuídas na conta. | `enum AppModule`, `backend/src/lib/module-roles.js` |
+| **Colaborador** | `UserRole.COLLABORATOR` (papel `rdo:collaborator`): preenche RDOs dos projetos em que participa. | `enum UserRole` |
+| **Operador (de campo)** | Não é papel de conta: é o colaborador da equipe responsável pelos relatórios do projeto. Sem operador com conta ativa, o Gestor de Contrato fica como responsável padrão. "Operador" também é o papel `romaneio:operator` do Romaneio. | `Project.operator`, `Project.defaultReportResponsibleUser` |
+| **Cliente** | `UserRole.CLIENT`: lê relatórios liberados dos próprios projetos. | `enum UserRole` |
+| **Papéis por módulo** | Permissões por módulo (RDO, Romaneio, Efetivo, Equipamentos…) atribuídas na conta. | `enum AppModule`, `enum ModuleRoleCode`, `shared/modules/registry.json`, `backend/src/lib/module-roles.js` |
+| **Permissão de emissão** | Liberação individual para emitir relatórios: `SITE_RDO` (RDO de obra), `MAINTENANCE` (Manutenção) e `PRODUCTION` (Produção). Manutenção ou Produção abrem o módulo Manutenção e produção no hub. | `enum ReportEmissionPermission`, `frontend/src/pages/admin/AdminAccountsPage.tsx` |

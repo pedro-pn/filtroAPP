@@ -8,7 +8,7 @@ A exportação das alocações diárias e do status de conferência para o Conec
 automáticas com `confirmationStatus`. Consulte o [contrato e exemplos](INTEGRACAO_CONECTA_ALOCACOES.md)
 e o [prompt para o desenvolvedor do Conecta](PROMPT_CONECTA_ALOCACOES.md).
 
-Esta API fornece acesso controlado aos dados do Filtrovali sem conceder acesso direto ao banco, incluindo Qualidade, cadastros operacionais, salários por cargo, relatórios, estoque, manutenção e operações contratadas do CRM. A disponibilidade no ambiente depende da publicação e homologação do código pelo operador; esta implementação não executa deploy.
+Esta API fornece acesso controlado aos dados do Filtrovali sem conceder acesso direto ao banco, incluindo Qualidade, cadastros operacionais, salários e referência de HH por cargo, relatórios, estoque, manutenção, Efetivo, Acompanhamento, Omie, romaneios, ponto e as escritas contratadas do PrismaCRM, do Omni e do Conecta. A disponibilidade no ambiente depende da publicação e homologação do código pelo operador; esta implementação não executa deploy.
 
 O endereço base comum a todas as áreas é `/api/integracoes/v1`. Acrescente o caminho da consulta desejada, como `/projetos`, `/estoque/itens` ou `/qualidade/registros`. O segmento `/qualidade` identifica apenas as consultas desse setor. Na exibição única do token, o exemplo em cURL usa uma consulta compatível com as permissões concedidas.
 
@@ -35,8 +35,11 @@ entra na `v1`.
 
 **Como uma versão é desligada:**
 1. **Publicação da `v2` com aviso prévio.** A `v2` sai com o contrato próprio, e o aviso vai
-   ao contato de cada token ativo (`recipientContact`, cadastrado em **Tokens de API**) com
-   **pelo menos 90 dias** de antecedência. O aviso diz o que muda, a data de desligamento da `v1`
+   ao contato de cada token ativo (`recipientContact`, exibido como **Contato** nos detalhes do
+   token em **Tokens de API**) com **pelo menos 90 dias** de antecedência. O formulário da tela
+   não edita esse campo: informe-o pela API administrativa, no `POST /api/admin/api-credentials`
+   ou no `PATCH /api/admin/api-credentials/{id}` (com `expectedVersion` e `reason`). A rotação
+   copia o contato para a substituta. O aviso diz o que muda, a data de desligamento da `v1`
    e o guia de migração.
 2. **Marcação das rotas antigas.** Elas ficam como `deprecated` no contrato e passam a responder
    com `Deprecation` ([RFC 9745](https://www.rfc-editor.org/rfc/rfc9745)), `Sunset` com a data de
@@ -62,6 +65,10 @@ Uma conta `ADMIN` gera a credencial em **Administração → Tokens de API**. O 
 
 No formulário, defina finalidade e destinatário, início/vencimento, escopos, recorte de projetos, CIDRs permitidos e cotas. Nenhuma permissão vem selecionada. Prefira validade curta, projetos selecionados e somente as permissões necessárias ao consumidor; acrescente metadados, download ou excluídos quando necessário. Credencial sem expiração exige confirmação explícita de risco.
 
+Padrões do formulário: validade de 30 dias (atalhos de 1 hora a 90 dias, data personalizada ou **Sem expiração**, que pede para digitar `SEM EXPIRAÇÃO`), início imediato, todos os projetos, sem restrição de IP, modo `LIVE` e limites de 60 requisições por minuto, 10.000 por dia, 500.000 linhas por dia e 100 itens por página. O início pode ser agendado, mas não pode ser retroativo. Faixas aceitas: 1 a 600 requisições por minuto, 1 a 100.000 por dia (nunca menos que o limite por minuto), 1 a 10.000.000 linhas por dia e 1 a 500 itens por página; até 100 CIDRs IPv4/IPv6, um por linha (para um único IP, use `/32` ou `/128`, como em `203.0.113.10/32`). Em **Somente selecionados**, informe os IDs internos dos projetos, separados por vírgula. Nome, finalidade e destinatário são obrigatórios e recusam texto que pareça um token.
+
+O token começa com `fva_`. Depois da emissão, a listagem mostra só o início e os quatro últimos caracteres.
+
 Configure o segredo no processo consumidor sem colocá-lo em código, URL, planilha ou log:
 
 ```bash
@@ -74,15 +81,17 @@ curl --fail-with-body \
   "https://seu-dominio/api/integracoes/v1/qualidade/registros?limit=100"
 ```
 
-Todas as respostas usam `Cache-Control: no-store` e `X-Request-Id`. Registre o request ID, nunca o header `Authorization`.
+Todas as respostas usam `Cache-Control: no-store`, `Pragma: no-cache` e `X-Request-Id`. Registre o request ID, nunca o header `Authorization`. Para correlacionar com seus logs, envie um `X-Request-Id` próprio (8 a 128 caracteres: letras, números, `.`, `_`, `:` ou `-`, começando por letra ou número); fora desse formato, o servidor gera um UUID.
+
+Em produção a API exige HTTPS (`403 HTTPS_REQUIRED`). O IP comparado com os CIDRs da credencial é o do cliente, conforme `TRUST_PROXY`. Chamadas de navegador, com cabeçalho `Origin`, só passam se a origem estiver em `ALLOWED_ORIGIN`; as demais recebem `403 CORS_NOT_ALLOWED`. Consultas `GET` não aceitam corpo, e escritas exigem `Content-Type: application/json`.
 
 ## Simulação de escritas
 
 Envie `Prefer: validate-only` em qualquer escrita de `/api/integracoes/v1` para
 executar as mesmas permissões, recorte de projetos, cotas, validações e regras da
 escrita real e desfazer a transação ao terminar. As operações suportadas são
-Qualidade, oportunidades, criação de projetos, fatos comerciais, documentos CRM e
-confirmação de descarga.
+Qualidade, oportunidades, criação de projetos, fatos comerciais, documentos CRM,
+confirmação de descarga e eventos de RH do Conecta.
 Uma operação futura sem suporte recusa com `501 SIMULATION_NOT_SUPPORTED`.
 
 Em **Administração → Tokens de API**, `writeMode: SIMULATE` obriga a simulação de
@@ -156,19 +165,41 @@ e evidências por rota em [relatório da entrega](../specs/035-api-simulacao-esc
 
 ## Operações disponíveis
 
-| Método | Caminho | Escopo obrigatório |
-|---|---|---|
-| `GET` | `/api/integracoes/v1/qualidade/registros` | `qualidade.registros.read` |
-| `GET` | `/api/integracoes/v1/qualidade/registros/{id}` | `qualidade.registros.read` |
-| `GET` | `/api/integracoes/v1/qualidade/naturezas` | `qualidade.naturezas.read` |
-| `GET` | `/api/integracoes/v1/qualidade/evidencias/{id}/download` | registros + metadados + download |
-| `GET` | `/api/integracoes/v1/cargos/{id}/salario?referenceDate=AAAA-MM-DD` | `cargos.salarios.read` |
+Índice de todas as operações da `v1`. Os caminhos são relativos a `/api/integracoes/v1`. O detalhe de cada uma está na seção indicada ou no documento ligado. Todas aparecem em **Testar API**, exceto as duas do Conecta RH.
+
+| Área | Método e caminho | Escopo obrigatório | Detalhes |
+|---|---|---|---|
+| Qualidade | `GET /qualidade/registros`, `GET /qualidade/registros/{id}` | `qualidade.registros.read` | abaixo |
+| Qualidade | `GET /qualidade/naturezas` | `qualidade.naturezas.read` | abaixo |
+| Qualidade | `GET /qualidade/evidencias/{id}/download` | `qualidade.registros.read` + `qualidade.evidencias.metadata.read` + `qualidade.evidencias.download` | abaixo |
+| Qualidade | `POST /qualidade/registros` | `qualidade.registros.create` | Omni fase 2 — Entrega A |
+| Cargos | `GET /cargos/{id}/salario?referenceDate=AAAA-MM-DD` | `cargos.salarios.read` | Salários por cargo para o ComercialAPP |
+| Cargos | `GET /cargos/{id}/referencia-hh?referenceDate=AAAA-MM-DD` | `cargos.salarios.read` | Referência de HH por cargo para o Precifica |
+| Cadastros, relatórios, manutenção, estoque | `GET /colaboradores`, `/cargos`, `/projetos`, `/clientes/segmentos`, `/rdo/relatorios`, `/rdo/dds`, `/manutencao/...`, `/producao/limpezas`, `/equipamentos/...`, `/estoque/itens`, `/estoque/categorias` | um escopo por coleção | Novas coleções operacionais |
+| Detalhes de relatórios, estoque e manutenção | `GET /rdo/versoes`, `/rdo/equipe`, `/rdo/servicos`, `/rdo/anexos`, `/rdo/assinaturas`, `/rdo/auditoria`, `/estoque/lotes`, `/estoque/movimentos`, `/estoque/documentos`, `/estoque/custos`, `/manutencao/terceiros`, `/manutencao/anexos`, `/manutencao/auditoria` e os três `.../{id}/download` | base do grupo + escopo específico | Expansão de relatórios, estoque e manutenção |
+| PDF de relatório | `GET /rdo/relatorios/{id}/pdf` | `rdo.relatorios.read` + `rdo.relatorios.pdf.download` | PDF de relatórios para o Omni |
+| Projetos (Omni) | `GET /projetos/responsaveis` | `projetos.responsaveis.read` | Dados de projetos para o Omni |
+| Situação no Efetivo | `GET /efetivo/projetos/status`, `GET /efetivo/projetos/{id}/status` | `efetivo.projetos.status.read` | Dados de projetos para o Omni; Escritas do PrismaCRM no Efetivo |
+| Eventos | `GET /eventos` | `eventos.read` + escopo de leitura de cada recurso | Omni fase 2 — Entrega A |
+| PrismaCRM no Efetivo | `POST /efetivo/projetos` | `efetivo.projetos.create` | Escritas do PrismaCRM no Efetivo |
+| PrismaCRM no Efetivo | `POST /efetivo/projetos/{id}/fatos-comerciais` | `efetivo.projetos.fatos-comerciais.write` | Escritas do PrismaCRM no Efetivo |
+| PrismaCRM no Efetivo | `POST /efetivo/projetos/{id}/documentos` | `efetivo.projetos.documentos.write` | Escritas do PrismaCRM no Efetivo |
+| Oportunidades do PrismaCRM | `POST /acompanhamento/oportunidades` | `acompanhamento.oportunidades.write` + `efetivo.projetos.create` | [PRISMACRM_OPORTUNIDADES.md](PRISMACRM_OPORTUNIDADES.md) |
+| Oportunidades do PrismaCRM | `GET /acompanhamento/oportunidades/vinculos`, `GET /acompanhamento/oportunidades/por-origem/prismaCRM/{externalId}` | `acompanhamento.oportunidades.read` | [PRISMACRM_OPORTUNIDADES.md](PRISMACRM_OPORTUNIDADES.md) |
+| Medição, Omie, romaneios e descarga | `GET /efetivo/projetos/medicoes`, `GET /efetivo/projetos/{id}/medicao`, `GET /omie/notas`, `GET /romaneios`, `GET /omie/projetos/pendencias`, `GET /logistica/descargas`, `POST /logistica/descargas` | um escopo por consulta | Omni — Entrega B |
+| Gestão (Omni) | `GET /acompanhamento/projetos/semanas`, `/acompanhamento/projetos/servicos`, `/acompanhamento/projetos/custos`, `/projetos/condicoes`, `/efetivo/alocacoes`, `/ponto/projetos/semanas` | um escopo por consulta | Omni — B6 Gestão; Omni — composição do avanço por serviço |
+| Conferência de alocação (Conecta) | `GET /efetivo/conferencia/alocacoes` | `efetivo.conferencia.read` | [INTEGRACAO_CONECTA_ALOCACOES.md](INTEGRACAO_CONECTA_ALOCACOES.md) |
+| RH do Conecta | `POST /rh/conecta/eventos`, `GET /rh/conecta/recebimentos/{id}` | `rh.conecta.eventos.write` (salários também exigem `rh.conecta.salarios.write`) | [INTEGRACAO_CONECTA_RH.md](INTEGRACAO_CONECTA_RH.md) |
+
+O catálogo completo, com campos publicados e excluídos de cada escopo, está em **Tokens de API → Novo token** e no [contrato OpenAPI](../specs/015-api-token-playground/contracts/openapi.yaml).
 
 `qualidade.evidencias.metadata.read` inclui metadados allowlisted. `qualidade.excluidos.read` é necessário para `includeDeleted=true`. Caminhos físicos, tokens públicos, sequências internas e identificadores de usuários não são publicados.
 
+`GET /qualidade/registros` aceita `projectCode` ou `projectId` (não os dois), `natureId`, `type` e `status` (um ou mais valores separados por vírgula), `eventDateFrom` e `eventDateTo` (`AAAA-MM-DD`, inclusivos), `updatedSince`, `updatedUntil` (teto, usado como `snapshotAt` quando este falta), `snapshotAt`, `includeDeleted`, `limit` e `cursor`. Tipos: `DESVIO`, `LICAO_APRENDIDA`, `INCIDENTE`, `RECLAMACAO_CLIENTE` e `MELHORIA`. Situações: `ABERTO`, `EM_TRIAGEM`, `EM_OBSERVACAO`, `EM_ACAO`, `FECHADO` e `DIVULGADO`. Sem `limit`, a página tem 100 itens; se o limite por página da credencial for menor, envie `limit`, senão a consulta retorna `400 INVALID_LIMIT`. `GET /qualidade/naturezas` aceita `active`, `updatedSince`, `snapshotAt`, `limit` e `cursor`; o detalhe `GET /qualidade/registros/{id}` aceita só `includeDeleted`.
+
 ## Salários por cargo para o ComercialAPP
 
-Na central **Administração → Tokens de API**, conceda **Consultar salário por cargo** (`cargos.salarios.read`). A operação **Consultar salário por cargo e data** também está disponível no playground. A permissão `cargos.read` permite descobrir os IDs pela listagem `/cargos`, mas não concede acesso a salários.
+Na central **Administração → Tokens de API**, conceda **Consultar salário e reajuste HH por cargo** (`cargos.salarios.read`). A operação **Consultar salário por cargo e data** também está disponível no playground. A permissão `cargos.read` permite descobrir os IDs pela listagem `/cargos`, mas não concede acesso a salários.
 
 ```http
 GET /api/integracoes/v1/cargos/cargo_1/salario?referenceDate=2026-10-15
@@ -187,7 +218,40 @@ Authorization: Bearer <token>
 
 `referenceDate` é obrigatória e deve ser uma data válida no formato `AAAA-MM-DD`. A consulta retorna o salário base mensal em BRL como texto decimal e seleciona a maior vigência até a data informada, inclusive; em empate, vale a maior versão dessa vigência. Uma versão cadastrada depois com vigência retroativa não substitui uma vigência mais recente. Um reajuste futuro só aparece em consultas a partir da sua vigência.
 
-A resposta contém apenas identificação do cargo, salário, início da vigência e versão. A consulta é global, aceita cargos ativos e inativos e independe do recorte de projetos do token. Não aceita identificadores de colaboradores nem filtros adicionais. Se o cargo não existir, retorna `404 NOT_FOUND`; se não houver salário configurado na data, retorna `404 SALARY_NOT_FOUND`, sem antecipar reajustes nem usar um salário genérico. Tokens sem a nova permissão recebem `403 INSUFFICIENT_SCOPE`; tokens existentes precisam ser substituídos para ganhar o novo escopo.
+A resposta contém apenas identificação do cargo, salário, início da vigência e versão. A consulta é global, aceita cargos ativos e inativos e independe do recorte de projetos do token. Não aceita identificadores de colaboradores nem filtros adicionais. Se o cargo não existir, retorna `404 NOT_FOUND`; se não houver salário configurado na data, retorna `404 SALARY_NOT_FOUND`, sem antecipar reajustes nem usar um salário genérico. Se a vigência selecionada foi cancelada na origem (Conecta), retorna `404 SALARY_REFERENCE_CANCELLED`, sem recorrer a um salário anterior. Tokens sem a nova permissão recebem `403 INSUFFICIENT_SCOPE`; tokens existentes precisam ser substituídos para ganhar o novo escopo.
+
+## Referência de HH por cargo para o Precifica
+
+`GET /api/integracoes/v1/cargos/{id}/referencia-hh?referenceDate=AAAA-MM-DD` usa o mesmo escopo `cargos.salarios.read` e os mesmos parâmetros da consulta de salário. Está no Playground como **Consultar salário e reajuste do HH por cargo e data**. É global, não depende do recorte de projetos e não expõe colaboradores nem os parâmetros internos de custo.
+
+Exemplo fictício:
+
+```json
+{
+  "jobRoleId": "cargo-ficticio",
+  "jobRoleName": "Operador",
+  "referenceDate": "2026-11-15",
+  "salary": "4086.57",
+  "effectiveDate": "2026-07-01",
+  "version": 2,
+  "salaryStatus": "CURRENT",
+  "salaryOrigin": "CONECTA",
+  "salaryReferenceId": "referencia-ficticia",
+  "salarySourceRevision": 1,
+  "referenceRevision": 3,
+  "hhAdjustmentPct": 0.1,
+  "hhAdjustmentEffectiveDate": "2026-07-01",
+  "hhAdjustmentVersion": 2
+}
+```
+
+Diferenças em relação a `/salario`:
+
+- O salário é o mesmo da consulta de salário, sem o reajuste aplicado. O reajuste do HH vem à parte em `hhAdjustmentPct`, como fração (`0.1` = 10%), com a vigência e a versão de onde saiu.
+- O reajuste vale da sua vigência em diante. Uma vigência de salário posterior sem o campo herda o último reajuste informado; um reajuste `0` o encerra. Sem reajuste registrado até a data, `hhAdjustmentPct` é `0` e os dois metadados são `null`.
+- Sem salário válido na data, a resposta continua `200`: `salary`, `effectiveDate` e `version` vêm `null`, e o reajuste segue disponível. `salaryStatus` diz o motivo: `CURRENT` (há salário), `CANCELLED` (cancelado na origem, sem voltar a um salário anterior) ou `UNAVAILABLE`.
+- `salaryOrigin` é `CONECTA`, `LOCAL` ou `null` (nenhuma vigência até a data); `salaryReferenceId` e `salarySourceRevision` identificam a referência do Conecta, quando houver. `referenceRevision` cresce a cada publicação do cargo, inclusive cancelamentos, independentemente da vigência selecionada; use-o para saber se algo mudou.
+- Cargo inexistente retorna `404 NOT_FOUND`. Um reajuste fora da faixa de 0 a 1 na origem retorna `422 HH_ADJUSTMENT_INVALID`.
 
 ## Paginação e sincronização
 
@@ -222,7 +286,9 @@ curl --fail-with-body \
 
 No modo de projetos selecionados, relatórios/produção respeitam o projeto; colaboradores são limitados à equipe de relatórios aprovados desses projetos. Manutenções avulsas só aparecem em `ALL`. Cargos, segmentos, DDS, perfis, equipamentos e itens/categorias de estoque são cadastros globais compartilhados e não aceitam filtros de projeto.
 
-Toda coleção vinculada a projeto aceita `projectCode`, que é o filtro recomendado para integrações, e `projectId`, mantido para compatibilidade. O código é texto e preserva zeros à esquerda. Não envie os dois filtros juntos. Em tokens com projetos selecionados, ambos continuam sujeitos ao recorte da credencial.
+Toda coleção vinculada a projeto aceita `projectCode`, que é o filtro recomendado para integrações, e `projectId`, mantido para compatibilidade. O código é texto e preserva zeros à esquerda. Não envie os dois filtros juntos. Em tokens com projetos selecionados, ambos continuam sujeitos ao recorte da credencial. Exceções: `/eventos` não filtra por projeto (o recorte do token já se aplica) e `/efetivo/conferencia/alocacoes` exige acesso a todos os projetos e filtra por período e colaborador.
+
+Ficam fora da API, em todas as consultas, projetos excluídos e projetos sem o canal de API na distribuição (por exemplo, os exclusivos do gestor). `/colaboradores`, `/efetivo/alocacoes` e `/efetivo/conferencia/alocacoes` seguem também a coluna **API de integrações** da matriz de visibilidade por classificação ([classificação de colaboradores](workforce-classification.md)). Nas coleções operacionais (como `/colaboradores`) e na conferência, uma mudança nessa coluna invalida os cursores em andamento (`400 INVALID_CURSOR`); recomece a paginação sem cursor.
 
 ```bash
 curl --fail-with-body --get \
@@ -459,6 +525,8 @@ A paginação continua usando `updatedAt` do registro consultado. Renumeração 
 
 `GET /projetos` acrescenta `clientName`, `clientCnpj`, `commercialProposalCode`, `endDate`, `includesSaturday`, `includesSunday`, `workdayHours`, `weekendWorkdayHours` e `executedAtHeadquarters`. O CNPJ contém 14 dígitos; legado inválido/ausente retorna null. O campo de sede vem do workflow e é null quando não existe. Os campos e filtros atuais permanecem; updatedSince continua usando Project.updatedAt, portanto mudanças somente no workflow exigem reconciliação completa desse campo derivado.
 
+`GET /projetos` também traz `prisma`, o vínculo oficial com a missão do PrismaCRM de produção: `{"missionId":"missao-ficticia","number":"5850","numberScope":"escopo-ficticio"}` ou `null` sem vínculo. `number` e `numberScope` podem ser `null`. O vínculo é sempre o de produção, mesmo numa instalação de homologação. Criar, alterar ou mover o vínculo de produção atualiza `updatedAt` do projeto (e do projeto anterior, quando o vínculo muda de projeto), então `updatedSince` capta essas mudanças.
+
 `GET /projetos/responsaveis` exige o novo escopo AVAILABLE/PERSONAL `projetos.responsaveis.read`. Cada item contém somente `projectId`, `projectCode`, `role`, `userId`, `collaboratorId`, `name`, `email` e `updatedAt`. LEADER vem de leaderUserId (Líder de Projetos), PLANNER de plannerUserId (Gestor de Contrato) e FIELD_OPERATOR de operatorId (colaborador de campo). Somente User.email no domínio exato `filtrovali.com.br`; e-mail pessoal/ausente retorna null, sem fallback para username ou e-mail do colaborador. Aceita limit, cursor, snapshotAt, updatedSince e projectCode/projectId. O carimbo é max(Project.updatedAt, ProjectWorkflow.updatedAt); a ordem é projectId/role. Alterações de cadastro de pessoas e remoções exigem reconciliação completa periódica.
 
 `GET /efetivo/projetos/status` usa o escopo existente `efetivo.projetos.status.read`, agora também para coleção paginada. Cada item repete a projeção individual e acrescenta `commercialExpectedMobilizationDate`, `commercialExpectedStartDate`, `commercialExpectedDurationDays` e `actualMobilizationDate`. A consulta individual por id conserva seu contrato. Filtros: active, projectCode/projectId, stage; paginação: limit, cursor, snapshotAt. Inclui projetos elegíveis no Efetivo, ativos/inativos conforme active; projetos excluídos, exclusivos do gestor e centros de sede ficam fora.
@@ -504,8 +572,14 @@ reinicie sem cursor. Limit aceita 1–500, padrão 100, limitado pela credencial
 | `rdo.aprovado` | `rdo.relatorios.read` ou `rdo.relatorios.todos.read` |
 | `workflow.etapa_alterada` | `efetivo.projetos.status.read` |
 | `qualidade.criado`, `qualidade.alterado` | `qualidade.registros.read` |
-| `romaneio.emitido` | `romaneios.itens.read` — ainda bloqueado; evento já persistido |
+| `romaneio.emitido` | `romaneios.read` (Entrega B) |
 | `projeto.responsaveis_alterados` | `projetos.responsaveis.read` |
+| `medicao.alterada` | `efetivo.projetos.medicao.read` (Entrega B) |
+| `nota.emitida`, `nota.recebimento_alterado` | `omie.notas.read` (Entrega B) |
+| `pendencia.alterada` | `omie.pendencias.read` (Entrega B) |
+| `descarga.confirmada` | `logistica.descargas.read` (Entrega B) |
+| `acompanhamento.meta_alterada`, `acompanhamento.revisao_concluida` | `acompanhamento.progresso.read` (B6) |
+| `alocacao.alterada` | `efetivo.alocacoes.read` (B6) |
 
 Envio inicial e reenvio para PENDING geram rdo.criado. ReportDraft fica fora.
 Qualidade inclui alterações de evidências e exclusão lógica, sem duplicar o evento
@@ -559,7 +633,7 @@ Coleções retornam `items`, `page`, `generatedAt`, `schemaVersion` e `requestId
 Para uma carga completa:
 
 1. faça a primeira chamada sem cursor;
-2. processe `items` de forma idempotente pelo `id` (equipe: `reportId` + `collaboratorId`; responsáveis: `projectId` + `role`; status: `projectId`);
+2. processe `items` de forma idempotente pelo `id` (equipe: `reportId` + `collaboratorId`; responsáveis: `projectId` + `role`; status, medições, pendências, condições, custos e composição: `projectId`; semanas do Acompanhamento e do ponto: `projectId` + `weekStart`);
 3. repita os mesmos filtros com `cursor=page.nextCursor` até `hasMore=false`;
 4. grave o maior `updatedAt` confirmado somente ao concluir o snapshot, onde essa coluna existir; `createdAt` acompanha apenas criações e equipe não possui watermark.
 
@@ -575,18 +649,26 @@ Política de versão e passos de migração: [comercialapp-bridge.md](comerciala
 
 ## Limites e erros
 
-- `400 VALIDATION_ERROR` ou `INVALID_CURSOR`: corrija parâmetros; não repita automaticamente.
+Todo erro tem o corpo `{"code":"...","message":"...","requestId":"..."}`, com `fields: [{ "path", "message" }]` nos erros de validação. A exceção é a árvore `/rh/conecta`, que responde `{"error":{"code","message","fields"},"requestId"}`. Trate pelo `code`; o texto de `message` pode mudar.
+
+- `400 VALIDATION_ERROR`, `UNKNOWN_PARAMETER`, `INVALID_LIMIT`, `INVALID_CURSOR`, `INVALID_SNAPSHOT`, `BODY_NOT_ALLOWED` ou `IDEMPOTENCY_KEY_REQUIRED`: corrija a requisição; não repita automaticamente. Parâmetro fora do catálogo da operação é recusado antes da consulta. Mais de 20 parâmetros ou query string acima de 8.192 caracteres também retorna `VALIDATION_ERROR`.
 - `401 INVALID_TOKEN`: token ausente, inválido, agendado, expirado ou revogado. As causas são deliberadamente indistinguíveis.
-- `403 INSUFFICIENT_SCOPE`, `PROJECT_NOT_ALLOWED` ou `IP_NOT_ALLOWED`: a política da credencial não permite a operação.
-- `404 NOT_FOUND`: o recurso não existe ou não pertence ao recorte permitido.
-- `409`: conflito administrativo de versão/idempotência.
+- `403 INSUFFICIENT_SCOPE`, `PROJECT_NOT_ALLOWED` ou `IP_NOT_ALLOWED`: a política da credencial não permite a operação. `HTTPS_REQUIRED` e `CORS_NOT_ALLOWED` indicam transporte ou origem de navegador não aceitos.
+- `404 NOT_FOUND` ou `FILE_NOT_FOUND`: o recurso ou a rota não existe, ou não pertence ao recorte permitido.
+- `405 METHOD_NOT_ALLOWED`: método diferente do contratado para o caminho; veja o cabeçalho `Allow`.
+- `409`: conflito de idempotência, de versão de origem ou de estado (por exemplo, `IDEMPOTENCY_CONFLICT`, `SOURCE_VERSION_CONFLICT`, `PDF_NOT_READY` com `Retry-After`).
 - `410 CURSOR_EXPIRED`: cursor do feed fora da retenção; reconciliar e reiniciar.
-- `422 ACTION_OWNER_NOT_FOUND`: responsável não resolve um único User ativo.
-- `413 FILE_TOO_LARGE`: arquivo excede 50 MiB.
+- `413 FILE_TOO_LARGE`: arquivo excede 50 MiB. `413 BODY_TOO_LARGE`: corpo JSON acima de 1 MB.
+- `415 UNSUPPORTED_MEDIA_TYPE`: escrita sem `Content-Type: application/json`.
+- `422`: regra de negócio recusou a escrita ou o dado de origem (por exemplo, `ACTION_OWNER_NOT_FOUND`, `CONFIRMING_USER_NOT_ALLOWED`, `HH_ADJUSTMENT_INVALID`). Os códigos de cada operação estão na sua seção.
 - `429 RATE_LIMITED`/`QUOTA_EXCEEDED`: respeite `Retry-After` e aplique backoff com jitter.
+- `501 SIMULATION_NOT_SUPPORTED`: a operação não aceita simulação.
+- `504 REQUEST_TIMEOUT`: a consulta passou de 15 segundos ou o banco não respondeu a tempo. Repita com página menor.
 - `5xx`: repita apenas operações `GET`, com backoff e o mesmo cursor.
 
-O limite efetivo por página é o menor entre o valor global (500) e o limite da credencial. Cotas de minuto/dia e linhas/dia são persistidas e compartilhadas entre instâncias do backend.
+O limite efetivo por página é o menor entre o valor global (`API_TOKEN_GLOBAL_MAX_PAGE_SIZE`, 500 no máximo) e o limite da credencial. Sem `limit`, as coleções usam 100 ou o limite da credencial, se menor (Qualidade: veja **Operações disponíveis**).
+
+Antes de autenticar, há um limite grosso por IP: 300 requisições por minuto (`API_TOKEN_COARSE_IP_REQUESTS_PER_MINUTE`), com `429 RATE_LIMITED`. Depois, valem as cotas da credencial: requisições por minuto, requisições por dia e linhas por dia. As janelas seguem o relógio UTC (o dia vira às 00:00 UTC). Cada chamada reserva `limit` linhas antes de executar e devolve as não usadas; uma página maior que o saldo de linhas do dia recebe `429 QUOTA_EXCEEDED`. As cotas são persistidas e compartilhadas entre instâncias do backend. Downloads contam requisições e bytes, mas não há cota diária de bytes.
 
 ## Rotação e incidente
 
@@ -598,10 +680,10 @@ O contrato completo está em `specs/015-api-token-playground/contracts/openapi.y
 
 ### Gerenciar a política do token
 
-Em **Meus tokens**, use os filtros e **Próxima página** para encontrar a credencial. **Ver detalhes** abre suas ações, consumo e histórico paginado, com responsável, justificativa e resumo da alteração. **Abrir no Playground** seleciona explicitamente esse token para o teste. A seleção e o detalhe ficam na URL pelo identificador público da credencial, inclusive após atualizar a página; nunca pelo segredo. Uma credencial indisponível não é substituída automaticamente por outra.
+Em **Meus tokens**, use os filtros e **Próxima página** para encontrar a credencial. Os filtros são busca por nome ou destinatário, **Status** (Ativos, Vencem em breve — até 7 dias —, Agendados, Expirados, Revogados), **Escopo** (código exato, como `projetos.read`) e **Vence até**. **Ver detalhes** abre suas ações, consumo e histórico paginado, com responsável, justificativa e resumo da alteração. **Abrir no Playground** seleciona explicitamente esse token para o teste. A seleção e o detalhe ficam na URL pelo identificador público da credencial, inclusive após atualizar a página; nunca pelo segredo. Uma credencial indisponível não é substituída automaticamente por outra.
 
 - **Reduzir acesso** permite retirar permissões e dependentes, restringir projetos/IPs, reduzir os quatro limites e antecipar ou definir expiração. Uma política já restrita não pode virar irrestrita. Justificativa obrigatória; erros aparecem junto aos campos.
-- **Rotacionar** copia a política atual para um editor de substituta, permitindo revisar permissões, projetos, IPs, validade e limites. Informe justificativa, sobreposição de 0/15/30/60 minutos e digite `ROTACIONAR`. Revise antes de gerar. Validade sem expiração exige uma nova confirmação `SEM EXPIRAÇÃO`.
+- **Rotacionar** copia a política atual para um editor de substituta (nome com o sufixo "(rotação)", mesmo destinatário, contato, modo de escrita, permissões, projetos, IPs, validade e limites), permitindo revisar tudo. Informe justificativa, sobreposição de 0/15/30/60 minutos e digite `ROTACIONAR`. Revise antes de gerar. Validade sem expiração exige uma nova confirmação `SEM EXPIRAÇÃO`. Cada credencial só pode ser rotacionada uma vez; a próxima rotação parte da substituta.
 - **Revogar** exige justificativa e o texto `REVOGAR`. A ação é terminal. Nunca informe o segredo na justificativa.
 
 Erros do teste aparecem no console com status HTTP, código, mensagem e requestId, quando recebido; uma nova tentativa limpa o resultado anterior. Falha de conexão não inventa status ou requestId. O envelope administrativo mantém `error` e inclui `message`, `code`, `requestId` e, quando aplicável, `fields`, sem stack ou dados secretos.
@@ -610,22 +692,67 @@ Erros do teste aparecem no console com status HTTP, código, mensagem e requestI
 
 1. Em **Testar API**, escolha a credencial e **Permissão a testar**. Todas as permissões implementadas estão disponíveis para seleção; o botão de execução só libera as concedidas ao token.
 2. Escolha uma das operações correspondentes. Uma permissão pode participar de várias operações; o painel não a transforma em acesso irrestrito.
-3. Preencha somente os parâmetros exibidos. Listagens não exigem ID individual; os filtros são opcionais. Consulta individual e downloads indicam qual ID copiar e de qual listagem. Cursor e snapshot estão em **Paginação e snapshot**.
-4. Execute o teste. Nos quatro downloads, **Verificar acesso ao arquivo** retorna id, MIME e tamanho, sem bytes do arquivo, links públicos ou caminhos. A verificação é limitada a 50 MiB e consome requisição/cota do JSON devolvido, não o volume total do arquivo.
+3. Preencha somente os parâmetros exibidos. Listagens não exigem ID individual; os filtros são opcionais. Consulta individual e downloads indicam qual ID copiar e de qual listagem. Cursor, snapshot, `projectId` e aliases estão em **Paginação e filtros avançados**. Nas escritas, edite o **Corpo JSON** e escolha o **Modo da escrita**.
+4. Execute o teste (**Executar teste seguro**, **Verificar acesso ao arquivo** ou **Enviar POST**). Só credenciais ativas ou que vencem em breve podem ser testadas. Listagens trazem 10 itens por padrão e no máximo 20, marcando o resultado como truncado. O teste consome as cotas da credencial e fica no histórico como teste. Nos cinco downloads (evidência de Qualidade, anexo de RDO, documento de estoque, anexo de manutenção e PDF de relatório), **Verificar acesso ao arquivo** retorna id, MIME e tamanho, sem bytes do arquivo, links públicos ou caminhos. A verificação é limitada a 50 MiB e consome requisição/cota do JSON devolvido, não o volume total do arquivo.
 5. Para comprovar o download, o token Bearer e o IP permitido, execute o cURL fora do painel, no ambiente real do consumidor. Defina `FILTRO_API_BASE_URL` com a origem do app, sem barra final (ex.: `https://app.exemplo.com`), e `FILTRO_API_TOKEN` com o segredo de teste no terminal. A simulação administrativa não recupera o segredo do token e não comprova a rede do consumidor.
 
 Ao trocar permissão, operação ou credencial, parâmetros e resposta são limpos. A navegação preserva a seleção na URL, mas nunca o ID consultado, a resposta ou o segredo. Tokens antigos não ganham permissões; use outro token ou rotacione quando necessário.
 
-O painel lista status efetivo, prefixo/últimos quatro caracteres, escopos, projetos, validade, último uso, linhagem de rotação e consumo recente. A trilha administrativa registra criação, redução, teste, rotação e revogação; os logs de uso guardam apenas operação, template de caminho, contagens, duração, resultado e filtros allowlisted. Headers, corpos, respostas, token e verificador não são persistidos.
+O painel lista status efetivo, prefixo/últimos quatro caracteres, escopos, projetos, validade, último uso, linhagem de rotação e consumo recente. A trilha administrativa registra criação, redução, troca do modo de escrita, teste, rotação e revogação. Os logs de uso (`ApiRequestLog`) guardam operação, escopo, template de caminho, status, resultado, contagens de linhas e bytes, duração, request ID, IP do cliente, user-agent (redigido), se foi simulação e filtros allowlisted. Headers, corpos, respostas, token e verificador não são persistidos. Os logs ficam 365 dias (`API_TOKEN_LOG_RETENTION_DAYS`) e são apagados pela rotina de retenção.
 
 Uma edição só pode reduzir acesso. Para ampliar escopo, projetos, CIDRs, validade ou limites, use **Rotacionar**, armazene o novo segredo no cofre e encerre a sobreposição em até 60 minutos. **Revogar** é terminal e exige motivo; nunca cole o segredo no motivo.
 
-O catálogo do painel contém os 173 modelos de negócio em 20 domínios. Há 57 permissões disponíveis, selecionáveis dentro de cada domínio, incluindo o escopo próprio de responsáveis e as operações do CRM; candidatos sem contrato implementado continuam bloqueados. Campos e endpoints podem ser consultados na própria linha. Somente as projeções e arquivos explicitamente contratados são publicados. Tokens antigos não recebem permissões novas automaticamente: emita outro ou rotacione com as permissões desejadas.
+O catálogo do painel contém os 197 modelos de negócio em 20 domínios. Há 62 permissões disponíveis, selecionáveis dentro de cada domínio, incluindo o escopo próprio de responsáveis e as operações do CRM, do Omni e do Conecta; os 44 candidatos sem contrato implementado continuam bloqueados. Campos e endpoints podem ser consultados na própria linha. Somente as projeções e arquivos explicitamente contratados são publicados. Tokens antigos não recebem permissões novas automaticamente: emita outro ou rotacione com as permissões desejadas.
 
 ## Oportunidades quentes do PrismaCRM
 
 O contrato de oportunidades sem número de projeto, exibição em Futuros e vínculo
 no fechamento está em [PRISMACRM_OPORTUNIDADES.md](PRISMACRM_OPORTUNIDADES.md).
+
+## Escritas do PrismaCRM no Efetivo
+
+O PrismaCRM cria projetos e mantém fatos comerciais e documentos pela `v1`, com token
+Bearer. As três escritas aceitam simulação (`Prefer: validate-only` ou token
+`SIMULATE`), estão no Playground com corpo de exemplo e recusam parâmetros de consulta
+(`400 UNKNOWN_PARAMETER`).
+
+| Operação | Escopo | Recorte | Respostas |
+|---|---|---|---|
+| `POST /efetivo/projetos` | `efetivo.projetos.create` | exige todos os projetos | `201` com `status: "created"`; `200` com `already_exists` ou `updated` (nova revisão da mesma proposta); `409 PROJECT_CODE_CONFLICT` se o número já existe com outros dados |
+| `POST /efetivo/projetos/{id}/fatos-comerciais` | `efetivo.projetos.fatos-comerciais.write` | projeto no recorte | `201` com `outcome: "CREATED"`; `200` com `UPDATED`, `REPLAYED` ou `IGNORED_OLDER`; `404` se o projeto está inativo ou fora da API; `409 WORKFLOW_NOT_STARTED`; `409 SOURCE_VERSION_CONFLICT` |
+| `POST /efetivo/projetos/{id}/documentos` | `efetivo.projetos.documentos.write` | projeto no recorte | `201` com `outcome: "CREATED"`; `200` com `CURRENT_UPDATED`, `REPLAYED` ou `IGNORED_OLDER` |
+
+Corpos de exemplo, fictícios:
+
+```json
+{"code":"05776","name":"Projeto exemplo","clientName":"Cliente exemplo","clientCnpj":"12345678000195","proposalCode":"1234","revision":0,"location":"São Paulo"}
+{"key":"CONTRACT_SIGNED","status":"CONFIRMED","reference":"Contrato 123","occurredOn":"2026-09-30","externalId":"crm-fact-123","sourceVersion":"1","sourceUpdatedAt":"2026-09-30T12:00:00.000Z"}
+{"type":"CONTRACT","title":"Contrato 123","externalId":"crm-doc-123","externalUrl":"https://crm.exemplo.com/documentos/123","sourceVersion":"1","sourceUpdatedAt":"2026-09-30T12:00:00.000Z"}
+```
+
+- Projeto: mesmo contrato do webhook de projetos (`code`, `name`, `clientName`, `clientCnpj`,
+  `proposalCode`, `revision`, `location` e `clientSegment` opcional). Reenviar os mesmos dados
+  não duplica; uma revisão maior da mesma proposta atualiza o projeto.
+- Fato comercial: `key` é `COMMERCIAL_PROPOSAL_CREATED`, `TECHNICAL_PROPOSAL_CREATED`,
+  `PROPOSAL_ACCEPTED`, `PURCHASE_ORDER_RECEIVED`, `CONTRACT_SIGNED`,
+  `COMMERCIAL_REGISTRATION_READY`, `MEASUREMENT_TERMS_DEFINED` ou `BILLING_TERMS_DEFINED`;
+  `status` é `PENDING`, `CONFIRMED` ou `NOT_APPLICABLE`. Exige a gestão do projeto iniciada no
+  Efetivo. Um fato novo ou alterado retira a autorização de mobilização, que precisa ser
+  dada de novo.
+- Documento: `type` é `COMMERCIAL_PROPOSAL`, `TECHNICAL_PROPOSAL`, `PURCHASE_ORDER`, `CONTRACT`,
+  `DRAWING`, `SPECIFICATION`, `CERTIFICATE`, `CLIENT_REQUIREMENT`, `TECHNICAL_EVIDENCE` ou
+  `OTHER`. Envia referência e link, não o arquivo.
+- Versões: a ordem é `sourceUpdatedAt` e, em empate, `sourceVersion` (comparação numérica).
+  Versão mais antiga que a gravada é ignorada (`IGNORED_OLDER`); a mesma versão com os mesmos
+  dados é `REPLAYED`. No fato comercial, a mesma versão com dados diferentes retorna
+  `409 SOURCE_VERSION_CONFLICT`.
+
+`GET /efetivo/projetos/{id}/status` (escopo `efetivo.projetos.status.read`) devolve o resumo
+operacional de um projeto ativo para o CRM: etapa, versão do workflow, datas planejadas,
+prontidão comercial, gates de mobilização e encerramento, pendências abertas e críticas
+(só contagem) e avanço. Não aceita filtros. A coleção equivalente para o Omni está em
+**Dados de projetos para o Omni**. Contrato de origem:
+[prisma-crm-integration.md](../specs/016-gestao-projetos-efetivo/prisma-crm-integration.md).
 
 ## Omni — Entrega B
 
@@ -731,8 +858,9 @@ Contrato completo: [delivery-b.md](../specs/034-api-omni-fase2/contracts/deliver
 
 ## Omni — B6 Gestão
 
-Cinco consultas aditivas, disponíveis também no Playground. Catálogo
-`2026-11-03.2`, OpenAPI `1.12.0`, envelope `schemaVersion: 1.0`. Todas respeitam
+Consultas aditivas, disponíveis também no Playground. A entrega B6 trouxe cinco
+(catálogo `2026-11-03.2`, OpenAPI `1.12.0`); a composição por serviço entrou depois
+(veja a seção própria, adiante). Envelope `schemaVersion: 1.0`. Todas respeitam
 projetos e escopos antes da paginação. Não alteram credenciais existentes.
 
 | GET (base `/api/integracoes/v1`) | Escopo | Sensibilidade |
