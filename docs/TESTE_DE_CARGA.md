@@ -52,8 +52,10 @@ dados de produção, com o mesmo volume.
    de produção (`deploy/sync-staging.sh`).
 2. **Crie, em homologação**, uma conta **ADMIN** só para o teste, por exemplo `carga.teste`. Não use a
    conta de uma pessoa. Ela precisa ser ADMIN porque o painel do gestor (`rdo:manager`) só existe
-   para contas ADMIN. Como contas ADMIN têm 2FA obrigatório, libere **um** login sem código.
-   Rode no servidor:
+   para contas ADMIN. Em homologação a verificação em duas etapas fica desligada por padrão
+   (`TWO_FACTOR_ENFORCEMENT=${STAGING_TWO_FACTOR_ENFORCEMENT:-off}` no
+   `docker-compose.staging.yml`), então o login não pede código. Só se alguém tiver ligado
+   `STAGING_TWO_FACTOR_ENFORCEMENT=on`, libere **um** login sem código. Rode no servidor:
 
    ```bash
    cd /root/apps/filtroAPP-staging
@@ -61,8 +63,8 @@ dados de produção, com o mesmo volume.
      exec backend node scripts/disable-2fa.js --username carga.teste --minutes 60
    ```
 
-   O teste entra uma vez só e todos os usuários virtuais usam a mesma sessão. Rode-o dentro
-   desses 60 minutos. A liberação fica registrada na trilha de segurança.
+   O teste entra uma vez só e todos os usuários virtuais usam a mesma sessão. Com a
+   liberação, rode-o dentro desses 60 minutos; ela fica registrada na trilha de segurança.
 3. **No servidor**, em outro terminal, acompanhe CPU e memória dos contêineres durante o teste.
    Rode no servidor:
 
@@ -91,7 +93,10 @@ dados de produção, com o mesmo volume.
    registro o relatório em `docs/evidence/` e preencho a seção abaixo.
 6. **Desative a conta** `carga.teste` em homologação. Se esquecer, o sync das 3 h restaura o banco e ela some.
 
-Para refazer só um trecho, use, por exemplo, `LOAD_STAGES=30,40,50 LOAD_STAGE_SECONDS=90`.
+Para refazer só um trecho, use, por exemplo, `LOAD_STAGES=30,40,50 LOAD_STAGE_SECONDS=90`. Os
+outros ajustes ficam no cabeçalho do script: `LOAD_THINK_MS` (pausa, padrão 1000),
+`LOAD_TARGET_P95_MS` (1500), `LOAD_MAX_ERROR_RATE` (0.01), `LOAD_ABORT_P95_MS` (5000),
+`LOAD_TIMEOUT_MS` (30000) e `LOAD_OUTPUT` (onde gravar o resultado).
 
 ## Resultado
 

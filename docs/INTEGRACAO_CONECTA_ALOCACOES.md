@@ -17,6 +17,9 @@ Mudanças que o consumidor deve aceitar: `confirmedAt` e `updatedAt` podem ser
 `null`; `weekVersion` pode ser `0`; `kind` pode ser `NONE`. Após a publicação,
 reiniciar consultas sem cursores antigos e reimportar os períodos desejados.
 
+Desde 24/11/2026, `kind` também pode ser `FALTA`, sem mudança de `schemaVersion`.
+É uma situação escolhida manualmente na conferência, sem projetos.
+
 ## Consulta
 
 `GET /api/integracoes/v1/efetivo/conferencia/alocacoes`
@@ -25,11 +28,13 @@ Autenticação: `Authorization: Bearer <token técnico>`. No hub, um administrad
 deve criar uma credencial exclusiva do Conecta com o escopo
 `efetivo.conferencia.read` e acesso `ALL` (todos os projetos). Dias na sede e
 afastamentos não pertencem a projetos e exigem autorização para o calendário
-completo. Não é necessário liberar salários ou outras operações.
+completo. Não é necessário liberar salários ou outras operações. Sem o escopo,
+a resposta é `403 INSUFFICIENT_SCOPE`; sem acesso `ALL`, `403 PROJECT_NOT_ALLOWED`.
 
 O endpoint integra o catálogo, playground, auditoria e cotas existentes.
 Disponível após publicar o backend atualizado; não exige migration adicional
-além das migrations da própria conferência semanal já existente.
+além das migrations da própria conferência semanal (inclusive
+`20261124160000_allocation_review_falta`, que acrescenta `FALTA`).
 
 ```bash
 curl --fail-with-body --get \
@@ -107,6 +112,7 @@ projetos; todos os projetos do mesmo dia ficam no mesmo item.
 | `FERIAS` | Férias | Lista vazia. |
 | `AFASTAMENTO` | Afastamento | Lista vazia; sem motivo clínico. |
 | `TREINAMENTO` | Treinamento | Lista vazia. |
+| `FALTA` | Falta | Lista vazia; escolha manual na conferência. |
 | `NONE` | Sem informação | Lista vazia; manter aviso de confirmação pendente. |
 
 `projects[].code` é o número do projeto e deve ser tratado como texto.
@@ -124,6 +130,15 @@ não recebem sugestões; dias já persistidos são preservados no histórico.
 Colaboradores hoje inativos e projetos arquivados continuam no histórico.
 Se algum projeto de um dia estiver excluído ou indisponível para o canal API,
 o dia inteiro é omitido para não publicar uma alocação parcial.
+
+Só são publicados colaboradores cuja classificação está liberada na regra
+**API de integrações** de Administração → Colaboradores e classificação →
+Visibilidade por módulo (padrão: operacionais; ver
+[workforce-classification.md](workforce-classification.md)). A participação na
+conferência manual, definida em Efetivo → Administração → Conferência, não altera
+a exportação: quem está fora da conferência continua publicado, e seus dias sem
+conferência saem como sugestões automáticas `PENDING`. A localização das batidas (GPS do Ponto Mais) é só
+informativa na tela da conferência e não entra na sugestão nem nesta exportação.
 
 Ausência de um dia significa **sem alocação publicada**; não significa sede,
 folga ou falta. Não contém fontes detalhadas da sugestão, observações livres,

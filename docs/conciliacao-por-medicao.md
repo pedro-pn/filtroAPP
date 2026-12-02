@@ -1,8 +1,8 @@
 # Conciliação por medição
 
-Acompanhamento → projeto → Conciliação reúne quantitativos importados e medições de serviços finalizados dos relatórios do app. O upload e o cronograma oferecem atalhos para essa tela, sujeitos à permissão do módulo.
+A tela **Conciliação de sistemas** do Acompanhamento reúne quantitativos importados e medições de serviços finalizados dos relatórios do app. Ela abre pelo atalho **Conciliar sistemas** no cronograma do projeto (depois de salvar as alterações do cronograma e do escopo) ou por **Conciliar sistemas no Acompanhamento**, em Upload de relatórios antigos → Serviços históricos. Os atalhos só aparecem para quem acessa o Acompanhamento; o visualizador consulta e só o gestor do Acompanhamento altera vínculos.
 
-É possível vincular uma linha ou selecionar até 200 linhas. O destino precisa ser compatível com todas as medições do lote: serviço, tipo de medição e diâmetro/unidade. A gravação é atômica e rejeita revisões desatualizadas. A restauração individual remove somente a escolha daquela linha e retoma a identificação original.
+A tela filtra por origem (históricos importados ou relatórios do app), busca (relatório, equipamento, sistema ou diâmetro) e situação (sem meta compatível ou vínculos individuais salvos). Em **Sistema desta medição**, **Salvar vínculo** grava a escolha de uma linha. Em **Vincular várias medições**, é possível selecionar até 200 linhas e usar **Aplicar às selecionadas**. O destino precisa ser compatível com todas as medições do lote: serviço, tipo de medição e diâmetro/unidade. A gravação é atômica e rejeita revisões desatualizadas. **Restaurar identificação original** remove somente a escolha daquela linha e retoma a identificação anterior. **Conferir avanço do escopo**, ao final, mostra o mesmo avanço físico do cronograma.
 
 ## Preservação dos dados
 

@@ -28,7 +28,7 @@ Os arquivos ficam em `deploy/logs/`:
 | Senha em URL de conexão (`postgresql://usuario:senha@…`) | `<redacted>` |
 | `Authorization: Bearer …` | `<token>` |
 | Token da API de integração (`fva_…`) | `<api-token>` |
-| `token=`, `key=`, `code=`, `password=`, `senha=`, `secret=`, `signature=` em URL | `<redacted>` |
+| `token=`, `access_token=`, `api_key=`, `apikey=`, `key=`, `code=`, `password=`, `senha=`, `secret=`, `signature=` em URL | `<redacted>` |
 | Linha `DETAIL: parameters:` do Postgres (valores de consulta lenta) | descartada |
 | `GET /health` do healthcheck (a cada 15 s) | descartada |
 

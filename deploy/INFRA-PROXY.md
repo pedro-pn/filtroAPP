@@ -19,7 +19,7 @@ repositório `infra-proxy`; publicar o filtroAPP não atualiza o proxy.
 | Proxy compartilhado | Container `infra-proxy-caddy`; publica TCP `80/443` e UDP `443` |
 | Produção | `app.filtrovali.com.br` → `filtrovali-nginx:80` |
 | Homologação | `filtrostaging.filtrovali.com.br` → `filtrovali-staging-nginx:80` |
-| Domínio legado | `relatorios.filtrovali.com.br` → aplicação; `/` redireciona para `/rdo` |
+| Domínio legado | `relatorios.filtrovali.com.br` → redirect 301 para `https://app.filtrovali.com.br` com o mesmo caminho; `/` vai para `/rdo` (réplica do bloco em `deploy/test-staging-https.py`) |
 | Headers encaminhados | IP do visitante em `X-Forwarded-For`; esquema em `X-Forwarded-Proto` |
 | Estado persistente do proxy | Volumes `infra_proxy_data` e `infra_proxy_config` |
 

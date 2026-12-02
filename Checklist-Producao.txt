@@ -1,10 +1,11 @@
 CHECKLIST DE PRODUCAO - NewRDO
-Atualizado em: 05/11/2026
+Atualizado em: 02/12/2026
 
 1. Infra e acesso
 - Confirmar o checkout independente infra-proxy (../infra-proxy) conforme deploy/INFRA-PROXY.md
 - Confirmar infra-proxy-caddy em Up, atendendo 80/443 e conectado a proxy-net
-- Confirmar docker compose -f docker-compose.prod.yml ps com backend, postgres e nginx em Up
+- Confirmar docker compose --env-file backend/.env.production -f docker-compose.prod.yml ps -a com postgres, backend, worker e nginx em Up (healthy) e migrate encerrado com Exited (0)
+- Confirmar os volumes externos filtrovali_pgdata, filtrovali_relatorios, filtrovali_certs e filtrovali_certbot_www criados (deploy/PRODUCTION.md)
 - Confirmar https://app.filtrovali.com.br abrindo sem alerta de certificado
 - Confirmar https://relatorios.filtrovali.com.br redirecionando para https://app.filtrovali.com.br/rdo
 - Confirmar backend/.env.production no servidor com APP_URL=https://app.filtrovali.com.br
@@ -17,15 +18,16 @@ Atualizado em: 05/11/2026
 - Confirmar que 4000 e 5432 nao estao expostas publicamente
 
 2. Pre-deploy: backup e rollback (OBRIGATORIO antes de qualquer migracao)
-- Tirar snapshot do banco ANTES de qualquer alteracao: docker compose -f docker-compose.prod.yml exec postgres pg_dump -U $POSTGRES_USER $POSTGRES_DB > backup-pre-deploy-$(date +%Y%m%d%H%M).sql
+- Publicar com deploy/deploy-prod.sh: ele tira o dump do banco ANTES de subir a versao nova, em /root/backups/filtrovali/pre-deploy (nao use --skip-backup em deploy com migracao)
+- Sem o script, tirar o dump manualmente antes: docker compose --env-file backend/.env.production -f docker-compose.prod.yml exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' > backup-pre-deploy-$(date +%Y%m%d%H%M).sql
 - Copiar o dump para fora do servidor (S3, maquina local ou outro destino externo)
 - Testar o restore do dump em ambiente isolado e confirmar que ele sobe sem erro
-- Definir criterio de rollback: se prisma migrate deploy falhar ou o login nao funcionar apos a migracao, restaurar o dump e reverter o container do backend para a imagem anterior
+- Criterio de rollback: se a migracao (servico migrate) ou a conferencia pos-deploy falhar, o deploy-prod.sh volta sozinho backend, worker e nginx para as imagens :previous; se o login nao funcionar depois, use deploy/deploy-prod.sh --rollback e, se a migracao alterou dados, restaure o dump pre-deploy (docs/RUNBOOK_INCIDENTES.md, secao 3)
 
 3. Banco e aplicacao
-- Confirmar docker compose -f docker-compose.prod.yml exec backend npx prisma migrate deploy executado
+- Confirmar as migracoes aplicadas pelo servico migrate: docker compose --env-file backend/.env.production -f docker-compose.prod.yml logs migrate (o backend usa o papel restrito e nao recebe a credencial do dono; nao rode prisma migrate deploy pelo backend)
 - Confirmar que existe pelo menos um usuario valido para login
-- Confirmar seed executada quando o banco estiver vazio
+- Confirmar seed executada quando o banco estiver vazio (npm run prisma:seed)
 - Confirmar que login funciona no ambiente publicado
 
 4. Funcionalidades criticas
@@ -44,8 +46,8 @@ Atualizado em: 05/11/2026
 6. Backup rotineiro (recorrente, apos go-live)
 - Fazer backup diario do banco com pg_dump
 - Fazer backup do volume filtrovali_relatorios
-- Copiar os backups para S3 ou outro destino externo
-- Testar restauracao pelo menos uma vez por ciclo
+- Copiar os backups para o Backblaze B2 (deploy/backup-prod.sh com B2_URI; detalhes em deploy/BACKUP.md)
+- Testar restauracao pelo menos uma vez por ciclo (deploy/restore-drill.sh; resultado no painel Sincronizacoes, /operacoes)
 
 7. Operacao
 - Atualizar Ubuntu periodicamente com sudo apt update && sudo apt upgrade -y

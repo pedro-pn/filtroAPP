@@ -7,7 +7,7 @@ procedimento, diário por dia com fotos, SMS e FDS anexadas) a partir de um JSON
 
 | Caminho | O que é |
 |---|---|
-| `databook/generator.py` | Gerador (ReportLab + pypdf + Pillow). Função pública `gerar_databook(dados, saida, base_dir=None)` |
+| `databook/generator.py` | Gerador (ReportLab + pypdf + Pillow). Função pública `gerar_databook(dados, saida, base_dir=None, assets_dir=None)` |
 | `databook/editing.py` | Catálogo e substituição de campos de apresentação; vínculos clicáveis apenas na prévia |
 | `databook/schema.json` | JSON Schema da entrada – contrato entre o app e o gerador |
 | `databook/__main__.py` | CLI: `python -m databook entrada.json saida.pdf` |
@@ -16,7 +16,7 @@ procedimento, diário por dia com fotos, SMS e FDS anexadas) a partir de um JSON
 | `exemplo/missao_5815.json` | Entrada real (23 dias, 19 RLQs, 6 FDS) + `fotos/`. **Só local, fora do git** (dados de cliente e fotos verdadeiras) |
 | `referencia/DataBook_exemplo_missao_5815.pdf` | Saída esperada do exemplo real (124 páginas). **Só local**; o teste pula quando ausente |
 | `exemplo/projeto_completo.json` | Exemplo fictício com RDO + RLQ + RCPU + RTP + RLM, turno noturno, 2 RDOs no dia, dia sem RDO, Data Book parcial e certificados (fotos sintéticas em `exemplo/fotos_ficticias/`, FDS em `exemplo/fds_ficticias/` e certificados em `exemplo/certificados/`, todos gerados por `exemplo/gerar_fixtures.py`) |
-| `referencia/DataBook_exemplo_projeto_completo.pdf` | Saída esperada para o exemplo completo (65 páginas) |
+| `referencia/DataBook_exemplo_projeto_completo.pdf` | Saída esperada para o exemplo completo (42 páginas) |
 | `tests/` | Regressão (texto página a página contra as referências), schema e regras dos tipos novos |
 
 ## Rodar o exemplo
@@ -28,6 +28,10 @@ python -m databook exemplo/projeto_completo.json saida.pdf
 
 A CLI imprime avisos de consistência (DDS com horário impossível, tag repetida, dia sem fotos, serviço finalizado
 sem RLQ etc.). Os avisos não bloqueiam a geração; servem para revisão antes do envio ao cliente.
+
+Opções usadas pelo app: `--json` imprime `{"arquivo", "paginas", "avisos"}` em JSON; `--avisos` só pré-valida, sem
+gerar PDF (o segundo argumento é dispensado); `--base-dir DIR` define a pasta dos caminhos relativos (padrão: pasta do
+JSON).
 
 ## Testes
 
@@ -81,20 +85,39 @@ Trocar logos = substituir os PNGs em `assets/logos/` mantendo os nomes.
 | Parte | Onde |
 |---|---|
 | Mapper `montarDadosDatabook(projetoId, inicio, fim)` | `backend/src/lib/databook/montar-dados.js` (+ `servicos.js`, `progresso.js`, `textos.js`, `anexos.js`) |
+| Correções dos técnicos sobre RDOs assinados | `backend/src/lib/databook/correcoes.js` |
+| Verificação ortográfica (Hunspell pt-BR) dos textos livres | `backend/src/lib/databook/ortografia.js` |
 | Serviço (intervalo, revisão, edições, nº `DB-<projeto>-<seq>` e revisões) | `backend/src/lib/databook/service.js` |
 | Prévia temporária do PDF e da entrada final do gerador | `backend/src/lib/databook/previas.js` |
 | Job (fila no worker → `python -m databook … --json`) | `backend/src/lib/databook/jobs.js`, `python.js` |
 | Rotas `/api/rdo/databook/*` (gestor e coordenador do RDO) | `backend/src/routes/resources/databook.js` |
 | Tabelas `ProjectDatabook` / `ProjectDatabookRevision`; FDS no `StockItem` | migração `20261010120000_project_databooks` |
+| Recorte por proposta (`scopeKey`, `scopeSnapshot`) | migração `20261019210000_proposal_scope_databooks`; ver [`docs/DATABOOK_POR_PROPOSTA.md`](../../docs/DATABOOK_POR_PROPOSTA.md) |
 | Botão "Data Book", diálogo de intervalo e tela de revisão | `frontend/src/components/databook/` (gestor: Projetos e Arquivados; coordenador: Aprovados e Arquivados) |
 | Cadastro de FDS (sinônimos do RLQ, código, revisão, data) | Estoque → produto químico; o PDF é o documento anexado ao item |
 
-Fluxo: diálogo (padrão = 1º e último RDO aprovado) → tela de revisão (rascunho dos textos, responsáveis,
-limites de RCPU, FDS e certificados sugeridos, avisos da pré-validação `--avisos`) → **Visualizar prévia** abre o PDF
+Fluxo: diálogo (escopo **Projeto completo** ou uma proposta; período padrão = 1º e último RDO aprovado) → tela de
+revisão (rascunho dos textos, responsáveis, limites de RCPU, FDS e certificados sugeridos, ortografia, avisos da
+pré-validação `--avisos`) → **Visualizar prévia** abre o PDF
 com os campos de edição ao lado → `POST gerar` com `previaId` cria a revisão
 `PENDING` → o worker materializa fotos (HEIC → JPEG), FDS e certificados num diretório temporário, roda o gerador e
 grava `<uploadDir>/Missão <código> - <nome>/DATABOOK/DB-…_Rev<n>.pdf`. Gerar de novo o mesmo intervalo cria a revisão
 seguinte, com a linha no "Registro de revisões".
+
+Na tela de revisão:
+
+- **Ortografia dos textos dos relatórios:** o Hunspell pt-BR lista palavras suspeitas das atividades, OBS e
+  comentários. Nada é trocado sozinho: a correção escolhida vale para a palavra inteira, só nesses textos; tags,
+  horários, números e nomes não mudam. Sem o Hunspell no servidor, a seção avisa que a verificação está indisponível
+  e a geração segue normalmente.
+- **FDS:** cada produto citado nos RLQs é vinculado ao produto químico do Estoque com o mesmo nome ou sinônimo; na falta,
+  ao mais parecido, usando os romaneios do projeto como desempate. Casos duvidosos ficam para escolha no diálogo
+  ("Não vincular" também é opção). Ao gerar, a escolha vira sinônimo de FDS do item, e o próximo Data Book já vincula
+  sozinho.
+- **Certificados (Anexo C):** os certificados de calibração dos manômetros (RTP) e contadores de partículas (RCPU)
+  usados no intervalo, inclusive os anexados ao cadastro de Equipamentos. Certificado sem arquivo gera aviso.
+- **Adequar para relatório** (OpenAI), para gestor e coordenador, em Escopo, Resumo executivo, Destaques de SMS e
+  Considerações finais; ver [`docs/ADEQUAR_ANOTACOES.md`](../../docs/ADEQUAR_ANOTACOES.md).
 
 Cada nova geração pelo intervalo consulta os relatórios atuais aprovados/assinados. Edições
 manuais dos técnicos vinculados a RDOs assinados substituem os dados do serviço no Data Book,
@@ -141,6 +164,15 @@ cd .. && npm test
 ```
 
 Na imagem Docker o venv fica em `/opt/databook-venv` e `DATABOOK_PYTHON` já vem configurado (`backend/Dockerfile`).
+A imagem também instala `hunspell` e `hunspell-pt-br` para a verificação ortográfica.
+
+| Variável | Padrão | Uso |
+|---|---|---|
+| `DATABOOK_PYTHON` | `python3` (imagem: `/opt/databook-venv/bin/python`) | Python com as libs do gerador |
+| `DATABOOK_TIMEOUT_MS` | `600000` | Tempo máximo de cada execução do gerador |
+| `DATABOOK_HUNSPELL` | `hunspell` | Executável do Hunspell |
+| `DATABOOK_HUNSPELL_DICT` | `pt_BR` | Dicionário usado na verificação ortográfica |
+
 O job roda no container `worker` (e na API quando `BACKGROUND_JOBS_IN_API=true`).
 O `docker-compose.local.yml` monta também o pacote Python do Data Book, para usar o mesmo gerador
 do código local ao preparar as prévias, sem manter uma cópia antiga dentro da imagem.
@@ -148,9 +180,11 @@ do código local ao preparar as prévias, sem manter uma cópia antiga dentro da
 ### Gerar o Data Book de um projeto real
 
 1. Estoque → cada produto químico usado nos RLQs: anexe a FDS (PDF) e preencha "Nomes químicos no RLQ"
-   (ex.: Barrilha → `Carbonato de sódio`), código, revisão e data da FDS.
+   (ex.: Barrilha → `Carbonato de sódio`), código, revisão e data da FDS. Produtos sem vínculo automático também podem
+   ser vinculados no próprio diálogo do Data Book.
 2. RDO → gestor (Projetos ou Arquivados) ou coordenador (Aprovados ou Arquivados) → botão **Data Book**.
-3. Ajuste o intervalo, **Continuar**, revise textos/responsáveis/anexos e os avisos, **Visualizar prévia**.
+3. Escolha o escopo e ajuste o intervalo, **Continuar**, revise textos/responsáveis/anexos, ortografia e os avisos,
+   **Visualizar prévia**.
    Edite os campos diretamente no documento e escolha **Gerar Data Book**; a atualização da prévia é automática.
 4. Acompanhe o status no diálogo e baixe o PDF; o histórico fica no mesmo diálogo.
 5. Para alterar um documento já gerado, clique em **Editar** na revisão desejada, ajuste a prévia

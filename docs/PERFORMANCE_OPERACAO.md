@@ -6,6 +6,14 @@ não alterar cron, volumes, retenção ou configuração de backup neste trabalh
 Seguir também [PRODUCTION.md](../deploy/PRODUCTION.md) e o planejamento
 [de performance](plano-performance-2026-11-09.md).
 
+> **Situação em 02/12/2026.** A branch `fix/page-loading-performance` já está na `main`
+> (PRs #551, `2c400da4`, em 12/11, e #552, `9e3f5e7e`, em 13/11). As seções datadas de
+> "Publicação e cache de leitura" são histórico: os comandos e o estado delas valem para
+> aquela data. Hoje a publicação segue `deploy/deploy-prod.sh` (as migrations rodam no
+> serviço `migrate`) e o cache de leitura continua desligado por padrão
+> (`ACOMPANHAMENTO_READ_CACHE_ENABLED=false`). Continuam valendo "Requisitos para habilitar
+> o cache" e as seções sem data a partir de "Observação HTTP por 24 horas".
+
 ## Publicação e cache de leitura
 
 ### Deploy das correções após o reteste de 12/11

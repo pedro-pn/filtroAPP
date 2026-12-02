@@ -17,8 +17,9 @@ node scripts/consolidate-romaneio-equipment-catalog.js --apply --backup /caminho
 ```
 
 Sem `--apply`, nenhuma escrita é feita. Revise as categorias, contagens, bloqueios
-e correspondências da prévia. O arquivo de backup deve ser novo, em um diretório
-existente, privado e persistente; ele contém dados operacionais e rascunhos.
+e correspondências da prévia; com bloqueios, o comando termina com código 1.
+O arquivo de backup deve ser novo, em um diretório existente, privado e
+persistente; ele contém dados operacionais e rascunhos.
 
 A aplicação trava as tabelas envolvidas brevemente, relê o banco, valida o plano,
 grava e sincroniza o backup em disco com permissão `0600`, migra os vínculos e
@@ -44,9 +45,11 @@ Qualquer bloqueio, falha de backup ou divergência nas verificações aborta a a
   `syncToRomaneio`. Categorias sem uma versão sincronizada ativa permanecem disponíveis.
 - Executar novamente gera zero alterações quando a consolidação já terminou.
 
-Depois da aplicação, invalide o cache de Acompanhamento do processo em execução
-(ou reinicie o backend local) e recarregue o dashboard. O filtro existente passa
-a reconhecer os equipamentos porque o catálogo vinculado tem origem `EQUIPAMENTOS`.
+Depois da aplicação, recarregue o dashboard. As tabelas alteradas pelo script
+registram a mudança em `PerformanceReadRevision`, e o Acompanhamento refaz a
+consulta na leitura seguinte; não é preciso limpar cache nem reiniciar o backend.
+O filtro existente passa a reconhecer os equipamentos porque o catálogo vinculado
+tem origem `EQUIPAMENTOS`.
 
 Para uma eventual reversão, use os IDs e valores anteriores do backup em uma
 transação revisada, verificando antes se houve novas edições; não restaure o banco

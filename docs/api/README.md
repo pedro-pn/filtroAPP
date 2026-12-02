@@ -17,6 +17,19 @@ mesmo método e caminho.
 **Toda rota da API tem contrato** desde a fase 5b: a lista de rotas sem contrato está vazia e
 o teste reprova rota nova sem `defineRoute`.
 
+O inventário percorre o router montado em `/api` (`backend/src/routes/index.js`). As rotas do
+RDO são montadas duas vezes, em `/api/rdo/...` e na raiz (`/api/reports`, `/api/projects`...),
+e aparecem nos dois caminhos. Em dezembro de 2026 o arquivo tinha 739 operações em 588
+caminhos; a v1 soma mais 65 no contrato público.
+
+Ficam fora do contrato as rotas registradas direto em `backend/src/app.js`, antes do router:
+`GET /health`, os arquivos estáticos de `/assets`, os arquivos de relatório
+(`/relatorios/*`, `/uploads/*`, com login), o certificado público
+`/certificados-calibracao/:token`, os anexos públicos por token
+(`/api/equipamentos-anexos/:token`, `/api/estoque-anexos/:token`,
+`/api/qualidade-anexos/:token`) e a página do QR code do equipamento
+(`/api/equipamentos-qr/:token` e seus downloads em `/documentos/...`).
+
 ## Comandos (no `backend/`)
 
 | Comando | O que faz |
@@ -24,7 +37,7 @@ o teste reprova rota nova sem `defineRoute`.
 | `npm run contract:build` | Regera `docs/api/openapi.internal.json` |
 | `npm run contract:build -- --check` | Falha se o arquivo estiver desatualizado (o CI confere isso no `npm test`) |
 | `npm run contract:allowlist` | Regrava a lista de rotas ainda sem contrato (`backend/src/lib/api-contract/unmigrated-routes.json`) |
-| `npm run contract:view` | Abre o contrato no Redoc em `http://127.0.0.1:4010` — **só em desenvolvimento**, não existe em produção |
+| `npm run contract:view` | Abre o contrato no Redoc em `http://127.0.0.1:4010` (outra porta: `CONTRACT_VIEW_PORT`) — **só em desenvolvimento**, não existe em produção. A página carrega o Redoc do CDN jsDelivr, então precisa de internet |
 
 ## Como migrar uma rota
 
@@ -55,7 +68,9 @@ do handler final. Depois de migrar: rode `npm run contract:build`, tire as linha
 
 Os domínios antigos (RDO na fase 2) usam `rdoRoute('MÉTODO caminho', { ... })` de
 `backend/src/lib/api-contract/domains/rdo.js`, que aplica os padrões (`auth: 'session'`,
-`validateInput: 'handler'`, parâmetros de caminho a partir do próprio caminho).
+`validateInput: 'handler'`, parâmetros de caminho a partir do próprio caminho). As fases
+seguintes usam o mesmo padrão por domínio: `efetivoRoute` (`domains/efetivo.js`, fase 3,
+tag `efetivo`) e `opsRoute` (`domains/operacoes.js`, fases 4 e 5).
 
 ### Multipart
 

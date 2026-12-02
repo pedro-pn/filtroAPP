@@ -3,8 +3,9 @@ info:
   title: FiltroApp - Administração e API de Integrações
   version: "1.16.0"
   description: >-
-    Contrato da gestão administrativa de credenciais, consultas externas e escrita
-    contratada do CRM Prisma no Efetivo. Tokens de integração e sessões humanas
+    Contrato da gestão administrativa de credenciais, consultas externas e escritas
+    contratadas (PrismaCRM no Efetivo, Qualidade e descarga para o Omni, eventos de RH
+    do Conecta). Tokens de integração e sessões humanas
     compartilham o esquema HTTP Bearer, mas têm formatos, middlewares e árvores de
     rota separados; um nunca substitui o outro.
 servers:
@@ -53,7 +54,7 @@ paths:
                   domains:
                     type: array
                     items: { $ref: '#/components/schemas/DataCatalogDomain' }
-                  version: { type: string, example: '1.0' }
+                  version: { type: string, description: Versão do catálogo executável (API_CATALOG_VERSION)., example: '2026-11-24.1' }
                   operations:
                     type: array
                     items:

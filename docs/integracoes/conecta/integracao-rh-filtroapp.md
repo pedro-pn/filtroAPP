@@ -7,6 +7,16 @@ ler, e **o que precisa ser ajustado no contrato antes da ativação**.
 Estado em 11/11/2026: o lado Conecta está implementado. O envio automático está **desligado** até o
 FiltroAPP publicar `POST /api/integracoes/v1/rh/conecta/eventos` e homologarmos.
 
+> **Nota do FiltroAPP (02/12/2026).** Documento recebido do Conecta e mantido como registro. O
+> receptor foi publicado, e a homologação funcional terminou no staging em 17/11/2026. O
+> comportamento atual do lado FiltroAPP (adequações aceitas, `reasonCode`, salários, classificação
+> dos cargos) está em [INTEGRACAO_CONECTA_RH.md](../../INTEGRACAO_CONECTA_RH.md). O OpenAPI citado
+> na seção 5 está nesta pasta: [integracao-rh-filtroapp-openapi.yaml](integracao-rh-filtroapp-openapi.yaml).
+> Diferenças em relação ao texto abaixo: o FiltroAPP aceita `role_change.effectiveDate=null` na
+> pré-admissão; se chegar uma troca de cargo com vigência futura fora da pré-admissão, ela fica
+> pendente (`FUTURE_ROLE_CHANGE`) até a data; matrícula sem dígito é ignorada; e o `isOperational`
+> recebido não libera cargo nem pessoa no Efetivo, que segue a classificação local.
+
 ## 1. Adequações ao contrato
 
 São as diferenças entre o que o contrato supõe e o que o Conecta tem. Precisamos da concordância de

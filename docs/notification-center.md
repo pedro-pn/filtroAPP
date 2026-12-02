@@ -21,6 +21,11 @@ o histórico existente na primeira consulta não dispara pop-ups. A opção
 **Notificações pop-up** na central ativa ou desativa esses avisos, salva por
 conta neste navegador. A preferência não altera o alerta crítico de backup.
 
+O alerta crítico de backup é só para administradores ativos. Uma falha ou
+atenção no backup ainda não lida abre uma janela **A proteção dos dados precisa
+de atenção**, com **Entendi** e **Ver diagnóstico** (que leva a `/operacoes`).
+As duas opções marcam o aviso como lido.
+
 ## Avisos implementados
 
 | Acontecimento | Destinatários |
@@ -32,6 +37,13 @@ conta neste navegador. A preferência não altera o alerta crítico de backup.
 | Proposta extra escopo ou nova revisão recebida do ComercialApp | Contas com acesso ao Acompanhamento e ao projeto já cadastrado, inclusive quando a proposta aguarda seleção |
 | Adicional Access selecionado ou revisão substituída | Mesmas regras do Acompanhamento |
 | Projeto iniciado em execução sem operador habilitado da equipe | Todas as contas ativas de administradores e gestores, de qualquer módulo |
+| Falha de sincronização (Omie, PontoMais, banco comercial, ZapSign) ou falha/atenção no backup | Contas ativas de administrador; leva a `/operacoes` |
+| Conferência de alocação confirmada com folga, férias ou afastamento sem ausência cadastrada | Gestores do Efetivo; o aviso some quando a ausência é cadastrada ou o alerta é cancelado |
+
+Os avisos operacionais (sincronização e backup) são gerados a partir do
+diagnóstico operacional sempre que um administrador consulta a central, mesmo
+sem o job de alertas habilitado. Cada incidente gera um único aviso; consultar
+de novo não o repete.
 
 As permissões são verificadas no servidor na lista, no contador e nas operações
 de leitura. Os projetos restritos, excluídos e os vínculos de clientes ou
@@ -84,12 +96,14 @@ e novas assinaturas.
 
 ## Implantação e validação
 
-Aplicar `20261021120000_notification_center` e
+Aplicar `20261021120000_notification_center`,
+`20261022120000_operational_notifications`,
 `20261022190000_execution_report_responsible` e
 `20261024170000_notification_dismissal` antes de iniciar a API atualizada.
-A segunda adiciona uma referência opcional de `Project` para `User`, sem alterar
-projetos históricos. A terceira adiciona a data de exclusão individual aos
-registros de leitura existentes:
+A segunda torna o projeto opcional no evento, para os avisos operacionais do
+sistema. A terceira adiciona uma referência opcional de `Project` para `User`,
+sem alterar projetos históricos. A quarta adiciona a data de exclusão individual
+aos registros de leitura existentes:
 
 ```sh
 cd backend
@@ -140,4 +154,4 @@ novos avisos, sem alterar dados reais.
 | Calibração vencendo, equipamento indisponível ou manutenção pendente | Equipamentos/manutenção e registro correspondente |
 | Não conformidade aberta ou ação corretiva com prazo próximo | Qualidade e registro correspondente |
 | Relatório aprovado ou liberado para o cliente | Autor ou cliente vinculado, após a liberação efetiva do relatório |
-| Falha de integração ou sincronização que exija intervenção | Administradores ou gestores responsáveis pela integração |
+| Falha de integração ou sincronização também para os gestores responsáveis (hoje só administradores recebem) | Gestores responsáveis pela integração |

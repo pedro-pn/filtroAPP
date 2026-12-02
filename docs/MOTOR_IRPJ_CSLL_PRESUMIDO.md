@@ -52,6 +52,8 @@ Dados de acompanhamento:
 - `backend/src/lib/acompanhamento/access-import.js`
 - `backend/src/lib/acompanhamento/project-cards.js`
 - `backend/src/lib/acompanhamento/project-detail.js`
+- grupos de missoes e dashboard somam os impostos dos projetos:
+  `project-card-groups.js`, `project-detail-groups.js` e `dashboard-groups.js`
 
 Sincronizacao Omie:
 
@@ -71,16 +73,27 @@ Frontend:
   Omie, usando o app para estimar PIS, COFINS e INSS quando aplicavel;
 - quando nao ha NF sincronizada, a tela mostra a previsao da planilha;
 - dashboard: metricas `IRPJ/CSLL fora da NF`, `ISS Omie`, `Impostos NF
-  previstos` e `Faturado no Omie`.
+  previstos` (somente quando a base ainda e a venda prevista) e `Faturado no
+  Omie`.
+
+Impostos e faturamento so aparecem para administradores e para gestores do
+Acompanhamento com a permissao adicional `VIEW_PROJECT_TAXES_AND_BILLING`; para
+os demais, a API remove `presumedProfitTaxes` e os valores faturados
+(`shared/modules/acompanhamento-permissions.js`,
+`backend/src/lib/acompanhamento/financial-access.js`).
 
 ## Fonte da base de calculo
 
 O motor escolhe a base nesta ordem:
 
 1. `OmieReceivable.valor`: soma real das contas a receber/NF vinculadas ao
-   projeto, quando houver faturamento sincronizado.
-2. `ProjectBudget.salePrice`: venda prevista escolhida no acompanhamento.
-3. `CommercialProposal.salePrice`: venda prevista da ultima revisao comercial.
+   projeto, quando houver faturamento sincronizado. Titulos cancelados ficam
+   fora; notas de debito (`ND`) entram no faturamento gerencial, mas nao na
+   base dos impostos.
+2. Venda prevista do orcamento selecionado: `ProjectBudget.salePrice` ou, sem
+   ele, a revisao comercial selecionada (Access ou ComercialAPP), somada as
+   propostas adicionais com **Receita prevista** incluida e aplicado o
+   percentual da proposta considerado no cronograma.
 
 O retorno informa a origem em `basisSource`:
 
@@ -131,6 +144,14 @@ Por regra informada, `7.02` usa a mesma regra de `7.05`.
 O banco comercial importado hoje nao traz o codigo fiscal da venda. O motor
 aceita codigo fiscal quando ele aparecer em componentes futuros, mas usa `7.05`
 como padrao operacional enquanto esse dado nao estiver disponivel.
+
+Com NF sincronizada, cada conta a receber e calculada separadamente, com o
+codigo de servico do Omie (`codigoLc116` ou `codigoServico`) e a aliquota de
+ISS da propria nota (`aliquotaIss`, ou ISS/valor). Codigo fora de `14.01`,
+`7.05` e `7.02` segue o codigo dos componentes comerciais ou, sem ele, a regra
+padrao `7.05`; o codigo `99.01` zera o ISS. Notas
+com codigos diferentes no mesmo projeto retornam `serviceTaxCode: MIXED`, com
+a lista em `serviceTaxCodes` e `omieServiceTaxCodes`.
 
 ## Formula da planilha
 
@@ -200,7 +221,8 @@ O objeto `presumedProfitTaxes` contem:
 - `basisAmount`: valor usado no calculo;
 - `expectedSalePrice`: venda prevista;
 - `invoicedAmount`: faturamento real Omie, se houver;
-- `serviceTaxCode`: `14.01`, `7.05` ou `7.02`;
+- `serviceTaxCode`: `14.01`, `7.05`, `7.02` ou `MIXED` (varias NFs com
+  codigos diferentes);
 - `invoiceTaxTotal`: ISS + PIS + COFINS + INSS quando aplicavel;
 - `iss`, `pis`, `cofins`, `inss`: previsao por imposto;
 - `omieIss`: ISS vindo do Omie, quando houver;
@@ -209,6 +231,12 @@ O objeto `presumedProfitTaxes` contem:
 - `outOfInvoiceTaxTotal`: IRPJ + CSLL + adicional, valor que entra como custo
   gerencial fora da NF;
 - `estimatedProjectTaxCost`: alias de `outOfInvoiceTaxTotal`;
+- `irpjTotal` (IRPJ basico + adicional) e `irpjCsllTotal` (igual a
+  `outOfInvoiceTaxTotal`);
+- `minimumOutOfInvoiceTaxTotal` e `minimumTotal`: os mesmos totais sem o
+  adicional de IRPJ;
+- percentuais efetivos: `effectiveTaxPct`/`probableEffectivePct`,
+  `minimumEffectivePct`, `invoiceTaxEffectivePct` e `irpjCsllEffectivePct`;
 - `totalTax`/`probableTotal`: total completo da planilha, incluindo impostos
   previstos na NF;
 - `netAfterOutOfInvoiceTaxes`: base menos IRPJ/CSLL fora da NF, apenas para
