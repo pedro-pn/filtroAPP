@@ -918,7 +918,11 @@ admin) precisam de pelo menos 10 caracteres (`shared/modules/password-policy.js`
 o login não aplica o mínimo, então contas antigas continuam entrando. Redefinir a
 senha por link derruba todas as sessões; trocar a própria senha derruba as outras;
 o admin definir a senha de alguém ou desativar a conta derruba todas as sessões
-daquela conta. O login tem três limites em memória por janela de 15 minutos: 8
+daquela conta. Conta ativa sem e-mail não consegue usar "Esqueci minha senha":
+em **Gestão de contas**, o admin gera para ela um link de redefinição e o repassa
+ao usuário (`POST /api/admin/accounts/:id/password-reset-link`). O link é de uso
+único, vale 24 horas e invalida os links anteriores ainda não usados; a senha
+atual continua valendo até o link ser usado. O login tem três limites em memória por janela de 15 minutos: 8
 tentativas por IP + usuário, 50 falhas por IP (qualquer usuário) e 20 falhas por
 usuário (qualquer IP), sempre com a mesma resposta 429 genérica.
 

@@ -36,9 +36,15 @@ interface AccountFormState {
 }
 
 interface ManualPasswordSetup {
+  // setup: convite de primeiro acesso (conta criada sem e-mail);
+  // reset: link de redefinição gerado pelo admin para conta sem e-mail.
+  kind: 'setup' | 'reset';
+  userId: string;
   username: string;
   url: string;
 }
+
+const PASSWORD_RESET_LINK_NOTICE = 'O link é de uso único e expira em 24 horas. A senha atual continua valendo até o link ser usado, e gerar um novo link invalida este. Compartilhe apenas com o usuário desta conta.';
 
 const emptyForm: AccountFormState = {
   accountType: 'INTERNAL',
@@ -297,6 +303,8 @@ export function AdminAccountsPage() {
         } else {
           setMessage('Conta criada. Compartilhe o link abaixo com o usuário.');
           setManualPasswordSetup({
+            kind: 'setup',
+            userId: createdUser.id,
             username: createdUser.username,
             url: absolutePasswordSetupUrl(createdUser.passwordSetup.url)
           });
@@ -552,8 +560,27 @@ export function AdminAccountsPage() {
         payload: { isActive: !user.isActive }
       });
       setMessage(user.isActive ? 'Conta desativada.' : 'Conta ativada.');
+      // Conta desativada não aceita o link: não deixa um link morto na tela.
+      if (user.isActive) setManualPasswordSetup(current => current?.userId === user.id ? null : current);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Falha ao alterar status.');
+    }
+  }
+
+  async function generatePasswordResetLink(user: InternalUserSummary) {
+    setMessage('');
+    setError('');
+    try {
+      const link = await userMutations.passwordResetLink.mutateAsync(user.id);
+      setManualPasswordSetup({
+        kind: 'reset',
+        userId: user.id,
+        username: user.username,
+        url: absolutePasswordSetupUrl(link.url)
+      });
+      setMessage(`Link de redefinição de senha gerado para ${user.name}. Compartilhe o link abaixo com o usuário.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Falha ao gerar o link de redefinição de senha.');
     }
   }
 
@@ -598,12 +625,22 @@ export function AdminAccountsPage() {
 
   function accountActions(user: InternalUserSummary) {
     const isEditing = showForm && editingUser?.id === user.id;
+    // Sem e-mail o usuário não consegue usar "Esqueci minha senha": o admin gera o link.
+    const canGeneratePasswordResetLink = !user.email && user.isActive;
+    const isGeneratingLink = userMutations.passwordResetLink.isPending && userMutations.passwordResetLink.variables === user.id;
     return <>
       <Button variant="secondary" size="sm" aria-expanded={isEditing} aria-controls={isEditing ? 'admin-account-form' : undefined}
         aria-label={isEditing ? `Fechar edição de ${user.name}` : undefined}
         onClick={() => isEditing ? resetForm() : openEditForm(user)}>
         {isEditing ? 'Fechar' : 'Editar'}
       </Button>
+      {canGeneratePasswordResetLink ? (
+        <Button variant="secondary" size="sm" aria-label={`Gerar link de senha para ${user.name}`}
+          loading={isGeneratingLink} disabled={userMutations.passwordResetLink.isPending}
+          onClick={() => void generatePasswordResetLink(user)}>
+          Gerar link de senha
+        </Button>
+      ) : null}
       <Button variant={user.isActive ? 'danger' : 'secondary'} size="sm" onClick={() => void toggleActive(user)} disabled={userMutations.updateUser.isPending}>
         {user.isActive ? 'Desativar' : 'Ativar'}
       </Button>
@@ -669,10 +706,14 @@ export function AdminAccountsPage() {
         {message ? <Alert tone="success">{message}</Alert> : null}
         {error ? <Alert tone="danger">{error}</Alert> : null}
         {manualPasswordSetup ? <PasswordSetupLinkCard
+          key={manualPasswordSetup.url}
           inputId="manual-password-setup-link"
           username={manualPasswordSetup.username}
           url={manualPasswordSetup.url}
           onCopy={copyManualPasswordSetup}
+          {...(manualPasswordSetup.kind === 'reset'
+            ? { title: 'Link para redefinir a senha', notice: PASSWORD_RESET_LINK_NOTICE, autoFocus: true }
+            : {})}
         /> : null}
 
         {showForm && !editingUser ? renderAccountForm() : null}

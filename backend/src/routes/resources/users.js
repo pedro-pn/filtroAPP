@@ -4,7 +4,7 @@ import { z } from 'zod';
 
 import asyncHandler from '../../lib/async-handler.js';
 import env from '../../config/env.js';
-import { ACCOUNT_PASSWORD_SETUP_EXPIRES_LABEL, createPendingPasswordHash, issueAccountPasswordSetup } from '../../lib/accounts/password-setup.js';
+import { ACCOUNT_PASSWORD_SETUP_EXPIRES_LABEL, createPendingPasswordHash, issueAccountPasswordSetup, issueAdminPasswordResetLink } from '../../lib/accounts/password-setup.js';
 import { createPasswordResetToken, publicUser } from '../../lib/auth.js';
 import { missingClientAccessResetConfig, sendClientAccessResetEmail } from '../../lib/client-access-reset.js';
 import { projectHasClientSignerEmail } from '../../lib/client-project-access.js';
@@ -579,6 +579,41 @@ defineRoute(router, opsRoute('POST /:id/resend-client-access', { tag: 'admin', s
     });
 
     res.json({ ok: true });
+  })
+);
+
+// Conta sem e-mail não consegue usar "Esqueci minha senha": o admin gera o link e o
+// repassa ao usuário. A senha atual continua valendo até o link ser usado; ao usar,
+// a rota /auth/reset-password derruba as sessões abertas da conta.
+defineRoute(router, opsRoute('POST /:id/password-reset-link', { tag: 'admin', summary: 'Contas: Gerar link de redefinição de senha (conta sem e-mail)', noBody: 'Sem corpo: a ação é definida pelo caminho.', responses: { 200: jsonResponseSchema }, errors: [400, 401, 403] }),
+  asyncHandler(async (req, res) => {
+    const user = await prisma.user.findUniqueOrThrow({
+      where: { id: req.params.id },
+      select: { id: true, email: true, isActive: true }
+    });
+
+    if (user.email) {
+      return res.status(400).json({
+        error: 'A conta tem e-mail cadastrado: o usuário pode usar "Esqueci minha senha" na tela de login.'
+      });
+    }
+
+    if (!user.isActive) {
+      return res.status(400).json({
+        error: 'Ative a conta antes de gerar o link de redefinição de senha.'
+      });
+    }
+
+    const link = await prisma.$transaction(tx =>
+      issueAdminPasswordResetLink({
+        userId: user.id,
+        prismaClient: tx,
+        envConfig: env,
+        createToken: createPasswordResetToken
+      })
+    );
+
+    res.json({ url: link.url, expiresAt: link.expiresAt });
   })
 );
 

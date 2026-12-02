@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import {
   createUser,
+  generatePasswordResetLink,
   getUserDeletionImpact,
   listUsers,
   removeUser,
@@ -53,11 +54,16 @@ export function useUserMutations() {
     mutationFn: (id: string) => resendClientAccess(id)
   });
 
+  const passwordResetLinkMutation = useMutation({
+    mutationFn: (id: string) => generatePasswordResetLink(id)
+  });
+
   return {
     createUser: createMutation,
     updateUser: updateMutation,
     deletionImpact: deletionImpactMutation,
     removeUser: removeMutation,
-    resendClientAccess: resendMutation
+    resendClientAccess: resendMutation,
+    passwordResetLink: passwordResetLinkMutation
   };
 }

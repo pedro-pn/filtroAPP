@@ -71,3 +71,14 @@ export async function resendClientAccess(id: string) {
   const response = await apiClient.post<{ ok: true }>(adminApiPath(`/accounts/${id}/resend-client-access`));
   return response.data;
 }
+
+export interface PasswordResetLink {
+  url: string;
+  expiresAt: string;
+}
+
+// Só para contas sem e-mail: o admin repassa o link ao usuário.
+export async function generatePasswordResetLink(id: string) {
+  const response = await apiClient.post<PasswordResetLink>(adminApiPath(`/accounts/${id}/password-reset-link`));
+  return response.data;
+}
