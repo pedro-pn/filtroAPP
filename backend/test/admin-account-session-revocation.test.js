@@ -96,7 +96,7 @@ function targetUser(overrides = {}) {
   };
 }
 
-function mockPrisma(t) {
+function mockPrisma(t, target = targetUser()) {
   const originals = {
     sessionFindUnique: prisma.userSession.findUnique,
     userFindUniqueOrThrow: prisma.user.findUniqueOrThrow,
@@ -105,7 +105,10 @@ function mockPrisma(t) {
   };
   const calls = [];
   prisma.userSession.findUnique = async () => adminSession;
-  prisma.user.findUniqueOrThrow = async () => targetUser();
+  prisma.user.findUniqueOrThrow = async args => {
+    calls.push(['user.findUniqueOrThrow', args]);
+    return target;
+  };
   prisma.user.update = async args => {
     calls.push(['user.update', args]);
     return targetUser();
@@ -127,6 +130,16 @@ function mockPrisma(t) {
       deleteMany: async args => {
         calls.push(['tx.trustedDevice.deleteMany', args]);
         return { count: 1 };
+      }
+    },
+    passwordResetToken: {
+      deleteMany: async args => {
+        calls.push(['tx.passwordResetToken.deleteMany', args]);
+        return { count: 1 };
+      },
+      create: async args => {
+        calls.push(['tx.passwordResetToken.create', args]);
+        return { id: 'token-row', ...args.data };
       }
     }
   });
@@ -182,6 +195,46 @@ test('PUT /admin/accounts/:id rejects admin-defined passwords shorter than 10 ch
 
   assert.equal(response.statusCode, 400, response.body);
   assert.equal(calls.length, 0);
+});
+
+test('POST /admin/accounts/:id/password-reset-link issues a one-day reset link for accounts without e-mail', async t => {
+  const calls = mockPrisma(t);
+  const startedAt = Date.now();
+
+  const response = await dispatchApp('POST', '/api/admin/accounts/user-target/password-reset-link', undefined, authHeader);
+
+  assert.equal(response.statusCode, 200, response.body);
+  assert.match(response.json.url, /\/reset-password\?token=[a-f0-9]{64}$/);
+  const expiresInMs = new Date(response.json.expiresAt).getTime() - startedAt;
+  assert.ok(expiresInMs >= 24 * 60 * 60 * 1000 - 5_000 && expiresInMs <= 24 * 60 * 60 * 1000 + 5_000);
+
+  const discard = calls.find(([name]) => name === 'tx.passwordResetToken.deleteMany')?.[1];
+  assert.deepEqual(discard?.where, { userId: 'user-target', usedAt: null }, 'previous unused links are invalidated');
+  const created = calls.find(([name]) => name === 'tx.passwordResetToken.create')?.[1];
+  const token = new URL(response.json.url, 'https://app.example.com').searchParams.get('token');
+  assert.equal(created?.data.tokenHash, hashToken(token), 'only the token hash is stored');
+  assert.equal(created?.data.userId, 'user-target');
+  assert.ok(!calls.some(([name]) => name.endsWith('userSession.deleteMany')), 'the current password and sessions stay valid until the link is used');
+});
+
+test('POST /admin/accounts/:id/password-reset-link refuses accounts with e-mail', async t => {
+  const calls = mockPrisma(t, targetUser({ email: 'colaborador@example.com' }));
+
+  const response = await dispatchApp('POST', '/api/admin/accounts/user-target/password-reset-link', undefined, authHeader);
+
+  assert.equal(response.statusCode, 400, response.body);
+  assert.match(response.json.error, /Esqueci minha senha/);
+  assert.ok(!calls.some(([name]) => name.startsWith('tx.passwordResetToken')));
+});
+
+test('POST /admin/accounts/:id/password-reset-link refuses inactive accounts', async t => {
+  const calls = mockPrisma(t, targetUser({ isActive: false }));
+
+  const response = await dispatchApp('POST', '/api/admin/accounts/user-target/password-reset-link', undefined, authHeader);
+
+  assert.equal(response.statusCode, 400, response.body);
+  assert.match(response.json.error, /Ative a conta/);
+  assert.ok(!calls.some(([name]) => name.startsWith('tx.passwordResetToken')));
 });
 
 test('sessionRevocationWhere keeps the current session when admins edit their own account', () => {
