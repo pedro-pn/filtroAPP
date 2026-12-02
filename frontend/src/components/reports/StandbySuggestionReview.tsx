@@ -60,9 +60,8 @@ export function StandbySuggestionDialog({ suggestion, existing, submitting, onRe
   const answered = !suggestion.breaks.length || calculatedMinutes !== null;
   const deductedMinutes = Object.values(deductions).reduce((sum, value) => sum + (value || 0), 0);
   const duration = editedDuration ?? (calculatedMinutes === null ? suggestion.duration : formatReportMinutes(calculatedMinutes));
-  const deductionText = suggestion.breaks.filter(option => (deductions[option.id] || 0) > 0)
-    .map(option => `${option.label}: descontado ${formatReportMinutes(deductions[option.id] || 0)}.`).join(' ');
-  const reason = editedReason ?? [suggestion.reason, deductionText].filter(Boolean).join(' ');
+  // O motivo é só o texto do colaborador: o desconto do intervalo aparece no resumo abaixo e fica no recibo, não no motivo.
+  const reason = editedReason ?? suggestion.reason;
   const onlyBreak = answered && calculatedMinutes === 0 && duration === '00:00';
   const [responsibility, setResponsibility] = useState<PauseResponsibility | null>(suggestion.responsibility);
   const [internalDuration, setInternalDuration] = useState(suggestion.internalMinutes ? formatReportMinutes(suggestion.internalMinutes) : '');
