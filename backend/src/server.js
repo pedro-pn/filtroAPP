@@ -49,6 +49,23 @@ server.on('error', (error) => {
   process.exit(1);
 });
 
+// No container, o tini é o PID 1 (backend/Dockerfile) e repassa o SIGTERM do
+// `docker stop` ao Node. Sem este tratamento, o processo cairia na hora e cortaria
+// as requisições em andamento. Aqui ele para de aceitar conexões, espera as atuais
+// até 8 s (o Docker manda SIGKILL aos 10 s) e encerra.
+const SHUTDOWN_GRACE_MS = 8000;
+function shutdown(signal) {
+  console.log(`[backend] encerrando por ${signal}`);
+  setTimeout(() => process.exit(0), SHUTDOWN_GRACE_MS);
+  server.close(() => {
+    prisma.$disconnect()
+      .catch(error => console.error('[backend] falha ao desconectar do banco', error))
+      .finally(() => process.exit(0));
+  });
+}
+process.once('SIGTERM', () => shutdown('SIGTERM'));
+process.once('SIGINT', () => shutdown('SIGINT'));
+
 const stopWorkforceVisibilityRefresh = await startWorkforceVisibilityRefresh(prisma);
 server.once('close', stopWorkforceVisibilityRefresh);
 // Detecção de abuso (pilar 10.3): bloqueios 429 e falhas de login vão para um

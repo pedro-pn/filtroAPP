@@ -1,8 +1,14 @@
 FROM node:22-bookworm-slim
 
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends libreoffice-writer fonts-dejavu-core ca-certificates python3 python3-venv hunspell hunspell-pt-br \
+  && apt-get install -y --no-install-recommends tini libreoffice-writer fonts-dejavu-core ca-certificates python3 python3-venv hunspell hunspell-pt-br \
   && rm -rf /var/lib/apt/lists/*
+
+# O tini roda como PID 1 e recolhe processos órfãos. A cada conversão, o LibreOffice
+# dispara gpgconf/gpg/gpgsm em fork duplo. Eles ficam órfãos e vão para o PID 1. O Node
+# não os recolhe, então os zumbis se acumulam até estourar o pids_limit do container.
+# A partir daí as conversões DOCX -> PDF falham sem gerar o arquivo.
+ENTRYPOINT ["/usr/bin/tini", "--", "docker-entrypoint.sh"]
 
 # Gerador do Data Book (Python: ReportLab + pypdf + Pillow) em venv próprio; as fontes vão em backend/databook/assets.
 COPY backend/databook/requirements.txt /tmp/databook-requirements.txt

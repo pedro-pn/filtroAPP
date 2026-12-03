@@ -129,6 +129,23 @@ O binário está no `PATH` da imagem; `/usr/bin/soffice` também funciona. A con
 tem prazo de `DOCX_TO_PDF_TIMEOUT_MS` (padrão 60000). O caminho do Word só vale para
 desenvolvimento local em Windows.
 
+A imagem roda o `tini` como PID 1 (`ENTRYPOINT` do `backend/Dockerfile`). A cada
+conversão, o LibreOffice dispara `gpgconf`, `gpg` e `gpgsm`, e eles ficam órfãos. O
+`tini` recolhe esses processos. Com o Node como PID 1, ninguém os recolhia: os zumbis
+esgotavam o `pids_limit` (200 no backend) depois de umas 37 conversões, e o LibreOffice
+passava a sair sem gerar o PDF. O erro era "Conversão DOCX -> PDF não gerou o arquivo
+esperado." O `tini` repassa o SIGTERM do `docker stop` ao Node. A API então para de
+aceitar conexões e espera as requisições em andamento por até 8 s antes de encerrar.
+
+Quando a conversão não gera o PDF, a mensagem do erro (log e alerta) traz nas linhas
+seguintes o uso de PIDs do container e a saída do LibreOffice. Para conferir zumbis
+direto no servidor:
+
+```bash
+docker stats --no-stream filtrovali-backend          # coluna PIDS
+docker top filtrovali-backend -eo pid,ppid,stat,comm  # STAT Z = zumbi
+```
+
 ## Validação dos PDFs
 
 Produção roda essa stack Docker numa VPS Linux. Quando um modelo DOCX ou a geração
