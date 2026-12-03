@@ -904,6 +904,11 @@ jobs:
           docker logs e2e-backend >&2
           exit 1
 
+      # O tini (PID 1) recolhe os auxiliares órfãos do LibreOffice. Sem ele, os zumbis
+      # esgotam o pids_limit do container e a conversão DOCX -> PDF falha.
+      - name: Check the backend init process
+        run: test "$(docker exec e2e-backend cat /proc/1/comm)" = tini
+
       - name: Download production bundle
         uses: actions/download-artifact@v8
         with:

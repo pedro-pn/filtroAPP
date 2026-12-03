@@ -9,6 +9,7 @@ import env from '../config/env.js';
 import { saveReportDocx } from './report-docx.js';
 
 const MAX_PROCESS_OUTPUT_BYTES = 10 * 1024 * 1024;
+const PROCESS_OUTPUT_IN_ERROR_CHARS = 600;
 const pdfAbortSignalStorage = new AsyncLocalStorage();
 // Fila serial das conversões de PDF: LibreOffice/Word não são reentrantes, então só uma
 // conversão roda por vez. Em vez de falhar quando há outra em andamento, cada chamador
@@ -56,11 +57,47 @@ export async function isLikelyCompletePdf(pdfPath) {
   }
 }
 
-async function ensurePdfCreated(pdfPath) {
+// Uso de PIDs do cgroup do container (cgroup v2): { used, limit }. Fora de um
+// container com limite de PIDs, os arquivos não existem e a função devolve null.
+export async function containerPidsUsage(cgroupDir = '/sys/fs/cgroup') {
+  try {
+    const [current, max] = await Promise.all([
+      fs.readFile(path.join(cgroupDir, 'pids.current'), 'utf8'),
+      fs.readFile(path.join(cgroupDir, 'pids.max'), 'utf8')
+    ]);
+    const used = Number(current.trim());
+    const limit = Number(max.trim());
+    if (!Number.isFinite(used) || !Number.isFinite(limit) || limit <= 0) return null;
+    return { used, limit };
+  } catch {
+    return null;
+  }
+}
+
+// O conversor pode sair com código 0 sem gravar o PDF (ex.: sem PIDs livres no
+// container para criar processos e threads). O detalhe vai nas linhas seguintes da
+// mensagem: a primeira fica fixa, porque agrupa os alertas por e-mail.
+export async function pdfNotCreatedError({ engine, output, cgroupDir } = {}) {
+  const details = [];
+  const pids = await containerPidsUsage(cgroupDir);
+  if (pids) {
+    const nearLimit = pids.used >= pids.limit * 0.9;
+    details.push(`PIDs do container: ${pids.used}/${pids.limit}${nearLimit ? ' (perto do limite: confira processos zumbis)' : ''}`);
+  }
+  const processOutput = [output?.stderr, output?.stdout]
+    .map(value => String(value || '').trim())
+    .filter(Boolean)
+    .join('\n')
+    .slice(-PROCESS_OUTPUT_IN_ERROR_CHARS);
+  if (processOutput) details.push(`Saída do ${engine || 'conversor'}: ${processOutput}`);
+  const error = new Error(['Conversão DOCX -> PDF não gerou o arquivo esperado.', ...details].join('\n'));
+  error.statusCode = 500;
+  return error;
+}
+
+async function ensurePdfCreated(pdfPath, { engine, output } = {}) {
   if (!(await isLikelyCompletePdf(pdfPath))) {
-    const error = new Error('Conversão DOCX -> PDF não gerou o arquivo esperado.');
-    error.statusCode = 500;
-    throw error;
+    throw await pdfNotCreatedError({ engine, output });
   }
 }
 
@@ -203,7 +240,7 @@ try {
   const scriptPath = path.join(env.uploadDir, `tmp-docx-to-pdf-${Date.now()}.ps1`);
   await fs.writeFile(scriptPath, script, 'utf8');
   try {
-    await runProcess(
+    const output = await runProcess(
       'powershell.exe',
       ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', scriptPath, docxPath, pdfPath],
       {
@@ -211,7 +248,7 @@ try {
         signal: currentPdfAbortSignal()
       }
     );
-    await ensurePdfCreated(pdfPath);
+    await ensurePdfCreated(pdfPath, { engine: 'Word', output });
   } catch (error) {
     await fs.rm(pdfPath, { force: true }).catch(() => {});
     throw conversionTimeoutError(error, 'Word');
@@ -225,7 +262,7 @@ async function convertWithLibreOffice(docxPath, pdfPath) {
   const profileDir = await fs.mkdtemp(path.join(os.tmpdir(), 'filtrovali-soffice-'));
   try {
     await fs.mkdir(outDir, { recursive: true });
-    await runProcess(
+    const output = await runProcess(
       env.libreOfficeBinary,
       [
         '--headless',
@@ -245,7 +282,7 @@ async function convertWithLibreOffice(docxPath, pdfPath) {
         signal: currentPdfAbortSignal()
       }
     );
-    await ensurePdfCreated(pdfPath);
+    await ensurePdfCreated(pdfPath, { engine: 'LibreOffice', output });
   } catch (error) {
     await fs.rm(pdfPath, { force: true }).catch(() => {});
     throw conversionTimeoutError(error, 'LibreOffice');
