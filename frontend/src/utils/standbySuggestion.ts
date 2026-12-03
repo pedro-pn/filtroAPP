@@ -452,6 +452,18 @@ function legacyStandbyKey(input: StandbyReportInput) {
 }
 
 /**
+ * Motivo sugerido: só os trechos que o colaborador escreveu, sem palavras acrescentadas. Cada trecho vira uma frase
+ * (inicial maiúscula e ponto final no lugar do ";" ou "," que sobrou do recorte).
+ */
+function standbyReason(occurrences: Occurrence[]) {
+  return occurrences
+    .map(item => item.text.trim().replace(/[\s;:,.-]+$/, ''))
+    .filter(Boolean)
+    .map(text => `${text.charAt(0).toLocaleUpperCase('pt-BR')}${text.slice(1)}${/[!?]$/.test(text) ? '' : '.'}`)
+    .join(' ');
+}
+
+/**
  * Monta a sugestão a partir das pausas identificadas (pela IA ou pelas palavras-chave).
  * O standby já revisado não é reapresentado; se ele veio de uma sugestão e as anotações mudaram, a sugestão volta
  * atualizada — inclusive para remover o standby quando as anotações deixam de mencionar pausas.
@@ -493,7 +505,7 @@ function buildStandbySuggestion(input: StandbyReportInput, occurrences: Occurren
     key,
     totalMinutes,
     duration: totalMinutes === null ? '' : formatReportMinutes(totalMinutes),
-    reason: `Paralisações registradas: ${occurrences.map(item => item.text).join('; ')}.`,
+    reason: standbyReason(occurrences),
     evidence,
     warnings,
     breaks: totalMinutes === null ? [] : breaks,

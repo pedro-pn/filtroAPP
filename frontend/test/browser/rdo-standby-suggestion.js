@@ -196,7 +196,7 @@ async page => {
   await dialog().getByLabel('Tempo do intervalo dentro da paralisação', { exact: true }).fill('01:30');
   assert(await apply.isDisabled(), 'O desconto não pode exceder a 1h de almoço cadastrada');
   await dialog().getByLabel('Sim, incluiu todo o intervalo (01:00)', { exact: true }).check();
-  assert((await dialog().getByLabel('Motivo sugerido', { exact: true }).inputValue()).includes('Intervalo de almoço: descontado 01:00'), 'O motivo deve explicar o desconto');
+  assert(await dialog().getByLabel('Motivo sugerido', { exact: true }).inputValue() === `${textWithLunch}.`, 'O motivo é só o texto do colaborador, sem prefixo nem a frase do desconto');
   await assertBreakLayout();
   await page.screenshot({ path: 'output/playwright/standby-break-desktop.png' });
   await page.setViewportSize({ width: 390, height: 844 });
@@ -209,6 +209,7 @@ async page => {
   assert(savedReport.specialConditions.standbyDetails.total === '02:00', 'O servidor deve receber o tempo líquido');
   assert(savedReport.specialConditions.standbySuggestionReview.deductedBreakMinutes === 60, 'A confirmação do desconto deve ser persistida');
   assert(savedReport.dailyDescription === textWithLunch, 'O período original deve permanecer nas anotações');
+  assert(savedReport.specialConditions.standbyDetails.motivo === `${textWithLunch}.`, 'O motivo salvo não leva o desconto do intervalo');
 
   role = 'MANAGER';
   await page.goto(`${origin}/rdo/gestor/relatorio/standby-report`);

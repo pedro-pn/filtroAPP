@@ -51,9 +51,24 @@ for (const [text, minutes] of [
     assert.equal(result?.totalMinutes, minutes);
     assert.equal(result?.duration, `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`);
     assert.equal(result?.warnings.length, 0);
-    assert.ok(result.evidence.every(item => result.reason.includes(item.text)));
+    assert.ok(result.evidence.every(item => result.reason.toLowerCase().includes(item.text.toLowerCase())));
   });
 }
+
+test('motivo sugerido é só o texto do colaborador, formatado em frases, sem prefixo', () => {
+  assert.equal(suggestStandby(report('Equipe parada das 08:00 às 10:30 por falta de energia.')).reason,
+    'Equipe parada das 08:00 às 10:30 por falta de energia.');
+  // O recorte em "mas" começa em minúscula: só a inicial muda, nenhuma palavra é acrescentada.
+  assert.equal(suggestStandby(report('Não houve paradas de manhã, mas paramos das 14:00 às 15:00.')).reason,
+    'Paramos das 14:00 às 15:00.');
+  assert.equal(suggestStandby(report('Parada das 08:00 às 09:00; aguardando material das 10:00 às 11:30')).reason,
+    'Parada das 08:00 às 09:00. Aguardando material das 10:00 às 11:30.');
+  // Desconto do intervalo não entra no motivo: o texto sugerido é o mesmo com ou sem intervalo na jornada.
+  const withLunch = suggestStandby(report('Equipe parada entre as 10h e 13h.'));
+  assert.ok(withLunch.breaks.length > 0);
+  assert.equal(withLunch.reason, 'Equipe parada entre as 10h e 13h.');
+  assert.doesNotMatch(withLunch.reason, /Paralisa|identificad|almo[cç]o|descontad/i);
+});
 
 test('soma atividades e observações dos serviços sem alterar o formulário', () => {
   const input = report('Parada das 08:00 às 09:00.', { services: [
@@ -491,7 +506,8 @@ test('continuação da pausa anterior entra nos trechos e no motivo, sem somar n
   assert.equal(result.duration, '01:30');
   assert.deepEqual(result.warnings, []);
   assert.equal(result.evidence.length, 3);
-  assert.match(result.reason, /paralisadas preventivamente; A equipe permaneceu aguardando/);
+  assert.equal(result.reason, 'Às 14h10 houve queda de energia na planta, com restabelecimento às 15h40. '
+    + 'As atividades foram paralisadas preventivamente. A equipe permaneceu aguardando a normalização da condição.');
   assert.equal(result.responsibility, 'client');
   // A chave depende só dos tempos: com ou sem as continuações, a revisão é a mesma.
   assert.equal(result.key, suggestStandbyFromAnalysis(input, [base]).key);
