@@ -61,6 +61,24 @@ function cycleDraft(cycle: MobilizationCycle): PeriodDraft {
 function noEmbeddedClose() {}
 
 type EmploymentConfirmation = { allowInactiveCollaborator: boolean; allowPreAdmissionCollaborator: boolean };
+// Modo "um colaborador": cada ciclo já mostra as datas abertas, sem botão Editar.
+function InlineCycleEditor({ cycle, min, max, busy, saving, isValid, onSave }: {
+  cycle: MobilizationCycle; min: string; max?: string; busy: boolean; saving: boolean;
+  isValid: (draft: PeriodDraft) => boolean; onSave: (draft: PeriodDraft) => void;
+}) {
+  const original = cycleDraft(cycle);
+  const [draft, setDraft] = useState<PeriodDraft>(original);
+  useEffect(() => { setDraft(cycleDraft(cycle)); }, [cycle.id, cycle.mobilizationDate, cycle.demobilizationDate]); // eslint-disable-line react-hooks/exhaustive-deps
+  const dirty = draft.mobilizationDate !== original.mobilizationDate || draft.demobilizationDate !== original.demobilizationDate;
+  return <div className="efetivo-team-cycle-editor">
+    <MissionPeriodFields id={'edit-cycle-' + cycle.id} value={draft} min={min} max={max} optionalEnd disabled={busy} onChange={setDraft} />
+    <div className="efetivo-team-actions">
+      <Button variant="secondary" size="sm" disabled={busy || !dirty} onClick={() => setDraft(original)}>Descartar</Button>
+      <Button variant="primary" size="sm" loading={saving} disabled={busy || !dirty || !isValid(draft)} onClick={() => onSave(draft)}>Salvar ciclo</Button>
+    </div>
+  </div>;
+}
+
 type AllocationPayload = { collaboratorId: string; jobRoleId: string; mobilizationDate: string; demobilizationDate?: string; allowMissionOverlap: boolean; allowPreAdmissionCollaborator: boolean; allowInactiveCollaborator: boolean };
 
 export function MissionAllocationModal({ mission, open, canManage, onClose = noEmbeddedClose, onPlanningMutated, embedded = false, readOnly = false, allowCycleChanges = true, mobilizationConfirmed = true, onlyAllocationId }: {
@@ -283,10 +301,18 @@ export function MissionAllocationModal({ mission, open, canManage, onClose = noE
         <p>{cycle.isDefault && !mobilizationConfirmed ? 'Mobilização prevista: ' : ''}{displayDateOnly(cycle.mobilizationDate)} a {cycle.demobilizationDate ? displayDateOnly(cycle.demobilizationDate) : 'desmobilização não registrada'}</p>
       </div>
       {(allocation ? canEditCycles : canChangeCycles) && !inherited ? <div className="efetivo-team-actions">
-        <Button workflowAppearance={embedded} variant="secondary" size="sm" disabled={busy} onClick={event => { editCycleTrigger.current = event.currentTarget; setEditingCycle({ scope: allocation ? 'ALLOCATION' : 'MISSION', allocationId: allocation?.id, cycleId: cycle.id, draft: cycleDraft(cycle) }); }}>{allocation || cycle.demobilizationDate ? 'Editar' : 'Registrar desmobilização'}</Button>
+        {!(single && allocation) ? <Button workflowAppearance={embedded} variant="secondary" size="sm" disabled={busy} onClick={event => { editCycleTrigger.current = event.currentTarget; setEditingCycle({ scope: allocation ? 'ALLOCATION' : 'MISSION', allocationId: allocation?.id, cycleId: cycle.id, draft: cycleDraft(cycle) }); }}>{allocation || cycle.demobilizationDate ? 'Editar' : 'Registrar desmobilização'}</Button> : null}
         {allocation && canChangeCycles ? (embedded ? <Button workflowAppearance variant="danger" disabled={busy} onClick={() => setPendingDelete({ allocationId: allocation.id, cycle, collaboratorName: allocation.collaborator?.name || 'Colaborador' })}>Remover ciclo</Button> : <RemoveIconButton label={`Remover ciclo ${index + 1}`} disabled={busy} onClick={() => setPendingDelete({ allocationId: allocation.id, cycle, collaboratorName: allocation.collaborator?.name || 'Colaborador' })} />) : null}
       </div> : null}
-      {!inherited ? cycleEditor(allocation ? 'ALLOCATION' : 'MISSION', cycle, allocation?.id) : null}
+      {!inherited && single && allocation && canEditCycles ? <InlineCycleEditor
+        cycle={cycle}
+        min={independentIndividualDates ? '' : bounds.mobilizationDate}
+        max={mission.stage === 'EXECUTION' || independentIndividualDates ? undefined : bounds.demobilizationDate}
+        busy={busy}
+        saving={updateCycle.isPending}
+        isValid={validCycle}
+        onSave={draft => confirmEmploymentCycle(allocation.id, confirmation => updateCycle.mutate({ editing: { scope: 'ALLOCATION', allocationId: allocation.id, cycleId: cycle.id, draft }, ...confirmation }))}
+      /> : !inherited ? cycleEditor(allocation ? 'ALLOCATION' : 'MISSION', cycle, allocation?.id) : null}
     </article>
   );
 
