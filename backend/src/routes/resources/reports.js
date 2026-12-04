@@ -5396,25 +5396,23 @@ defineRoute(router, rdoRoute('GET /', { summary: 'Listar relatórios (paginado q
   let projectTotal = null;
 
   if (pagination && canPaginateInDatabase && !searchTerm) {
-    const result = await prisma.$transaction(async tx => {
-      const pageItems = await tx.report.findMany({
+    // Leitura apenas: sem transação interativa (timeout de 5s do Prisma estourava sob carga).
+    // Consultas independentes rodam em paralelo; os totais por grupo dependem da página.
+    const [pageItems, totalCount, totalProjects] = await Promise.all([
+      prisma.report.findMany({
         where,
         ...reportListQueryShape,
         orderBy,
         skip: pagination.skip,
         take: pagination.take
-      });
-      const [totalCount, groupTotals, totalProjects] = await Promise.all([
-        tx.report.count({ where }),
-        reportGroupTotalsForVisibleProjects(where, pageItems, tx),
-        reportProjectTotal(where, tx)
-      ]);
-      return { items: pageItems, total: totalCount, groups: groupTotals, projectTotal: totalProjects };
-    });
-    items = result.items;
-    total = result.total;
-    groups = result.groups;
-    projectTotal = result.projectTotal;
+      }),
+      prisma.report.count({ where }),
+      reportProjectTotal(where)
+    ]);
+    items = pageItems;
+    total = totalCount;
+    groups = await reportGroupTotalsForVisibleProjects(where, pageItems);
+    projectTotal = totalProjects;
   } else if (searchTerm && canPaginateInDatabase) {
     const candidates = await prisma.report.findMany({ where, select: reportSearchSelect, orderBy });
     const matches = candidates.filter(matchesSearch);
