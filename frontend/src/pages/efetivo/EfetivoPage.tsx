@@ -35,6 +35,7 @@ const WorkSitesSection = lazy(() => import('./components/WorkSitesSection').then
 const AllocationReviewNovelty = lazy(() => import('./AllocationReviewNovelty').then(module => ({ default: module.AllocationReviewNovelty })));
 const AllocationReviewLocationNovelty = lazy(() => import('./AllocationReviewLocationNovelty').then(module => ({ default: module.AllocationReviewLocationNovelty })));
 const AvailabilityBoard = lazy(() => import('./components/AvailabilityBoard').then(module => ({ default: module.AvailabilityBoard })));
+const TeamBoard = lazy(() => import('./components/TeamBoard').then(module => ({ default: module.TeamBoard })));
 const CollaboratorsBoard = lazy(() => import('./components/CollaboratorsBoard').then(module => ({ default: module.CollaboratorsBoard })));
 const OperationalCalendar = lazy(() => import('./components/OperationalCalendar').then(module => ({ default: module.OperationalCalendar })));
 const OverviewBoard = lazy(() => import('./components/OverviewBoard').then(module => ({ default: module.OverviewBoard })));
@@ -46,6 +47,7 @@ const SECTIONS: readonly EfetivoSectionDefinition[] = [
   { id: 'calendario', label: 'Calendário', description: 'Agenda operacional por dia, semana ou mês.' },
   { id: 'colaboradores', label: 'Colaboradores', description: 'Pessoas, funções, férias e afastamentos.' },
   { id: 'disponibilidade', label: 'Disponibilidade', description: 'Situação diária e necessidade de equipe no período.' },
+  { id: 'quadro-equipes', label: 'Quadro de equipes', description: 'Rascunho visual de quem vai para cada obra.' },
   { id: 'evolucao', label: 'Evolução', description: 'Acompanhamento das etapas de cada missão.' },
   { id: 'produtividade', label: 'Produtividade', description: 'Indicadores realizados e evolução mensal.' },
   { id: 'conferencia', label: 'Conferência', description: 'Conferência semanal da alocação dos colaboradores.' },
@@ -90,7 +92,7 @@ export function EfetivoPage() {
   const workflowPage = Number.isInteger(parsedWorkflowPage) && parsedWorkflowPage > 0 ? parsedWorkflowPage : 1;
   const adminTab = (['regras', 'conferencia', 'feriados', 'notificacoes', 'atividade'].includes(searchParams.get('adminTab') || '') ? searchParams.get('adminTab') : 'regras') as 'regras' | 'conferencia' | 'feriados' | 'notificacoes' | 'atividade';
   const canManage = user?.accountType === 'ADMIN' || Boolean(user?.moduleRoles?.includes('efetivo:manager'));
-  const needsPositionFilters = canView && ['visao-geral', 'calendario', 'colaboradores', 'disponibilidade'].includes(section);
+  const needsPositionFilters = canView && ['visao-geral', 'calendario', 'colaboradores', 'disponibilidade', 'quadro-equipes'].includes(section);
   const roles = useQuery({ queryKey: ['efetivo-planning-job-roles'], queryFn: listPlanningJobRoles, enabled: needsPositionFilters });
   const currentSection = visibleSections.find(item => item.id === section) || visibleSections[0] || SECTIONS[0];
   const reviewWeek = parseWeekStart(searchParams.get('semana'));
@@ -230,6 +232,8 @@ export function EfetivoPage() {
                 <p>
                   {section === 'disponibilidade'
                     ? 'Situação diária e necessidade de equipe conforme o planejamento dos projetos.'
+                    : section === 'quadro-equipes'
+                      ? 'Rascunho para organizar equipes. Nada é gravado nas missões.'
                     : 'Planejamento oficial por dias úteis. A produtividade realizada continua baseada no Ponto Mais.'}
                 </p>
               </Card>
@@ -239,6 +243,7 @@ export function EfetivoPage() {
             {section === 'calendario' ? <OperationalCalendar date={date} view={calendarView} jobRoleId={jobRoleId} selectedDay={selectedDay} dayOpen={Boolean(searchParams.get('dia'))} onDayClose={() => updateParam('dia')} onDateChange={value => updateParam('date', value)} onViewChange={value => updateParam('view', value === 'month' ? undefined : value)} onDaySelect={value => updateParam('dia', value)} /> : null}
             {section === 'colaboradores' ? <><CollaboratorsBoard date={date} jobRoleId={jobRoleId} search={search} canManage={canManage} selectedCollaboratorId={selectedCollaboratorId} onSearchChange={setSearch} onCollaboratorSelect={value => updateParam('colaborador', value)} absencePrefill={absencePrefill} onAbsencePrefillDone={() => setSearchParams(current => { const next = new URLSearchParams(current); for (const key of ['cadastrarAusencia', 'tipo', 'de', 'ate']) next.delete(key); return next; }, { replace: true })} /><AbsencesBoard canManage={canManage} selectedAbsenceId={selectedAbsenceId} /></> : null}
             {section === 'disponibilidade' ? <AvailabilityBoard date={date} endDate={endDate} jobRoleId={jobRoleId} view={availabilityView} onViewChange={value => updateParam('disponibilidadeView', value === 'kanban' ? undefined : value)} /> : null}
+            {section === 'quadro-equipes' ? <TeamBoard date={date} jobRoleId={jobRoleId} userKey={userSearchKey} /> : null}
             {section === 'evolucao' ? <ProjectWorkflowBoard canManage={canManage} search={workflowSearch} page={workflowPage} mobileStage={workflowStage} selectedProjectId={selectedWorkflowProjectId} onSearchChange={handleWorkflowSearchChange} onPageChange={value => updateParam('pagina', value > 1 ? String(value) : undefined)} onMobileStageChange={value => updateParam('faseProjeto', value === 'HANDOVER' ? undefined : value)} onProjectSelect={value => updateParam('projeto', value, false)} /> : null}
             {section === 'produtividade' ? <ProductivityBoard canManage={canManage} /> : null}
             {section === 'conferencia' && reviewView === 'mes' ? (

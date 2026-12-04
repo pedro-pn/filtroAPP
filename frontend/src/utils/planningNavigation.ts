@@ -1,4 +1,4 @@
-export const EFETIVO_SECTIONS = ['visao-geral', 'calendario', 'colaboradores', 'disponibilidade', 'evolucao', 'produtividade', 'conferencia', 'administracao'] as const;
+export const EFETIVO_SECTIONS = ['visao-geral', 'calendario', 'colaboradores', 'disponibilidade', 'quadro-equipes', 'evolucao', 'produtividade', 'conferencia', 'administracao'] as const;
 export type EfetivoPlanningSection = typeof EFETIVO_SECTIONS[number];
 
 export function parsePlanningSection(value: string | null): EfetivoPlanningSection {
@@ -12,6 +12,7 @@ const PARAMS_BY_SECTION: Record<EfetivoPlanningSection, string[]> = {
   // cadastrarAusencia/tipo/de/ate: link do aviso da conferência de alocação abre o cadastro preenchido.
   colaboradores: ['date', 'funcao', 'search', 'colaborador', 'ausencia', 'ano', 'cadastrarAusencia', 'tipo', 'de', 'ate'],
   disponibilidade: ['date', 'final', 'funcao', 'disponibilidadeView'],
+  'quadro-equipes': ['date', 'funcao'],
   evolucao: ['projeto', 'busca', 'pagina', 'faseProjeto'],
   produtividade: ['ano', 'ateMes', 'colaborador'],
   conferencia: ['semana', 'mostrar', 'agrupar', 'q', 'visao', 'mes'],

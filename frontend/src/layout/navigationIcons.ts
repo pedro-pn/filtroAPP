@@ -13,6 +13,7 @@ import {
   ClipboardList,
   Clock3,
   Cog,
+  Columns3,
   Ellipsis,
   FileText,
   HardHat,
@@ -102,6 +103,7 @@ const SECTION_NAVIGATION_ICONS: Record<string, Record<string, LucideIcon>> = {
     calendario: CalendarDays,
     colaboradores: UsersRound,
     disponibilidade: Clock3,
+    'quadro-equipes': Columns3,
     evolucao: TrendingUp,
     produtividade: BarChart3,
     administracao: Cog
