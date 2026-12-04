@@ -2,7 +2,8 @@ import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent } from 'react';
 
 import { getPlanningAvailability, listPlanningMissions, type PlanningMission } from '../../../api/efetivoPlanning';
-import { Alert, Button, Card, Field, Input, MetricCard, Skeleton } from '../../../components/ui/ds';
+import { Trash2 } from 'lucide-react';
+import { Alert, Button, Card, Field, IconButton, Input, MetricCard, Skeleton } from '../../../components/ui/ds';
 import { Modal } from '../../../components/ui/Modal';
 import { useUsefulQueryContent } from '../../../observability/useUsefulContent';
 import { displayDateOnly } from '../../../utils/calendarGrid';
@@ -235,22 +236,30 @@ export function TeamBoard({ date, jobRoleId, userKey }: { date: string; jobRoleI
     onClick: () => { if (editable && selected) move(selected, place); }
   });
 
-  const renderPerson = (person: (typeof people)[number]) => (
-    <button
-      type="button"
-      key={person.id}
-      className={`efetivo-team-person${selected === person.id ? ' is-selected' : ''}${dragging === person.id ? ' is-dragging' : ''}`}
-      draggable={editable}
-      aria-pressed={selected === person.id}
-      onClick={event => { event.stopPropagation(); if (editable) setSelected(current => current === person.id ? null : person.id); }}
-      onDragStart={event => { setDragging(person.id); event.dataTransfer.setData('text/plain', person.id); event.dataTransfer.effectAllowed = 'move'; }}
-      onDragEnd={() => { setDragging(null); setOverPlace(null); }}
-    >
-      <strong>{person.name}</strong>
-      <small>{person.role}</small>
-      {draft[person.id] && validPlaces.has(draft[person.id]) ? <i className="efetivo-team-person__dot" title="Alterado no rascunho" /> : null}
-    </button>
-  );
+  const renderPerson = (person: (typeof people)[number]) => {
+    const inWork = person.place !== FREE && !FIXED.some(item => item.id === person.place);
+    return (
+      <div
+        key={person.id}
+        className={`efetivo-team-person${selected === person.id ? ' is-selected' : ''}${dragging === person.id ? ' is-dragging' : ''}`}
+        draggable={editable}
+        onDragStart={event => { setDragging(person.id); event.dataTransfer.setData('text/plain', person.id); event.dataTransfer.effectAllowed = 'move'; }}
+        onDragEnd={() => { setDragging(null); setOverPlace(null); }}
+      >
+        <button
+          type="button"
+          className="efetivo-team-person__main"
+          aria-pressed={selected === person.id}
+          onClick={event => { event.stopPropagation(); if (editable) setSelected(current => current === person.id ? null : person.id); }}
+        >
+          <strong>{person.name}</strong>
+          <small>{person.role}</small>
+        </button>
+        {draft[person.id] && validPlaces.has(draft[person.id]) ? <i className="efetivo-team-person__dot" title="Alterado no rascunho" /> : null}
+        {inWork && editable ? <IconButton className="efetivo-team-person__remove" icon={Trash2} label={`Remover ${person.name} da equipe`} size="sm" onClick={event => { event.stopPropagation(); move(person.id, FREE); }} /> : null}
+      </div>
+    );
+  };
 
   return (
     <div ref={rootRef} className={`efetivo-team${tv ? ' is-tv' : ''}`} data-efetivo-team-board>
@@ -275,7 +284,7 @@ export function TeamBoard({ date, jobRoleId, userKey }: { date: string; jobRoleI
         <div className={`efetivo-team__pool${overPlace === FREE ? ' is-over' : ''}`} {...dropProps(FREE)}>
         <Card padding="sm" aria-label="Colaboradores disponíveis">
           <header><h2>Disponíveis</h2><span>{totalFree}</span></header>
-          {editable ? <Input size="sm" type="search" placeholder="Buscar nome ou função" value={search} onChange={event => setSearch(event.target.value)} onClick={event => event.stopPropagation()} aria-label="Buscar colaborador" /> : null}
+          {editable ? <Input id="team-board-search" aria-label="Buscar colaborador" size="sm" type="search" placeholder="Buscar nome ou função" value={search} onChange={event => setSearch(event.target.value)} onClick={event => event.stopPropagation()} /> : null}
           <div className="efetivo-team__list">
             {free.length ? free.map(renderPerson) : <p className="efetivo-team__empty">Nenhum colaborador disponível</p>}
           </div>
