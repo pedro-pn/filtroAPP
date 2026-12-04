@@ -21,8 +21,10 @@ const FIXED: Array<{ id: Place; name: string; hint: string }> = [
   { id: BASE, name: 'Base e atividades internas', hint: 'Somente rascunho' }
 ];
 
+// Só a desmobilização efetiva (returnDate) encerra a missão: passada a previsão sem desmobilizar, a equipe segue alocada.
+const OPEN_END = '9999-12-31';
 function missionEnd(mission: PlanningMission) {
-  return mission.returnDate || mission.executionEndDate;
+  return mission.returnDate || (mission.stage === 'FINISHED' ? mission.executionEndDate : OPEN_END);
 }
 
 // Projeto só de previsão: existe apenas neste navegador e nunca vira projeto ou missão.
@@ -346,7 +348,7 @@ export function TeamBoard({ date, jobRoleId, userKey }: { date: string; jobRoleI
                   <div><strong>{mission.project.name}</strong><small>{mission.project.code}{mission.project.clientName ? ` · ${mission.project.clientName}` : ''}</small></div>
                   <span className={required && members.length < required ? 'is-short' : ''}>{required ? `${members.length}/${required}` : members.length}</span>
                 </header>
-                <p>{displayDateOnly(mission.mobilizationDate)} a {displayDateOnly(missionEnd(mission))} · {mission.headquartersResponsibleName}</p>
+                <p>{displayDateOnly(mission.mobilizationDate)} a {displayDateOnly(mission.returnDate || mission.executionEndDate)}{!mission.returnDate && mission.executionEndDate < date ? ' (previsão vencida)' : ''} · {mission.headquartersResponsibleName}</p>
                 <div className="efetivo-team__list">
                   {members.length ? members.map(renderPerson) : <p className="efetivo-team__empty">Solte colaboradores aqui</p>}
                 </div>
