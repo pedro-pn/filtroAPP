@@ -3,6 +3,7 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { apiClient } from '../../src/api/client';
+import { ToastProvider } from '../../src/components/ui/Toast';
 import { TeamBoard } from '../../src/pages/efetivo/components/TeamBoard';
 import '../../src/styles/variables.css';
 import '../../src/styles/base.css';
@@ -28,5 +29,5 @@ apiClient.defaults.adapter = async config => {
 };
 const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 createRoot(document.getElementById('root')!).render(<QueryClientProvider client={client}>
-  <main className="fv-ds efetivo-page efetivo-page-v2" style={{ padding: 24 }}><TeamBoard date={date} userKey="teste" /></main>
+  <main className="fv-ds efetivo-page efetivo-page-v2" style={{ padding: 24 }}><ToastProvider><TeamBoard date={date} userKey="teste" canManage={params.has('manage')} /></ToastProvider></main>
 </QueryClientProvider>);
