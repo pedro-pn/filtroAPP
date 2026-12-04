@@ -63,7 +63,7 @@ function noEmbeddedClose() {}
 type EmploymentConfirmation = { allowInactiveCollaborator: boolean; allowPreAdmissionCollaborator: boolean };
 type AllocationPayload = { collaboratorId: string; jobRoleId: string; mobilizationDate: string; demobilizationDate?: string; allowMissionOverlap: boolean; allowPreAdmissionCollaborator: boolean; allowInactiveCollaborator: boolean };
 
-export function MissionAllocationModal({ mission, open, canManage, onClose = noEmbeddedClose, onPlanningMutated, embedded = false, readOnly = false, allowCycleChanges = true, mobilizationConfirmed = true }: {
+export function MissionAllocationModal({ mission, open, canManage, onClose = noEmbeddedClose, onPlanningMutated, embedded = false, readOnly = false, allowCycleChanges = true, mobilizationConfirmed = true, onlyAllocationId }: {
   mission: PlanningMission | null;
   open: boolean;
   canManage?: boolean;
@@ -73,6 +73,8 @@ export function MissionAllocationModal({ mission, open, canManage, onClose = noE
   readOnly?: boolean;
   allowCycleChanges?: boolean;
   mobilizationConfirmed?: boolean;
+  /** Mostra só os ciclos de um colaborador (sem ciclos do projeto nem inclusão de equipe). */
+  onlyAllocationId?: string;
 }) {
   const queryClient = useQueryClient();
   const toast = useToast();
@@ -240,6 +242,8 @@ export function MissionAllocationModal({ mission, open, canManage, onClose = noE
     || updateCycle.isPending || initializeCycles.isPending || createPersonCycle.isPending || deletePersonCycle.isPending;
 
   if (!mission) return null;
+  const single = Boolean(onlyAllocationId);
+  const shownAllocations = single ? mission.allocations.filter(allocation => allocation.id === onlyAllocationId) : mission.allocations;
   const bounds = missionBounds(mission);
   const projectCycles = mission.cycles || [];
   const openProjectCycle = projectCycles.find(cycle => !cycle.demobilizationDate) || null;
@@ -297,7 +301,7 @@ export function MissionAllocationModal({ mission, open, canManage, onClose = noE
           {!canManageTeam ? embedded
             ? <p className="efetivo-team-help">Somente consulta · A equipe e os ciclos podem ser alterados pelo gestor do Efetivo.</p>
             : <Alert tone="info" title="Somente consulta">Você pode consultar a equipe e os ciclos. Alterações são feitas pelo gestor do Efetivo.</Alert> : null}
-          <section className="efetivo-team-section efetivo-team-project-cycles" aria-labelledby="mission-project-cycles-title">
+          {!single ? <section className="efetivo-team-section efetivo-team-project-cycles" aria-labelledby="mission-project-cycles-title">
             <header><h3 id="mission-project-cycles-title">Ciclos do projeto</h3><p>Períodos em que a missão esteve mobilizada. A equipe herda estes ciclos por padrão.</p></header>
             <p className="efetivo-team-help">Desmobilização prevista: {displayDateOnly(mission.executionEndDate)}. Apenas a desmobilização efetiva registrada manualmente encerra um ciclo. Confirme ou corrija a mobilização do ciclo padrão em Mobilização efetiva, na gestão do projeto.</p>
             <div className="efetivo-team-cycle-list">
@@ -308,14 +312,14 @@ export function MissionAllocationModal({ mission, open, canManage, onClose = noE
               <div className="efetivo-team-actions"><Button workflowAppearance={embedded} variant="primary" size="sm" loading={createProjectCycle.isPending} disabled={busy || Boolean(openProjectCycle) || !validCycle(missionCycleDraft)} onClick={() => confirmEmploymentCycle(undefined, confirmation => createProjectCycle.mutate({ draft: missionCycleDraft, ...confirmation }))}>Adicionar ciclo</Button></div>
             </div> : null}
             {canChangeCycles && openProjectCycle ? <Alert tone="warning" role="status">Há uma mobilização aberta. Registre a desmobilização desse ciclo antes de adicionar outra.</Alert> : null}
-          </section>
+          </section> : null}
 
           <section className="efetivo-team-section" aria-labelledby="mission-team-allocation-title">
-            <header><h3 id="mission-team-allocation-title">Equipe e alocações</h3><p>Consulte todos os colaboradores por disponibilidade. Os cargos previstos servem como referência.</p></header>
-            <div className="efetivo-team-role-summary" aria-label="Cobertura da equipe por cargo">
+            {!single ? <header><h3 id="mission-team-allocation-title">Equipe e alocações</h3><p>Consulte todos os colaboradores por disponibilidade. Os cargos previstos servem como referência.</p></header> : null}
+            {!single ? <div className="efetivo-team-role-summary" aria-label="Cobertura da equipe por cargo">
               {mission.demands.map(demand => <Badge tone={(counts.get(demand.jobRoleId) || 0) < demand.requiredCount ? 'warning' : 'neutral'} key={demand.jobRoleId}>{demand.jobRole?.name || 'Cargo'}: {counts.get(demand.jobRoleId) || 0}/{demand.requiredCount} previsto(s)</Badge>)}
-            </div>
-            {canManageTeam ? <div className="efetivo-team-allocation-form">
+            </div> : null}
+            {canManageTeam && !single ? <div className="efetivo-team-allocation-form">
               <h4>Adicionar colaboradores</h4>
               {allowCycleChanges ? <MissionPeriodFields id="allocation-initial" value={period} min={bounds.mobilizationDate} max={canExtendForecast ? undefined : bounds.demobilizationDate} startLabel="Data de início/mobilização" endLabel="Data de saída/desmobilização" optionalEnd disabled={busy} onChange={setPeriod} /> : null}
               {validPeriod && exceedsForecast ? <Alert tone="warning" title="Previsão de término vencida">O término previsto do projeto é {displayDateOnly(forecastEnd)}, antes da data informada ({displayDateOnly(requiredEnd)}). Ao adicionar o colaborador, você informa a nova previsão de término e segue com a alocação.</Alert> : null}
@@ -325,10 +329,10 @@ export function MissionAllocationModal({ mission, open, canManage, onClose = noE
                 <Button workflowAppearance={embedded} variant="primary" size="sm" loading={add.isPending} disabled={busy || !validPeriod || roles.isError} onClick={() => setTeamPickerOpen(true)}>Adicionar colaborador à equipe</Button>
               </div>
             </div> : null}
-            {canManageTeam && allowCycleChanges ? <p className="efetivo-team-help">Sem data de saída, o ciclo individual permanece aberto. Os ciclos individuais podem ser ajustados abaixo sem apagar o histórico.</p> : null}
-            <div className="efetivo-team-stack" role="group" aria-labelledby="mission-allocated-team-title">
-              <h4 id="mission-allocated-team-title">Equipe alocada <span className="efetivo-team-help">({mission.allocations.length})</span></h4>
-              {mission.allocations.length ? mission.allocations.map(allocation => {
+            {canManageTeam && allowCycleChanges && !single ? <p className="efetivo-team-help">Sem data de saída, o ciclo individual permanece aberto. Os ciclos individuais podem ser ajustados abaixo sem apagar o histórico.</p> : null}
+            <div className="efetivo-team-stack" role="group" aria-labelledby={single ? undefined : 'mission-allocated-team-title'} aria-label={single ? 'Ciclos do colaborador' : undefined}>
+              {!single ? <h4 id="mission-allocated-team-title">Equipe alocada <span className="efetivo-team-help">({mission.allocations.length})</span></h4> : null}
+              {shownAllocations.length ? shownAllocations.map(allocation => {
                 const ownCycles = allocation.cycles || [];
                 const inherited = ownCycles.length === 0 && !allocation.mobilizationDate && !allocation.demobilizationDate;
                 const visibleCycles: MobilizationCycle[] = inherited ? projectCycles : ownCycles;
@@ -367,7 +371,7 @@ export function MissionAllocationModal({ mission, open, canManage, onClose = noE
   return (
     <>
       {embedded ? content : <Modal open={open} onClose={onClose} appearance="design-system" size="lg" fullscreenOnMobile={false}
-        title={'Equipe · ' + mission.project.code} ariaDescribedBy="mission-allocation-description"
+        title={single ? 'Ciclos de mobilização · ' + (shownAllocations[0]?.collaborator?.name || 'Colaborador') : 'Equipe · ' + mission.project.code} ariaDescribedBy="mission-allocation-description"
         panelClassName="efetivo-dialog efetivo-team-v2 efetivo-team-management-dialog"
         closeOnEscape={!busy} showCloseButton={!busy}
         footer={<Button workflowAppearance={embedded} variant="secondary" size="sm" disabled={busy} onClick={onClose}>Fechar</Button>}>{content}</Modal>}

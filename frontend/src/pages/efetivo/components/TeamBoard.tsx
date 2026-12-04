@@ -1,12 +1,27 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent } from 'react';
 
-import { getPlanningAvailability, listPlanningAbsences, listPlanningMissions, type PlanningAbsence, type PlanningMission } from '../../../api/efetivoPlanning';
+import {
+  addMissionAllocation,
+  createMissionAllocationCycle,
+  getPlanningAvailability,
+  initializeMissionAllocationCycles,
+  listPlanningAbsences,
+  listPlanningMissions,
+  updateMissionAllocationCycle,
+  updateMissionAllocationPeriod,
+  type PlanningAbsence,
+  type PlanningMission
+} from '../../../api/efetivoPlanning';
 import { EyeOff, Trash2 } from 'lucide-react';
 import { Alert, Button, Card, Field, IconButton, Input, MetricCard, Skeleton } from '../../../components/ui/ds';
+import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { Modal } from '../../../components/ui/Modal';
+import { useToast } from '../../../components/ui/ToastContext';
 import { useUsefulQueryContent } from '../../../observability/useUsefulContent';
 import { displayDateOnly } from '../../../utils/calendarGrid';
+import { refreshMissionPlanningQueries } from '../../../utils/efetivoPlanningQueries';
+import { MissionAllocationModal } from './MissionAllocationModal';
 import './TeamBoard.css';
 
 // Rascunho visual: nada é enviado ao servidor. As trocas ficam só nesta aba do navegador.
@@ -151,7 +166,9 @@ function readDraft(key: string): Record<string, Place> {
   } catch { return {}; }
 }
 
-export function TeamBoard({ date, jobRoleId, userKey }: { date: string; jobRoleId?: string; userKey: string }) {
+export function TeamBoard({ date, jobRoleId, userKey, canManage = false }: { date: string; jobRoleId?: string; userKey: string; canManage?: boolean }) {
+  const queryClient = useQueryClient();
+  const toast = useToast();
   const availability = useQuery({
     queryKey: ['efetivo-team-board-people', date, jobRoleId || 'all'],
     queryFn: () => getPlanningAvailability(date, date, jobRoleId)
@@ -260,6 +277,68 @@ export function TeamBoard({ date, jobRoleId, userKey }: { date: string; jobRoleI
     }));
   };
 
+  // Aplicar no efetivo: só o que envolve uma missão é gravado (entrar, sair ou trocar de obra).
+  // Férias, treinamento, base e projetos de previsão continuam sendo só rascunho.
+  const [cyclesTarget, setCyclesTarget] = useState<{ missionId: string; allocationId: string } | null>(null);
+  const [applyOpen, setApplyOpen] = useState(false);
+  const [applying, setApplying] = useState(false);
+  const missionIds = useMemo(() => new Set(activeMissions.map(item => item.id)), [activeMissions]);
+  const changes = useMemo(() => Object.entries(draft)
+    .filter(([id, place]) => validPlaces.has(place) && base.get(id) !== place)
+    .map(([id, to]) => ({ id, from: base.get(id) || FREE, to }))
+    .filter(item => missionIds.has(item.from) || missionIds.has(item.to)), [draft, validPlaces, base, missionIds]);
+  const draftOnly = Object.keys(draft).filter(id => validPlaces.has(draft[id]) && base.get(id) !== draft[id]).length - changes.length;
+
+  const applyChanges = async () => {
+    setApplying(true);
+    const failures: string[] = [];
+    const done = new Set<string>();
+    const day = (value: string) => value.slice(0, 10);
+    const missionsById = new Map((missions.data || []).map(item => [item.id, item]));
+    const nameOf = (id: string) => availability.data?.people.find(person => person.id === id)?.name || 'Colaborador';
+    const leave = async (mission: PlanningMission, collaboratorId: string) => {
+      const allocation = mission.allocations.find(item => item.collaboratorId === collaboratorId);
+      if (!allocation) return;
+      let cycles = allocation.cycles || [];
+      if (!cycles.length && !allocation.mobilizationDate && !allocation.demobilizationDate) cycles = await initializeMissionAllocationCycles(mission.id, allocation.id);
+      if (cycles.length) {
+        const open = cycles.find(cycle => !cycle.demobilizationDate);
+        if (open) await updateMissionAllocationCycle(mission.id, allocation.id, open.id, { mobilizationDate: day(open.mobilizationDate), demobilizationDate: date });
+      } else {
+        await updateMissionAllocationPeriod(mission.id, allocation.id, { mobilizationDate: day(allocation.mobilizationDate || mission.mobilizationDate), demobilizationDate: date });
+      }
+    };
+    const enter = async (mission: PlanningMission, collaboratorId: string) => {
+      const existing = mission.allocations.find(item => item.collaboratorId === collaboratorId);
+      if (existing?.cycles?.length && existing.cycles.every(cycle => cycle.demobilizationDate)) {
+        await createMissionAllocationCycle(mission.id, existing.id, { mobilizationDate: date });
+        return;
+      }
+      const jobRoleId = availability.data?.people.find(person => person.id === collaboratorId)?.jobRoleId;
+      if (!jobRoleId) throw new Error('Colaborador sem cargo operacional.');
+      await addMissionAllocation(mission.id, { collaboratorId, jobRoleId, mobilizationDate: date });
+    };
+    // Saídas primeiro, para a entrada na nova obra não bater com a anterior.
+    for (const item of [...changes].sort((a, b) => Number(missionIds.has(b.from)) - Number(missionIds.has(a.from)))) {
+      try {
+        const from = missionsById.get(item.from);
+        const to = missionsById.get(item.to);
+        if (from) await leave(from, item.id);
+        if (to) await enter(to, item.id);
+        done.add(item.id);
+      } catch (error) {
+        failures.push(`${nameOf(item.id)}: ${(error as Error).message || 'falha ao gravar'}`);
+      }
+    }
+    setDraft(current => { const next = { ...current }; for (const id of done) delete next[id]; return next; });
+    await refreshMissionPlanningQueries(queryClient);
+    await Promise.all([missions.refetch(), availability.refetch(), absences.refetch()]);
+    setApplying(false);
+    setApplyOpen(false);
+    if (done.size) toast(`${done.size} alteração(ões) aplicada(s) no efetivo.`, 'success');
+    if (failures.length) toast(`Não aplicado: ${failures.join(' · ')}`, 'error');
+  };
+
   const move = useCallback((personId: string, place: Place) => {
     setSelected(null);
     setDraft(current => {
@@ -338,6 +417,9 @@ export function TeamBoard({ date, jobRoleId, userKey }: { date: string; jobRoleI
     const inWork = person.place !== FREE && !FIXED.some(item => item.id === person.place);
     const absence = absenceByPerson.get(person.id);
     const onLeave = Boolean(absence) && base.get(person.id) === person.place && (person.place === LEAVE || person.place === DAYOFF);
+    const allocationHere = canManage && base.get(person.id) === person.place
+      ? activeMissions.find(item => item.id === person.place)?.allocations.find(item => item.collaboratorId === person.id)
+      : undefined;
     const returnLabel = absence ? `Retorno previsto: ${displayDateOnly(absence.returnDate)}` : '';
     return (
       <div
@@ -351,7 +433,11 @@ export function TeamBoard({ date, jobRoleId, userKey }: { date: string; jobRoleI
           type="button"
           className="efetivo-team-person__main"
           aria-pressed={selected === person.id}
-          onClick={event => { event.stopPropagation(); if (editable) setSelected(current => current === person.id ? null : person.id); }}
+          onClick={event => {
+            event.stopPropagation();
+            if (allocationHere) { setCyclesTarget({ missionId: person.place, allocationId: allocationHere.id }); return; }
+            if (editable) setSelected(current => current === person.id ? null : person.id);
+          }}
         >
           <strong>{person.name}</strong>
           <small>{person.role}</small>
@@ -377,6 +463,7 @@ export function TeamBoard({ date, jobRoleId, userKey }: { date: string; jobRoleI
       <div className="efetivo-team__bar">
         <p>{displayDateOnly(date)} · Arraste os nomes, ou clique em um nome e depois no destino.</p>
         <div>
+          {canManage && changes.length > 0 ? <Button size="sm" variant="primary" onClick={() => setApplyOpen(true)}>Aplicar no efetivo ({changes.length})</Button> : null}
           {changed > 0 && editable ? <Button size="sm" variant="ghost" onClick={() => { setDraft({}); setSelected(null); }}>Descartar rascunho ({changed})</Button> : null}
           {editable ? <Button size="sm" variant="ghost" onClick={() => setHiddenDialog(true)}>Ocultos ({Object.keys(hiddenPeople).length})</Button> : null}
           {editable ? <Button size="sm" variant="secondary" onClick={() => setLocalDialog('new')}>Adicionar projeto de previsão</Button> : null}
@@ -455,6 +542,24 @@ export function TeamBoard({ date, jobRoleId, userKey }: { date: string; jobRoleI
           <Button size="sm" variant="secondary" onClick={() => { undo.restore(); setUndo(null); }}>Desfazer</Button>
         </div>
       ) : null}
+      {cyclesTarget ? <MissionAllocationModal
+        mission={(missions.data || []).find(item => item.id === cyclesTarget.missionId) || null}
+        open
+        canManage={canManage}
+        onlyAllocationId={cyclesTarget.allocationId}
+        onClose={() => setCyclesTarget(null)}
+        onPlanningMutated={async () => { await Promise.all([missions.refetch(), availability.refetch()]); }}
+      /> : null}
+      <ConfirmDialog
+        open={applyOpen}
+        title="Aplicar quadro no efetivo"
+        description={`${changes.length} alteração(ões) serão gravadas com a data ${displayDateOnly(date)}: quem sai tem o ciclo de mobilização encerrado nesta data e quem entra é alocado a partir dela.${draftOnly > 0 ? ` ${draftOnly} movimentação(ões) sem missão (férias, treinamento, base) continuam só como rascunho.` : ''}`}
+        confirmLabel={applying ? 'Aplicando…' : 'Aplicar'}
+        confirmDisabled={applying}
+        danger={false}
+        onConfirm={() => { void applyChanges(); }}
+        onCancel={() => { if (!applying) setApplyOpen(false); }}
+      />
       {hiddenDialog ? <HiddenPeopleDialog hidden={Object.entries(hiddenPeople).sort((a, b) => a[1].localeCompare(b[1], 'pt-BR'))} onShow={id => setHiddenPeople(current => { const next = { ...current }; delete next[id]; return next; })} onShowAll={() => setHiddenPeople({})} onClose={() => setHiddenDialog(false)} /> : null}
       {localDialog ? <LocalWorkDialog work={localDialog} onCancel={() => setLocalDialog(null)} onSave={saveLocalWork} /> : null}
       {!activeMissions.length && !localWorks.length ? <Alert tone="info">Nenhuma missão ativa em {displayDateOnly(date)}. Altere a data de posição para ver outras obras.</Alert> : null}
