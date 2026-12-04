@@ -79,9 +79,11 @@
 .efetivo-team__hidden-list li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: 4px 4px 4px 10px; border: 1px solid var(--line); border-radius: var(--radius-md); font-size: 13px; }
 .efetivo-team-person__return { color: var(--warning); font-weight: 600; }
 .efetivo-team__undo { position: fixed; left: 50%; bottom: var(--space-5); transform: translateX(-50%); z-index: 20; display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3); background: var(--ink); color: var(--surface); border-radius: var(--radius-md); box-shadow: var(--shadow-e2); font-size: 13px; }
-.efetivo-team__skills { position: fixed; z-index: 30; width: 280px; max-height: 240px; overflow-y: auto; padding: var(--space-2) var(--space-3); background: var(--surface); color: var(--ink); border: 1px solid var(--line-strong); border-radius: var(--radius-md); box-shadow: var(--shadow-e2); font-size: 12px; pointer-events: none; }
-.efetivo-team__skills strong { display: block; margin-bottom: var(--space-1); font-size: 13px; }
-.efetivo-team__skills ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
-.efetivo-team__skills li { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: var(--space-2); }
-.efetivo-team__skills small { color: var(--muted); }
+.efetivo-team__skills { position: fixed; z-index: 30; width: 300px; max-height: 280px; overflow-y: auto; padding: var(--space-3) var(--space-4); background: var(--surface); color: var(--ink); border: 1px solid var(--line-strong); border-radius: var(--radius-lg); box-shadow: var(--shadow-e2); font-size: 13px; line-height: 1.4; pointer-events: none; }
+.efetivo-team__skills strong { display: block; margin-bottom: var(--space-2); padding-bottom: var(--space-2); border-bottom: 1px solid var(--line); font-size: 14px; font-weight: 600; }
+.efetivo-team__skills ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
+.efetivo-team__skills li { display: grid; grid-template-columns: 24px minmax(0, 1fr); column-gap: var(--space-3); row-gap: 2px; align-items: center; }
+.efetivo-team__skills li .fv-skill-tag__level { width: 24px; height: 24px; grid-row: 1 / span 2; font-size: 12px; }
+.efetivo-team__skills li > span:not(.fv-skill-tag__level) { font-weight: 600; }
+.efetivo-team__skills small { color: var(--muted); font-size: 12px; }
 .efetivo-team__skills p { margin: 0; color: var(--muted); }
