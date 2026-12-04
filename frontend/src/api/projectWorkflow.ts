@@ -30,6 +30,7 @@ export interface ProjectWorkflowPermissions {
   canConvertLegacySummary: boolean;
   canEdit: boolean;
   canReopen: boolean;
+  canRemobilize?: boolean;
   canAccept: boolean;
   canChangeLeader: boolean;
   canChangePlanner: boolean;
@@ -615,6 +616,9 @@ export type ProjectWorkflowStageTimeline = Partial<Record<ProjectWorkflowStage, 
 
 export interface ProjectWorkflow {
   projectId: string;
+  cycleNumber?: number;
+  cycleStartedAt?: string | null;
+  cycleHistory?: ProjectWorkflowCycle[];
   stage: ProjectWorkflowStage;
   /** Setado quando a gestão entrou no fluxo legado resumido: etapa de entrada, usada para tratar as etapas
    * anteriores como "não se aplica" em vez de pendência real. `null` em todo projeto do handover normal. */
@@ -767,6 +771,15 @@ export interface ProjectWorkflowDetail {
   permissions: ProjectWorkflowPermissions;
 }
 
+export interface ProjectWorkflowCycle {
+  id: string;
+  number: number;
+  reason: string;
+  archivedAt: string;
+  archivedByUserId: string | null;
+  snapshot: { detail: ProjectWorkflowDetail; mission: import('./efetivoPlanning').PlanningMission };
+}
+
 export interface ProjectExecutionDeviation {
   id: string;
   number: string;
@@ -909,6 +922,7 @@ export interface ProjectExecutionDeviationInput {
 }
 
 export type ProjectWorkflowPatch = { correctionStage?: ProjectWorkflowStage | null } & (
+  | { action: 'remobilize'; version: number; reason: string; plannedMobilizationDate: string; plannedExecutionStartDate: string; plannedExecutionEndDate: string }
   | { action: 'report_recipients'; version: number; clientEmailPrimary: string; clientSignerFirstName: string; clientSignerLastName: string; clientEmailCc: string[]; clientSigners: ClientSigner[] }
   | { action: 'settings'; version: number; leaderUserId?: string; plannerUserId?: string; plannedMobilizationDate?: string | null }
   | { action: 'checklist'; version: number; key: string; status: ProjectWorkflowChecklistStatus; note?: string | null }

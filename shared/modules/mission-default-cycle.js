@@ -3,7 +3,18 @@ function dateKey(value) {
 }
 
 /** A planned default cycle follows the schedule until actual mobilization is confirmed. */
+export function workflowMissionDefaultCycle(mission) {
+  const number = mission.project?.workflow?.cycleNumber || 1;
+  if (number > 1) return mission.cycles?.find(cycle => cycle.workflowCycleNumber === number);
+  return mission.cycles?.find(cycle => cycle.isDefault) || mission.cycles?.[0];
+}
+
 export function hasEditableDefaultMissionCycle(mission) {
+  if ((mission.project?.workflow?.cycleNumber || 1) > 1) {
+    return !mission.project.workflow.actualMobilizationDate
+      && Boolean(workflowMissionDefaultCycle(mission))
+      && !workflowMissionDefaultCycle(mission).demobilizationDate;
+  }
   if (mission.project?.workflow?.actualMobilizationDate || mission.cycles?.length !== 1) return false;
   const [cycle] = mission.cycles;
   if (cycle.isDefault === false) return false;

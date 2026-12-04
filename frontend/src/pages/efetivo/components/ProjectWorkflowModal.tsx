@@ -1,7 +1,7 @@
 import { BrandLoading } from '../../../components/brand/BrandLoading';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
@@ -82,6 +82,7 @@ import {
 import { LEGACY_SUMMARY_FORM_ID, ProjectLegacySummaryStartForm } from './ProjectLegacySummaryStartForm';
 
 const sharedSchemas = makeProjectWorkflowSchemas(z);
+const ProjectWorkflowCycles = lazy(() => import('./ProjectWorkflowCycles'));
 type StartValues = { leaderUserId: string; plannerUserId: string; plannedMobilizationDate?: string };
 type WorkflowUserOption = { id: string; name: string; email: string | null };
 const checklistSchema = z.object({
@@ -1004,6 +1005,9 @@ function WorkflowStagePanel({ detail, leaders, workflow, activeStage, saving, co
       <StageSectionProvider>
         <ProjectWorkflowStageRail sections={sections} scrollRef={mainRef} blockers={railGate} defaultGroup={STAGE_SECTION_GROUPS[activeStage]} />
         <div className="project-workflow-stage-main" ref={mainRef}>
+          <Suspense fallback={<BrandLoading label="Carregando ciclos do projeto" inline size="sm" />}>
+            <ProjectWorkflowCycles workflow={workflow} saving={saving} onPatch={onPatch} />
+          </Suspense>
           <header
             className="project-workflow-stage-heading"
             data-project-workflow-d30={activeStage === 'MOBILIZATION_PLANNING' || undefined}

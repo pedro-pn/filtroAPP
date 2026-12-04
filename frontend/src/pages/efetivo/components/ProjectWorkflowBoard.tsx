@@ -75,8 +75,7 @@ import {
   setReorderDragImage,
   type PointerDragState
 } from '../../../utils/reorderDrag';
-import { buildInitialTeamContext } from '../../../utils/initialTeamContext';
-import { missionTeamAllocationPeriod, selectedMissionCollaboratorIds, type InitialTeamContext } from '../../../utils/missionTeam';
+import type { InitialTeamContext } from '../../../utils/missionTeam';
 
 const InitialTeamAvailabilityModal = lazy(() => import('./MissionFormModal').then(module => ({ default: module.InitialTeamAvailabilityModal })));
 const ProjectLegacyCompletionModal = lazy(() => import('./ProjectLegacyCompletionModal').then(module => ({ default: module.ProjectLegacyCompletionModal })));
@@ -152,7 +151,8 @@ function initials(name: string) {
 // Líder, datas e equipe são canônicos do fluxo de gestão (Handover, análise inicial e planejamento D-30):
 // a única coisa que falta ao Kanban é confirmar ou cancelar a missão, então o restante do payload viaja
 // inalterado a partir dos dados atuais da própria missão.
-function missionInputFromExisting(mission: PlanningMission, scheduleStatus: Exclude<MissionScheduleStatus, 'DRAFT'>): MissionInput {
+async function missionInputFromExisting(mission: PlanningMission, scheduleStatus: Exclude<MissionScheduleStatus, 'DRAFT'>): Promise<MissionInput> {
+  const { missionTeamAllocationPeriod, selectedMissionCollaboratorIds } = await import('../../../utils/missionTeam');
   return {
     projectId: mission.projectId,
     scheduleStatus,
@@ -588,6 +588,10 @@ export function ProjectWorkflowBoard({
     mutationFn: (payload: ProjectWorkflowPatch) => updateProjectWorkflow(selectedProjectId!, payload),
     onSuccess: async (data, payload) => {
       await refresh(data);
+      if (payload.action === 'remobilize') {
+        await refreshMissionPlanningQueries(queryClient);
+        await refreshExecutionStart(data.project.id);
+      }
       if (payload.action === 'stage' && payload.stage === 'EXECUTION') await refreshExecutionStart(data.project.id);
       if (payload.action === 'report_recipients') await Promise.all(
         ['projects', 'bootstrap', 'reports', 'report', 'project-execution']
@@ -631,8 +635,8 @@ export function ProjectWorkflowBoard({
   // Confirmar/cancelar é a única informação que a equipe inicial (acima) não cobre; o resto da missão
   // (líder, datas, equipe) é sempre canônico do fluxo de gestão e não tem mais um diálogo próprio de edição.
   const setMissionStatus = useMutation({
-    mutationFn: ({ mission, status }: { mission: PlanningMission; status: Exclude<MissionScheduleStatus, 'DRAFT'> }) =>
-      updatePlanningMission(mission.id, mission.version, missionInputFromExisting(mission, status)),
+    mutationFn: async ({ mission, status }: { mission: PlanningMission; status: Exclude<MissionScheduleStatus, 'DRAFT'> }) =>
+      updatePlanningMission(mission.id, mission.version, await missionInputFromExisting(mission, status)),
     onSuccess: async (_, variables) => {
       await refreshMissionPlanningQueries(queryClient);
       await Promise.all([
@@ -1143,8 +1147,9 @@ export function ProjectWorkflowBoard({
                     void queryClient.fetchQuery({
                       queryKey: ['project-workflow', item.id],
                       queryFn: () => getProjectWorkflow(item.id)
-                    }).then(projectDetail => {
+                    }).then(async projectDetail => {
                       if (!projectDetail.workflow) throw new Error('Inicie a gestão do projeto antes de definir a equipe.');
+                      const { buildInitialTeamContext } = await import('../../../utils/initialTeamContext');
                       setTeamContext(buildInitialTeamContext(projectDetail.workflow));
                       setMissionFormProjectId(item.id);
                       if (pendingMissionProjects.isError) void pendingMissionProjects.refetch();
@@ -1290,10 +1295,13 @@ export function ProjectWorkflowBoard({
             toast('Somente o gestor do Efetivo pode criar a programação.', 'error');
             return;
           }
-          setTeamContext(detail.data.workflow ? buildInitialTeamContext(detail.data.workflow) : undefined);
-          setMissionFormProjectId(detail.data.project.id);
-          if (pendingMissionProjects.isError) void pendingMissionProjects.refetch();
-          if (planningMissions.isError) void planningMissions.refetch();
+          const projectDetail = detail.data;
+          void import('../../../utils/initialTeamContext').then(({ buildInitialTeamContext }) => {
+            setTeamContext(projectDetail.workflow ? buildInitialTeamContext(projectDetail.workflow) : undefined);
+            setMissionFormProjectId(projectDetail.project.id);
+            if (pendingMissionProjects.isError) void pendingMissionProjects.refetch();
+            if (planningMissions.isError) void planningMissions.refetch();
+          }).catch((error: Error) => toast(error.message, 'error'));
         }}
         canManageMission={canManage}
         missionStatusSaving={setMissionStatus.isPending}

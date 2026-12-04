@@ -25,7 +25,8 @@ import { Modal } from '../../../components/ui/Modal';
 import { useToast } from '../../../components/ui/ToastContext';
 import { displayDateOnly } from '../../../utils/calendarGrid';
 import { refreshMissionPlanningQueries } from '../../../utils/efetivoPlanningQueries';
-import { canExtendMissionForecast, defaultNewAllocationPeriod, missionAllocationPeriod, missionAllocationsOn, missionCyclePeriods, missionForecastEnd } from '../../../utils/missionAllocationPeriod';
+import { canExtendMissionForecast, defaultNewAllocationPeriod, missionAllocationPeriod, missionAllocationPeriods, missionAllocationsOn, missionCyclePeriods, missionForecastEnd } from '../../../utils/missionAllocationPeriod';
+import { workflowMissionDefaultCycle } from '../../../../../shared/modules/mission-default-cycle.js';
 import { MissionForecastEndDialog, type ForecastEndConflict } from './MissionForecastEndDialog';
 import { MissionPeriodFields, type MissionPeriodDraft } from './MissionPeriodFields';
 import { MissionTeamSelector } from './MissionTeamSelector';
@@ -264,6 +265,7 @@ export function MissionAllocationModal({ mission, open, canManage, onClose = noE
   const shownAllocations = single ? mission.allocations.filter(allocation => allocation.id === onlyAllocationId) : mission.allocations;
   const bounds = missionBounds(mission);
   const projectCycles = mission.cycles || [];
+  const workflowDefaultCycleId = workflowMissionDefaultCycle(mission)?.id;
   const openProjectCycle = projectCycles.find(cycle => !cycle.demobilizationDate) || null;
   const confirmEmploymentCycle = (allocationId: string | undefined, action: (confirmation: EmploymentConfirmation) => void) => {
     const inactive = mission.allocations.filter(allocation => (allocation.collaborator?.isActive === false || allocation.collaborator?.rhStatus === 'PRE_ADMISSION')
@@ -281,7 +283,7 @@ export function MissionAllocationModal({ mission, open, canManage, onClose = noE
     if (!active) return null;
     return <div className="efetivo-team-cycle-editor">
       <MissionPeriodFields id={'edit-cycle-' + cycle.id} value={editingCycle.draft} min={scope === 'ALLOCATION' && independentIndividualDates ? '' : bounds.mobilizationDate} max={mission.stage === 'EXECUTION' || (scope === 'ALLOCATION' && independentIndividualDates) ? undefined : bounds.demobilizationDate} optionalEnd disabled={busy}
-        startDisabled={scope === 'MISSION' && cycle.isDefault}
+        startDisabled={scope === 'MISSION' && (cycle.isDefault || cycle.id === workflowDefaultCycleId)}
         onChange={draft => setEditingCycle(current => current ? { ...current, draft } : current)} />
       <div className="efetivo-team-actions">
         <Button workflowAppearance={embedded} variant="secondary" size="sm" disabled={busy} onClick={() => setEditingCycle(null)}>Cancelar</Button>
@@ -292,13 +294,13 @@ export function MissionAllocationModal({ mission, open, canManage, onClose = noE
     </div>;
   };
   const renderCycle = (cycle: MobilizationCycle, index: number, allocation?: PlanningMission['allocations'][number], inherited = false) => (
-    <article className="efetivo-team-cycle-row" key={cycle.id} data-cycle-id={cycle.id} data-cycle-state={cycle.isDefault && !mobilizationConfirmed ? 'pending' : cycle.demobilizationDate ? 'closed' : 'open'}>
+    <article className="efetivo-team-cycle-row" key={cycle.id} data-cycle-id={cycle.id} data-cycle-state={cycle.id === workflowDefaultCycleId && !mobilizationConfirmed ? 'pending' : cycle.demobilizationDate ? 'closed' : 'open'}>
       <div className="efetivo-team-cycle-summary">
         <div className="efetivo-team-cycle-heading">
           <strong>Ciclo {index + 1}</strong>
-          <Badge tone={cycle.demobilizationDate ? 'neutral' : 'info'}>{cycle.isDefault && !mobilizationConfirmed ? 'Mobilização pendente' : cycle.demobilizationDate ? 'Encerrado' : 'Em aberto'}</Badge>
+          <Badge tone={cycle.demobilizationDate ? 'neutral' : 'info'}>{cycle.id === workflowDefaultCycleId && !mobilizationConfirmed ? 'Mobilização pendente' : cycle.demobilizationDate ? 'Encerrado' : 'Em aberto'}</Badge>
         </div>
-        <p>{cycle.isDefault && !mobilizationConfirmed ? 'Mobilização prevista: ' : ''}{displayDateOnly(cycle.mobilizationDate)} a {cycle.demobilizationDate ? displayDateOnly(cycle.demobilizationDate) : 'desmobilização não registrada'}</p>
+        <p>{cycle.id === workflowDefaultCycleId && !mobilizationConfirmed ? 'Mobilização prevista: ' : ''}{displayDateOnly(cycle.mobilizationDate)} a {cycle.demobilizationDate ? displayDateOnly(cycle.demobilizationDate) : 'desmobilização não registrada'}</p>
       </div>
       {(allocation ? canEditCycles : canChangeCycles) && !inherited ? <div className="efetivo-team-actions">
         {!(single && allocation) ? <Button workflowAppearance={embedded} variant="secondary" size="sm" disabled={busy} onClick={event => { editCycleTrigger.current = event.currentTarget; setEditingCycle({ scope: allocation ? 'ALLOCATION' : 'MISSION', allocationId: allocation?.id, cycleId: cycle.id, draft: cycleDraft(cycle) }); }}>{allocation || cycle.demobilizationDate ? 'Editar' : 'Registrar desmobilização'}</Button> : null}
@@ -361,7 +363,10 @@ export function MissionAllocationModal({ mission, open, canManage, onClose = noE
               {shownAllocations.length ? shownAllocations.map(allocation => {
                 const ownCycles = allocation.cycles || [];
                 const inherited = ownCycles.length === 0 && !allocation.mobilizationDate && !allocation.demobilizationDate;
-                const visibleCycles: MobilizationCycle[] = inherited ? projectCycles : ownCycles;
+                const visibleCycles: MobilizationCycle[] = missionAllocationPeriods(allocation, mission)
+                  .map(period => ownCycles.find(cycle => cycle.id === period.id) || projectCycles.find(cycle => cycle.id === period.id))
+                  .filter((cycle): cycle is MobilizationCycle => Boolean(cycle));
+                const hasInheritedCycles = visibleCycles.some(cycle => !ownCycles.some(own => own.id === cycle.id));
                 const allocationPeriod = missionAllocationPeriod(allocation, mission);
                 const openCycle = ownCycles.find(cycle => !cycle.demobilizationDate) || null;
                 const adding = canChangeCycles && addingCycleAllocationId === allocation.id;
@@ -374,12 +379,12 @@ export function MissionAllocationModal({ mission, open, canManage, onClose = noE
                   {allocation.collaborator?.isActive === false ? <Badge tone="warning">Colaborador inativo</Badge> : null}
                   {allocation.allowMissionOverlap ? <Badge tone="warning">Sobreposição confirmada</Badge> : null}
                   {canManageTeam ? <div className="efetivo-team-actions">
-                    {canEditCycles && inherited ? <Button workflowAppearance={embedded} variant="secondary" size="sm" loading={initializeCycles.isPending && initializeCycles.variables === allocation.id} disabled={busy} onClick={() => initializeCycles.mutate(allocation.id)}>Personalizar ciclos</Button>
+                    {canEditCycles && hasInheritedCycles ? <Button workflowAppearance={embedded} variant="secondary" size="sm" loading={initializeCycles.isPending && initializeCycles.variables === allocation.id} disabled={busy} onClick={() => initializeCycles.mutate(allocation.id)}>Personalizar ciclos</Button>
                       : canChangeCycles && !inherited ? <Button workflowAppearance={embedded} variant="secondary" size="sm" disabled={busy || Boolean(openCycle)} onClick={event => { addCycleTrigger.current = event.currentTarget; setAddingCycleAllocationId(allocation.id); setAllocationCycleDraft(emptyPeriod()); }}>Novo ciclo individual</Button> : null}
                     {embedded ? <Button workflowAppearance variant="danger" aria-label={`Remover ${allocation.collaborator?.name || 'colaborador'} da equipe`} loading={remove.isPending && remove.variables === allocation.id} disabled={busy} onClick={() => remove.mutate(allocation.id)}>Remover da equipe</Button> : <RemoveIconButton label={`Remover ${allocation.collaborator?.name || 'colaborador'} da equipe`} loading={remove.isPending && remove.variables === allocation.id} disabled={busy} onClick={() => remove.mutate(allocation.id)} />}
                   </div> : null}
                   <div className="efetivo-team-cycle-list">
-                    {visibleCycles.length ? visibleCycles.map((cycle, index) => renderCycle(cycle, index, allocation, inherited))
+                    {visibleCycles.length ? visibleCycles.map((cycle, index) => renderCycle(cycle, index, allocation, !ownCycles.some(own => own.id === cycle.id)))
                       : <p className="efetivo-team-help">Período de participação: {displayDateOnly(allocationPeriod.startDate)} a {displayDateOnly(allocationPeriod.endDate)}.<br />Nenhum ciclo {inherited ? 'do projeto' : 'individual'} registrado.</p>}
                   </div>
                   {adding ? <div className="efetivo-team-cycle-editor">

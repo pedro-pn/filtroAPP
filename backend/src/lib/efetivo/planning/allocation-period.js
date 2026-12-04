@@ -25,8 +25,13 @@ export function missionCycles(mission) {
 
 export function allocationPeriods(allocation, mission = allocation?.mission) {
   const fallback = missionPeriod(mission);
+  const inheritedFrom = allocation?.inheritedFromCycleNumber || 1;
+  const currentNumber = Math.max(1, ...(mission?.cycles || []).map(cycle => cycle.workflowCycleNumber || 1));
   if (Array.isArray(allocation?.cycles) && allocation.cycles.length) {
-    return allocation.cycles
+    const inheritsCurrent = currentNumber > 1 && !allocation.cycles.some(cycle => cycle.workflowCycleNumber === currentNumber);
+    const cycles = [...allocation.cycles, ...(inheritsCurrent
+      ? (mission?.cycles || []).filter(cycle => cycle.workflowCycleNumber === currentNumber && currentNumber >= inheritedFrom) : [])];
+    return cycles
       .map(cycle => normalizedCycle(cycle, fallback.endDate))
       .sort((left, right) => left.startDate.localeCompare(right.startDate));
   }
@@ -37,6 +42,10 @@ export function allocationPeriods(allocation, mission = allocation?.mission) {
       endDate: allocation?.demobilizationDate ? parseDateKey(allocation.demobilizationDate) : fallback.endDate,
       isOpen: !allocation?.demobilizationDate
     }];
+  }
+  if (inheritedFrom > 1 && mission?.cycles?.length) {
+    return mission.cycles.filter(cycle => (cycle.workflowCycleNumber || 1) >= inheritedFrom)
+      .map(cycle => normalizedCycle(cycle, fallback.endDate));
   }
   return missionCycles(mission);
 }

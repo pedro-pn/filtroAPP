@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { allocationPeriods } from '../src/lib/efetivo/planning/allocation-period.js';
 import { PROJECT_EXECUTION_WEEKLY_CHECKS } from '../../shared/schemas/project-execution.js';
 
 import {
@@ -528,7 +529,7 @@ test('somente o líder designado aceita o handover informativo', async () => {
   assert.equal(INITIAL_ANALYSIS.completedAt, null);
   const listing = await listProjectWorkflows({}, leader, { database });
   assert.equal(listing.items[0].workflow.stageTimeline.INITIAL_ANALYSIS.enteredAt, INITIAL_ANALYSIS.enteredAt);
-  assert.deepEqual(state.lastProjectFindManyInput.select.workflow.include.events.where.action.in, ['WORKFLOW_STARTED', 'WORKFLOW_ACCEPT', 'WORKFLOW_STAGE', 'WORKFLOW_ADMIN_LEGACY_SUMMARY']);
+  assert.deepEqual(state.lastProjectFindManyInput.select.workflow.include.events.where.action.in, ['WORKFLOW_STARTED', 'WORKFLOW_ACCEPT', 'WORKFLOW_STAGE', 'WORKFLOW_ADMIN_LEGACY_SUMMARY', 'WORKFLOW_REMOBILIZE']);
 });
 
 test('pendência só aparece enquanto o item crítico correspondente está em Sim', async () => {
@@ -2391,4 +2392,216 @@ test('falha no cadastro das contas dos destinatários desfaz projeto, versão e 
   assert.equal(state.workflow.version, version);
   assert.equal(state.events.length, eventCount);
   assert.equal(reconciled, false);
+});
+
+const remobilizationPayload = { action: 'remobilize', version: 1, reason: 'Nova mobilização do projeto 5800',
+  plannedMobilizationDate: '2026-12-10', plannedExecutionStartDate: '2026-12-11', plannedExecutionEndDate: '2026-12-20' };
+
+async function remobilizationFixture() {
+  const fixture = fakeDatabase();
+  const { database, state } = fixture;
+  await startProjectWorkflow('project-1', { leaderUserId: 'leader-1', plannerUserId: 'leader-2' }, manager, { database });
+  makeStateReadyForMobilization(state);
+  Object.assign(state.workflow, { stage: 'POST_JOB', cycleNumber: 1, executedAtHeadquarters: false,
+    actualMobilizationDate: new Date('2026-09-29'), fieldCompletionDate: new Date('2026-10-09') });
+  Object.assign(state.project, { mobilizationDate: new Date('2026-09-29'), startDate: new Date('2026-09-30'), demobilizationDate: new Date('2026-10-10') });
+  Object.assign(state.operationalMission, { planId: 'official', stage: 'FINAL_MEASUREMENT', returnDate: new Date('2026-10-10'),
+    cycles: [{ id: 'cycle-1', workflowCycleNumber: 1, isDefault: true, mobilizationDate: new Date('2026-09-29'), demobilizationDate: new Date('2026-10-10') }] });
+  state.operationalMission.allocations[0].cycles = [];
+  state.checklists.push({ projectId: 'project-1', key: 'POST_JOB_MEETING_COMPLETED', status: 'DONE', note: 'Primeira reunião' });
+  state.postJob = { meetingDate: new Date('2026-10-15'), lessonsLearned: 'Lição anterior', qualityRecordId: 'quality-1' };
+  state.measurement = { approvedAmount: 100, approvedAt: new Date('2026-10-17') };
+  state.weeklyReviews.push({ weekStartDate: '2026-10-05', checks: { team: true } });
+  state.cycleHistory = [];
+  state.cycleAudits = [];
+  const plan = { id: 'official', kind: 'OFFICIAL', status: 'ACTIVE', revision: 1 };
+  const missionView = () => ({ ...state.operationalMission, plan,
+    project: { ...state.project, workflow: { cycleNumber: state.workflow.cycleNumber, actualMobilizationDate: state.workflow.actualMobilizationDate } } });
+  database.efetivoMissionPlan = {
+    findFirst: async () => missionView(), findUnique: async () => missionView(), findMany: async () => [],
+    update: async ({ data }) => {
+      const version = state.operationalMission.version;
+      Object.assign(state.operationalMission, data);
+      if (data.version?.increment) state.operationalMission.version = version + data.version.increment;
+      return missionView();
+    }
+  };
+  database.efetivoPlan = { findUnique: async () => plan, update: async () => plan };
+  database.efetivoAuditEvent = { create: async ({ data }) => state.cycleAudits.push(data) };
+  database.projectWorkflowCycle = {
+    findMany: async () => [...state.cycleHistory].reverse(),
+    create: async ({ data }) => {
+      if (state.cycleHistory.some(item => item.number === data.number)) throw new Error('duplicate cycle');
+      const row = { id: `archive-${data.number}`, ...data };
+      state.cycleHistory.push(row);
+      return row;
+    }
+  };
+  database.efetivoMissionCycle = {
+    create: async ({ data }) => { const cycle = { id: `cycle-${state.operationalMission.cycles.length + 1}`, ...data }; state.operationalMission.cycles.push(cycle); return cycle; },
+    update: async ({ where, data }) => Object.assign(state.operationalMission.cycles.find(cycle => cycle.id === where.id), data)
+  };
+  database.efetivoAllocationCycle = { create: async ({ data }) => {
+    const allocation = state.operationalMission.allocations.find(item => item.id === data.allocationId);
+    const cycle = { id: `own-${allocation.cycles.length + 1}`, ...data };
+    allocation.cycles.push(cycle);
+    return cycle;
+  } };
+  database.efetivoAllocationCycle.createMany = async ({ data }) => {
+    for (const item of data) await database.efetivoAllocationCycle.create({ data: item });
+  };
+  database.efetivoAllocationCycle.update = async ({ where, data }) => {
+    const cycle = state.operationalMission.allocations.flatMap(allocation => allocation.cycles || []).find(item => item.id === where.id);
+    Object.assign(cycle, data);
+    return cycle;
+  };
+  database.efetivoMissionAllocation = { ...database.efetivoMissionAllocation, update: async ({ where, data }) => {
+    const allocation = state.operationalMission.allocations.find(item => item.id === where.id);
+    Object.assign(allocation, data);
+    return allocation;
+  } };
+  database.projectWorkflowChecklist.deleteMany = async ({ where }) => { state.checklists = state.checklists.filter(item => !where.key.in.includes(item.key)); };
+  database.projectWorkflowTeamMemberCheck.deleteMany = async () => { state.teamMemberChecks = []; };
+  database.projectWorkflowPreparationItemCheck.deleteMany = async () => { state.preparationItemChecks = []; };
+  database.projectWorkflowClientRelease.deleteMany = async () => { state.clientReleases = []; };
+  database.projectWorkflowDocumentationRequirement.updateMany = async ({ data }) => { state.documentationRequirements.forEach(item => Object.assign(item, data)); };
+  database.projectWorkflowPostJob.deleteMany = async () => { state.postJob = null; };
+  database.projectWorkflowMeasurement.deleteMany = async () => { state.measurement = null; };
+  database.projectExecutionWeeklyReview = { deleteMany: async () => { state.weeklyReviews = []; } };
+  return fixture;
+}
+
+test('remobilização arquiva o ciclo anterior, reabre preparação e preserva o histórico operacional', async () => {
+  const { database, state } = await remobilizationFixture();
+  state.workflow.legacySummaryEntryStage = 'POST_JOB';
+  const previousCycles = structuredClone(state.operationalMission.cycles);
+  const detail = await updateProjectWorkflow('project-1', remobilizationPayload, leader, { database });
+  assert.equal(detail.workflow.stage, 'PREPARATION');
+  assert.equal(detail.workflow.cycleNumber, 2);
+  assert.equal(detail.workflow.legacySummaryEntryStage, null, 'o novo ciclo exige preparação mesmo para obras do fluxo resumido');
+  assert.equal(detail.workflow.version, 2);
+  assert.equal(detail.project.operationalMission.stage, 'STANDBY');
+  assert.equal(detail.workflow.actualMobilizationDate, null);
+  assert.equal(detail.project.demobilizationDate, null);
+  assert.equal(detail.project.startDate, null);
+  assert.equal(detail.workflow.preJob.completedDate, null);
+  assert.equal(detail.workflow.qsms.verified, null);
+  assert.equal(detail.workflow.mobilizationGate.ready, false);
+  assert.equal(state.postJob, null);
+  assert.equal(state.measurement, null);
+  assert.equal(state.weeklyReviews.length, 0);
+  assert.deepEqual(state.operationalMission.cycles.slice(0, 1), previousCycles);
+  assert.equal(state.operationalMission.cycles[1].workflowCycleNumber, 2);
+  const archive = detail.workflow.cycleHistory[0];
+  assert.equal(archive.number, 1);
+  assert.equal(archive.snapshot.detail.workflow.postJob.lessonsLearned, 'Lição anterior');
+  assert.equal(archive.snapshot.detail.workflow.postJob.qualityRecord.id, 'quality-1');
+  assert.equal(archive.snapshot.detail.workflow.measurement.approvedAmount, 100);
+  assert.equal(archive.snapshot.detail.project.demobilizationDate, '2026-10-10');
+  assert.equal(archive.snapshot.records.weeklyExecutionReviews.length, 1);
+  assert.equal(archive.snapshot.detail.workflow.cycleHistory, undefined);
+  assert.equal(state.events.at(-1).action, 'WORKFLOW_REMOBILIZE');
+  assert.equal(state.events.at(-1).data.cycleNumber, 2);
+  assert.equal(state.cycleAudits.at(-1).action, 'PROJECT_REMOBILIZATION');
+  const periods = allocationPeriods(state.operationalMission.allocations[0], state.operationalMission);
+  assert.deepEqual(periods.map(period => [period.startDate, period.endDate]), [
+    ['2026-09-29', '2026-10-10'], ['2026-12-10', '2026-12-20']
+  ]);
+  await assert.rejects(updateProjectWorkflow('project-1', remobilizationPayload, leader, { database }), error => error.code === 'PROJECT_WORKFLOW_VERSION_CONFLICT');
+  assert.equal(state.cycleHistory.length, 1);
+});
+
+test('remobilização rejeita leitores, etapa indevida, ciclo geral aberto, Sede e cronologia incompatível sem alterar dados', async () => {
+  for (const failure of ['viewer', 'execution', 'finished', 'headquarters', 'project-open', 'person-after-return', 'person-overlap', 'missing-return', 'overlap']) {
+    const { database, state } = await remobilizationFixture();
+    if (failure === 'execution') state.workflow.stage = 'EXECUTION';
+    if (failure === 'finished') state.workflow.stage = 'FINISHED';
+    if (failure === 'headquarters') state.workflow.executedAtHeadquarters = true;
+    if (failure === 'project-open') state.operationalMission.cycles[0].demobilizationDate = null;
+    if (failure === 'person-after-return') state.operationalMission.allocations[0].cycles = [{ id: 'own-open', mobilizationDate: '2026-10-11', demobilizationDate: null }];
+    if (failure === 'person-overlap') state.operationalMission.allocations[0].cycles = [
+      { id: 'own-closed', mobilizationDate: '2026-10-01', demobilizationDate: '2026-10-04' },
+      { id: 'own-open', mobilizationDate: '2026-09-29', demobilizationDate: null }
+    ];
+    if (failure === 'missing-return') state.project.demobilizationDate = null;
+    const before = structuredClone(state);
+    const payload = failure === 'overlap' ? { ...remobilizationPayload, plannedMobilizationDate: '2026-10-10' } : remobilizationPayload;
+    await assert.rejects(updateProjectWorkflow('project-1', payload, failure === 'viewer' ? viewer : leader, { database }));
+    assert.deepEqual(state, before, failure);
+  }
+});
+
+test('falha ao sincronizar a missão desfaz arquivo, datas, controles e versão da remobilização', async () => {
+  const { database, state } = await remobilizationFixture();
+  state.operationalMission.allocations[0].cycles = [{ id: 'left-open', workflowCycleNumber: 1,
+    mobilizationDate: '2026-09-29', demobilizationDate: null }];
+  const before = structuredClone(state);
+  database.efetivoMissionPlan.update = async () => { throw new Error('Falha de gravação da missão'); };
+  await assert.rejects(updateProjectWorkflow('project-1', remobilizationPayload, manager, { database }), /Falha de gravação/);
+  assert.deepEqual(state, before);
+});
+
+test('5800: desmobilização geral registrada encerra saídas individuais pendentes e preserva as preenchidas', async () => {
+  const { database, state } = await remobilizationFixture();
+  state.project.demobilizationDate = new Date('2026-11-18');
+  state.operationalMission.returnDate = new Date('2026-11-18');
+  Object.assign(state.operationalMission.cycles[0], { mobilizationDate: new Date('2026-07-06'), demobilizationDate: new Date('2026-11-18') });
+  const allocation = state.operationalMission.allocations[0];
+  Object.assign(allocation, { mobilizationDate: new Date('2026-08-20'), demobilizationDate: null, cycles: [
+    { id: 'person-1-open', workflowCycleNumber: 1, mobilizationDate: new Date('2026-08-20'), demobilizationDate: null }
+  ] });
+  state.operationalMission.allocations.push({ ...allocation, id: 'person-2', collaboratorId: 'person-2', cycles: [
+    { id: 'person-2-open', workflowCycleNumber: 1, mobilizationDate: new Date('2026-10-05'), demobilizationDate: null }
+  ] }, { ...allocation, id: 'person-3', collaboratorId: 'person-3', cycles: [
+    { id: 'person-3-closed', workflowCycleNumber: 1, mobilizationDate: new Date('2026-08-20'), demobilizationDate: new Date('2026-11-10') }
+  ] });
+  const closed = structuredClone(state.operationalMission.allocations[2].cycles);
+  const result = await updateProjectWorkflow('project-1', remobilizationPayload, leader, { database });
+  assert.equal(result.workflow.stage, 'PREPARATION');
+  assert.equal(result.workflow.cycleNumber, 2);
+  const archived = result.workflow.cycleHistory[0].snapshot;
+  assert.deepEqual(archived.mission.allocations.slice(0, 2).map(item => item.cycles[0].demobilizationDate), ['2026-11-18T00:00:00.000Z', '2026-11-18T00:00:00.000Z']);
+  assert.deepEqual(state.operationalMission.allocations[2].cycles, closed);
+  assert.equal(archived.teamDemobilization.length, 2);
+  assert.deepEqual(state.cycleAudits.at(-1).afterData.teamDemobilization, archived.teamDemobilization);
+  for (const change of archived.teamDemobilization) {
+    assert.equal(change.previousDemobilizationDate, null);
+    assert.equal(change.demobilizationDate, '2026-11-18');
+  }
+  assert.deepEqual(state.operationalMission.allocations.slice(0, 2).map(item => allocationPeriods(item, state.operationalMission).map(period => period.startDate)), [
+    ['2026-08-20', '2026-12-10'], ['2026-10-05', '2026-12-10']
+  ]);
+});
+
+test('remobilização encerra período individual legado sem ciclos sem alterar a data de entrada', async () => {
+  const { database, state } = await remobilizationFixture();
+  Object.assign(state.operationalMission.allocations[0], { mobilizationDate: new Date('2026-10-01'), demobilizationDate: null });
+  const result = await updateProjectWorkflow('project-1', remobilizationPayload, leader, { database });
+  const prior = result.workflow.cycleHistory[0].snapshot.mission.allocations[0];
+  assert.equal(prior.mobilizationDate, '2026-10-01T00:00:00.000Z');
+  assert.equal(prior.demobilizationDate, '2026-10-10T00:00:00.000Z');
+  assert.equal(prior.cycles.length, 0);
+  assert.equal(state.operationalMission.allocations[0].cycles[0].demobilizationDate.toISOString().slice(0, 10), '2026-10-10');
+});
+
+test('terceiro ciclo preserva ambos os arquivos sem incorporar os arquivos antigos no novo registro', async () => {
+  const { database, state } = await remobilizationFixture();
+  await updateProjectWorkflow('project-1', remobilizationPayload, leader, { database });
+  const firstArchive = structuredClone(state.cycleHistory[0]);
+  state.workflow.stage = 'POST_JOB';
+  state.workflow.actualMobilizationDate = new Date('2026-12-10');
+  state.project.mobilizationDate = new Date('2026-12-10');
+  state.project.demobilizationDate = new Date('2026-12-21');
+  state.operationalMission.cycles[1].demobilizationDate = new Date('2026-12-21');
+  state.postJob = { lessonsLearned: 'Lição do segundo ciclo' };
+  const result = await updateProjectWorkflow('project-1', { ...remobilizationPayload, version: 2,
+    plannedMobilizationDate: '2027-01-05', plannedExecutionStartDate: '2027-01-06', plannedExecutionEndDate: '2027-01-10'
+  }, leader, { database });
+  assert.equal(result.workflow.cycleNumber, 3);
+  assert.equal(result.workflow.cycleHistory.length, 2);
+  assert.deepEqual(state.cycleHistory[0], firstArchive);
+  assert.equal(state.cycleHistory[1].snapshot.detail.workflow.cycleHistory, undefined);
+  assert.equal(state.cycleHistory[1].snapshot.detail.workflow.postJob.lessonsLearned, 'Lição do segundo ciclo');
+  assert.equal(state.operationalMission.allocations[0].cycles.length, 2);
+  assert.deepEqual(state.operationalMission.cycles.map(cycle => cycle.workflowCycleNumber), [1, 2, 3]);
 });

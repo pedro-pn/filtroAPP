@@ -702,7 +702,9 @@ O painel lista status efetivo, prefixo/últimos quatro caracteres, escopos, proj
 
 Uma edição só pode reduzir acesso. Para ampliar escopo, projetos, CIDRs, validade ou limites, use **Rotacionar**, armazene o novo segredo no cofre e encerre a sobreposição em até 60 minutos. **Revogar** é terminal e exige motivo; nunca cole o segredo no motivo.
 
-O catálogo do painel contém os 197 modelos de negócio em 20 domínios. Há 62 permissões disponíveis, selecionáveis dentro de cada domínio, incluindo o escopo próprio de responsáveis e as operações do CRM, do Omni e do Conecta; os 44 candidatos sem contrato implementado continuam bloqueados. Campos e endpoints podem ser consultados na própria linha. Somente as projeções e arquivos explicitamente contratados são publicados. Tokens antigos não recebem permissões novas automaticamente: emita outro ou rotacione com as permissões desejadas.
+O catálogo do painel contém os 198 modelos de negócio em 20 domínios. Há 62 permissões disponíveis, selecionáveis dentro de cada domínio, incluindo o escopo próprio de responsáveis e as operações do CRM, do Omni e do Conecta; os 44 candidatos sem contrato implementado continuam bloqueados. Campos e endpoints podem ser consultados na própria linha. Somente as projeções e arquivos explicitamente contratados são publicados. Tokens antigos não recebem permissões novas automaticamente: emita outro ou rotacione com as permissões desejadas.
+
+O histórico interno dos ciclos de remobilização (`ProjectWorkflowCycle`) permanece reservado, incluindo as cópias de preparação, equipe e pós-job. Não há publicação desses registros por tokens de integração.
 
 ## Oportunidades quentes do PrismaCRM
 

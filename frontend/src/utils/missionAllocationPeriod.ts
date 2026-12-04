@@ -51,20 +51,26 @@ export function missionCyclePeriods(mission: PlanningMission) {
   }];
 }
 
-export function missionAllocationPeriods(allocation: Pick<MissionAllocation, 'mobilizationDate' | 'demobilizationDate' | 'cycles'>, mission: PlanningMission) {
-  if (allocation.cycles?.length) return allocation.cycles.map(cycle => ({
+export function missionAllocationPeriods(allocation: Pick<MissionAllocation, 'mobilizationDate' | 'demobilizationDate' | 'cycles' | 'inheritedFromCycleNumber'>, mission: PlanningMission) {
+  const inheritedFrom = allocation.inheritedFromCycleNumber || 1;
+  const currentNumber = Math.max(1, ...(mission.cycles || []).map(cycle => cycle.workflowCycleNumber || 1));
+  const inheritsCurrent = currentNumber > 1 && !allocation.cycles?.some(cycle => cycle.workflowCycleNumber === currentNumber);
+  const cycles = allocation.cycles?.length ? [...allocation.cycles, ...(inheritsCurrent
+    ? (mission.cycles || []).filter(cycle => cycle.workflowCycleNumber === currentNumber && currentNumber >= inheritedFrom) : [])] : [];
+  if (cycles.length) return cycles.map(cycle => ({
     id: cycle.id,
     startDate: dateKey(cycle.mobilizationDate),
     endDate: dateKey(cycle.demobilizationDate || mission.returnDate || mission.executionEndDate),
     isOpen: !cycle.demobilizationDate
-  }));
+  })).sort((left, right) => left.startDate.localeCompare(right.startDate));
   if (allocation.mobilizationDate || allocation.demobilizationDate) return [{
     id: null,
     startDate: dateKey(allocation.mobilizationDate || mission.mobilizationDate),
     endDate: dateKey(allocation.demobilizationDate || mission.returnDate || mission.executionEndDate),
     isOpen: false
   }];
-  return missionCyclePeriods(mission);
+  const allowedIds = new Set(mission.cycles?.filter(cycle => (cycle.workflowCycleNumber || 1) >= inheritedFrom).map(cycle => cycle.id));
+  return inheritedFrom > 1 ? missionCyclePeriods(mission).filter(period => period.id && allowedIds.has(period.id)) : missionCyclePeriods(mission);
 }
 
 export function missionAllocationPeriod(allocation: MissionAllocation, mission: PlanningMission) {

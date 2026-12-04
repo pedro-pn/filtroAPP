@@ -1,0 +1,10 @@
+.project-workflow-cycles-bar { border-bottom: 1px solid var(--pw-border-soft); margin-bottom: 16px; }
+.project-workflow-cycles { color: var(--pw-ink); padding: 8px 0; }
+.project-workflow-cycles summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
+.project-workflow-cycles p { color: var(--pw-muted); margin: 8px 0; white-space: pre-wrap; }
+.project-workflow-cycles h5 { border-top: 1px solid var(--pw-border-soft); font-size: 14px; margin: 16px 0 8px; padding-top: 12px; }
+.project-workflow-cycles ul { padding-left: 20px; }
+.project-workflow-cycle-history-item { border: 1px solid var(--pw-border-soft); border-radius: 8px; margin: 8px 0; padding: 8px 12px; }
+.project-workflow-cycle-dates { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); margin: 12px 0; }
+.project-workflow-cycle-dates dt { color: var(--pw-muted); font-size: 12px; }
+.project-workflow-cycle-dates dd { margin: 0; }

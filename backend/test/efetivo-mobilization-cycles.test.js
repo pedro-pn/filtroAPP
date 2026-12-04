@@ -64,3 +64,17 @@ test('ciclos sobrepostos continuam bloqueados mesmo quando ambos estão fechados
     demobilizationDate: '2026-07-20'
   }, mission, 'Colaborador'), error => error.code === 'OVERLAPPING_MOBILIZATION_CYCLE');
 });
+
+test('remobilização mantém períodos individuais anteriores e herda somente o novo ciclo para novos integrantes', () => {
+  const mission = { mobilizationDate: '2026-12-10', executionEndDate: '2026-12-20', returnDate: null, cycles: [
+    { id: 'first', workflowCycleNumber: 1, isDefault: true, mobilizationDate: '2026-10-01', demobilizationDate: '2026-10-10' },
+    { id: 'second', workflowCycleNumber: 2, mobilizationDate: '2026-12-10', demobilizationDate: null }
+  ] };
+  const old = { cycles: [{ id: 'personal', workflowCycleNumber: 1, mobilizationDate: '2026-10-02', demobilizationDate: '2026-10-09' }] };
+  assert.deepEqual(allocationPeriods(old, mission).map(period => [period.startDate, period.endDate]), [
+    ['2026-10-02', '2026-10-09'], ['2026-12-10', '2026-12-20']
+  ]);
+  assert.deepEqual(allocationPeriods({ cycles: [], inheritedFromCycleNumber: 2 }, mission).map(period => period.startDate), ['2026-12-10']);
+  old.cycles.push({ id: 'own-second', workflowCycleNumber: 2, mobilizationDate: '2026-12-12', demobilizationDate: '2026-12-18' });
+  assert.deepEqual(allocationPeriods(old, mission).map(period => period.startDate), ['2026-10-02', '2026-12-12']);
+});

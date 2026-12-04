@@ -1,7 +1,7 @@
 import { normalizeCollaboratorSkillLevels } from '../../../../../shared/modules/collaborator-skills.js';
 import { jobRoleVisibilityWhere, isCollaboratorVisible } from '../../collaborators/workforce-policy.js';
 import { recordEfetivoAudit } from './audit.js';
-import { hasEditableDefaultMissionCycle } from '../../../../../shared/modules/mission-default-cycle.js';
+import { hasEditableDefaultMissionCycle, workflowMissionDefaultCycle } from '../../../../../shared/modules/mission-default-cycle.js';
 import { collectAllocationConflicts, ensureNoPlanningConflicts, loadCollaboratorConflictData, lockCollaborator } from './conflicts.js';
 import { parseDateKey } from './date-only.js';
 import { conflictError, notFound, planningError } from './errors.js';
@@ -25,7 +25,7 @@ import {
 } from './plan-context.js';
 
 export const missionInclude = {
-  project: { select: { id: true, code: true, name: true, clientName: true, location: true, mobilizationDate: true, demobilizationDate: true, workflow: { select: { stage: true, actualMobilizationDate: true } } } },
+  project: { select: { id: true, code: true, name: true, clientName: true, location: true, mobilizationDate: true, demobilizationDate: true, workflow: { select: { stage: true, actualMobilizationDate: true, cycleNumber: true } } } },
   plan: { select: { kind: true } },
   cycles: { orderBy: { mobilizationDate: 'asc' } },
   demands: { include: { jobRole: { select: { id: true, name: true, calendarColor: true } } }, orderBy: { jobRole: { order: 'asc' } } },
@@ -415,7 +415,11 @@ export async function updateMission(missionId, payload, context = {}, dependenci
     if (payload.projectId !== existing.projectId) throw conflictError('O projeto da programação não pode ser substituído.', [], 'MISSION_PROJECT_IMMUTABLE');
     if (plan.kind === 'OFFICIAL') await syncMissionDemobilization(tx, existing.project, payload.returnDate, payload.mobilizationDate);
     const defaultCycle = hasEditableDefaultMissionCycle(existing);
-    const missionForValidation = defaultCycle ? { ...existing, cycles: [] } : existing;
+    const editableCycle = workflowMissionDefaultCycle(existing);
+    const remobilizing = (existing.project?.workflow?.cycleNumber || 1) > 1;
+    const missionForValidation = defaultCycle ? { ...existing, cycles: remobilizing
+      ? existing.cycles.map(cycle => cycle.id === editableCycle.id ? { ...cycle, mobilizationDate: payload.mobilizationDate } : cycle)
+      : [] } : existing;
     if (!defaultCycle) {
       const proposedMission = { ...existing, ...payload };
       for (const cycle of missionCycles(proposedMission)) {
@@ -445,10 +449,10 @@ export async function updateMission(missionId, payload, context = {}, dependenci
     });
     if (defaultCycle) {
       await tx.efetivoMissionCycle.update({
-        where: { id: existing.cycles[0].id },
+        where: { id: editableCycle.id },
         data: {
           mobilizationDate: dateValue(payload.mobilizationDate),
-          demobilizationDate: payload.returnDate ? dateValue(payload.returnDate) : null
+          demobilizationDate: !remobilizing && payload.returnDate ? dateValue(payload.returnDate) : null
         }
       });
     }

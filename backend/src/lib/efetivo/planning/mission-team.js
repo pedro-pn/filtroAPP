@@ -106,6 +106,7 @@ export async function resolveSelectedMissionTeam(tx, payload, planId, ignoredMis
   const ordered = uniqueIds.map(collaboratorId => byId.get(collaboratorId));
   const team = deriveSelectedMissionTeam(ordered, payload.scheduleStatus);
   const proposedMission = {
+    ...mission,
     id: ignoredMissionId,
     mobilizationDate: payload.mobilizationDate,
     executionEndDate: payload.executionEndDate,
@@ -121,6 +122,7 @@ export async function resolveSelectedMissionTeam(tx, payload, planId, ignoredMis
     const existing = existingByCollaboratorId.get(allocation.collaboratorId);
     const requested = requestedPeriodByCollaboratorId.get(allocation.collaboratorId);
     allocation.cycles = existing?.cycles || [];
+    allocation.inheritedFromCycleNumber = existing?.inheritedFromCycleNumber || mission?.project?.workflow?.cycleNumber || 1;
     const existingPeriod = existing ? allocationPeriod(existing, proposedMission) : null;
     const unchangedPeriod = preserveExistingPeriods && existing && (!requested
       || (parseDateKey(requested.mobilizationDate) === existingPeriod.startDate
@@ -158,6 +160,7 @@ export async function resolveSelectedMissionTeam(tx, payload, planId, ignoredMis
   const conflicts = ordered.flatMap(collaborator => {
     const teamAllocation = team.allocations.find(item => item.collaboratorId === collaborator.id);
     return allocationPeriods(teamAllocation, proposedMission).flatMap(collaboratorPeriod => {
+      if ((mission?.project?.workflow?.cycleNumber || 1) > 1 && collaboratorPeriod.endDate < period.startDate) return [];
       if (!preservedCollaboratorIds.has(collaborator.id) && !allocationPeriodWithinMission(collaboratorPeriod, proposedMission)) {
         throw planningError(`${collaborator.name} possui ciclo individual fora das novas datas da missão.`, {
           code: 'ALLOCATION_OUTSIDE_MISSION_PERIOD'
@@ -214,6 +217,7 @@ export async function syncSelectedMissionTeam(tx, missionId, team, context = {})
         createdByUserId: context.actorUserId || null
       },
       update: {
+        inheritedFromCycleNumber: allocation.inheritedFromCycleNumber,
         jobRoleId: allocation.jobRoleId,
         jobRoleNameSnapshot: allocation.jobRoleNameSnapshot,
         mobilizationDate: allocation.mobilizationDate || null,

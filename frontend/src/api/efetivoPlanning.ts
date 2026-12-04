@@ -27,7 +27,7 @@ export interface ProjectOption {
   location: string | null;
   mobilizationDate: string | null;
   demobilizationDate: string | null;
-  workflow?: { stage?: string; actualMobilizationDate: DateOnly | null } | null;
+  workflow?: { stage?: string; actualMobilizationDate: DateOnly | null; cycleNumber?: number } | null;
 }
 
 export interface PendingMissionProject extends ProjectOption {
@@ -82,6 +82,7 @@ export interface MissionDemand {
 }
 
 export interface MobilizationCycle {
+  workflowCycleNumber?: number;
   isDefault?: boolean;
   id: string;
   mobilizationDate: DateOnly;
@@ -89,6 +90,7 @@ export interface MobilizationCycle {
 }
 
 export interface MissionAllocation {
+  inheritedFromCycleNumber?: number;
   id: string;
   collaboratorId: string;
   jobRoleId: string;

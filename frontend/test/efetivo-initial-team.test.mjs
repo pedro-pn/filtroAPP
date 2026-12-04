@@ -111,7 +111,7 @@ test('diálogo de equipe inicial reflete o fluxo e segue o UI atual', () => {
   assert.match(directComponent, /headquartersResponsibleUserId: context\?\.leaderUserId/);
   assert.match(directComponent, /const showDateForm = !datesConfirmed \|\| !datesValid/);
   assert.match(directComponent, /plannedRoles=\{context\?\.plannedRoles\}/);
-  assert.match(board, /buildInitialTeamContext\(detail\.data\.workflow\)/);
+  assert.match(board, /buildInitialTeamContext\(projectDetail\.workflow\)/);
   assert.match(board, /context=\{teamContext\}/);
   // seleção parte dos cargos planejados, com toggle para ver todos e avisos
   assert.match(selector, /Mostrar todos os colaboradores/);
