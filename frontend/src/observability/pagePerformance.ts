@@ -5,7 +5,7 @@ const WINDOW_MS = 15 * 60_000;
 const surfaces = new Set([
   ...['pendentes', 'aprovados', 'projetos', 'arquivados', 'equipe', 'usuarios', 'nps', 'estatisticas'].map(tab => `gestor:${tab}`),
   'acompanhamento:cards', 'acompanhamento:detail',
-  ...['visao-geral', 'calendario', 'colaboradores', 'disponibilidade', 'evolucao', 'produtividade', 'conferencia', 'administracao'].map(section => `efetivo:${section}`)
+  ...['visao-geral', 'calendario', 'colaboradores', 'disponibilidade', 'quadro-equipes', 'evolucao', 'produtividade', 'conferencia', 'administracao'].map(section => `efetivo:${section}`)
 ]);
 export interface PagePerformanceSample {
   surface: string;

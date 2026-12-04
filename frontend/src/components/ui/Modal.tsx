@@ -229,6 +229,7 @@ export function Modal({
         )}
       </section>
     </div>,
-    document.body
+    // Em tela cheia só o elemento em tela cheia e seus filhos aparecem; o diálogo precisa morar dentro dele.
+    document.fullscreenElement ?? document.body
   );
 }

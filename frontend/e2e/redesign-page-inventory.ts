@@ -23,7 +23,7 @@ export const pageInventory: AuditView[] = [
   ...sections('acompanhamento','section',['dashboard','projetos','sede','custo']),
   ...['ponto','auditoria','rates','categorias','simulador'].map(cost=>({label:`Acompanhamento / custo / ${cost}`,path:`/acompanhamento?section=custo&cost=${cost}`})),
   {label:'Acompanhamento / projeto',path:`/acompanhamento?section=projetos&project=${f.project.id}`},
-  ...sections('efetivo','section',['visao-geral','calendario','colaboradores','disponibilidade','evolucao','produtividade','administracao']),
+  ...sections('efetivo','section',['visao-geral','calendario','colaboradores','disponibilidade','quadro-equipes','evolucao','produtividade','administracao']),
   ...['feriados','notificacoes','atividade'].map(adminTab=>({label:`Efetivo / administração / ${adminTab}`,path:`/efetivo?section=administracao&adminTab=${adminTab}`})),
   {label:'Efetivo / disponibilidade em calendário',path:'/efetivo?section=disponibilidade&disponibilidadeView=calendar'},
   ...['day','week'].map(view=>({label:`Efetivo / calendário / ${view}`,path:`/efetivo?section=calendario&view=${view}`})),
