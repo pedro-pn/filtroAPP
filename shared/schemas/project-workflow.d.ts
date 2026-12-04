@@ -39,6 +39,14 @@ export function makeProjectWorkflowCommercialFactSchema(z: typeof import('zod').
   occurredOn?: string | null;
 }>;
 export function makeProjectWorkflowSchemas(z: typeof import('zod').z): {
+  remobilize: import('zod').ZodType<{
+    action: 'remobilize';
+    version: number;
+    reason: string;
+    plannedMobilizationDate: string;
+    plannedExecutionStartDate: string;
+    plannedExecutionEndDate: string;
+  }>;
   start: import('zod').ZodType<{ leaderUserId: string; plannerUserId: string; plannedMobilizationDate?: string }>;
   convertLegacySummary: import('zod').ZodType<{
     version: number;

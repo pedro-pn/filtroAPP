@@ -1195,3 +1195,16 @@ test('assinantes legados com nome completo continuam válidos e cópias sem assi
   workflow.project.clientSigners[0].name = 'Ana';
   assert.match(projectWorkflowTransitionIssues(workflow, 'DEMOBILIZATION').join(' '), /nomes dos assinantes/);
 });
+
+test('linha do tempo do ciclo novo começa na remobilização e não reutiliza conclusões do ciclo anterior', () => {
+  const timeline = projectWorkflowStageTimeline([
+    { action: 'WORKFLOW_STARTED', createdAt: '2026-10-01T12:00:00Z' },
+    { action: 'WORKFLOW_STAGE', data: { stage: 'EXECUTION' }, createdAt: '2026-10-03T12:00:00Z' },
+    { action: 'WORKFLOW_REMOBILIZE', data: { stage: 'PREPARATION', cycleNumber: 2 }, createdAt: '2026-12-01T12:00:00Z' },
+    { action: 'WORKFLOW_STAGE', data: { stage: 'MOBILIZATION', cycleNumber: 2 }, createdAt: '2026-12-10T12:00:00Z' }
+  ], '2026-12-01T12:00:00Z');
+  assert.equal(timeline.EXECUTION, undefined);
+  assert.equal(timeline.HANDOVER, undefined);
+  assert.equal(timeline.PREPARATION.enteredAt, '2026-12-01T12:00:00.000Z');
+  assert.equal(timeline.PREPARATION.completedAt, timeline.MOBILIZATION.enteredAt);
+});

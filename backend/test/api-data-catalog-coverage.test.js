@@ -11,14 +11,14 @@ test('performance cache markers remain infrastructure without external API acces
   assert.equal(OPERATIONAL_RESOURCES.some(item => item.model === 'PerformanceReadRevision'), false);
 });
 
-test('executable catalog classifies every one of the 197 business Prisma models exactly once', async () => {
+test('executable catalog classifies every one of the 198 business Prisma models exactly once', async () => {
   const schema = await readFile(new URL('../prisma/schema.prisma', import.meta.url), 'utf8');
   const prismaModels = [...schema.matchAll(/^model\s+(\w+)\s*\{/gm)].map(match => match[1]);
   const excluded = new Set(CATALOG_EXCLUDED_INFRASTRUCTURE_MODELS.map(item => item.model));
   const businessModels = prismaModels.filter(model => !excluded.has(model));
   const catalogModels = flattenDataCatalogModels().map(item => item.model);
   assert.equal(API_DATA_DOMAINS.length, 20);
-  assert.equal(businessModels.length, 197);
+  assert.equal(businessModels.length, 198);
   assert.equal(new Set(catalogModels).size, catalogModels.length);
   assert.deepEqual([...catalogModels].sort(), [...businessModels].sort());
   const invoiceModel = flattenDataCatalogModels().find(item => item.model === 'OmieInvoice');
@@ -96,6 +96,13 @@ test('weekly execution reviews remain reserved in the external API catalog', () 
   assert.equal(model?.domainCode, 'workforce-planning');
   assert.equal(model?.availability, 'RESERVED');
   assert.equal(OPERATIONAL_RESOURCES.some(item => item.model === 'ProjectExecutionWeeklyReview'), false);
+});
+
+test('archived remobilization cycles remain reserved without generic external read access', () => {
+  const model = flattenDataCatalogModels().find(item => item.model === 'ProjectWorkflowCycle');
+  assert.equal(model?.domainCode, 'workforce-planning');
+  assert.equal(model?.availability, 'RESERVED');
+  assert.equal(OPERATIONAL_RESOURCES.some(item => item.model === 'ProjectWorkflowCycle'), false);
 });
 
 test('weekly mission targets remain reserved in the external API catalog', () => {

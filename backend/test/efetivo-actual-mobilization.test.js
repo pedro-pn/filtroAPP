@@ -56,6 +56,26 @@ test('correção geral mantém o histórico individual mesmo quando as datas dif
   assert.deepEqual(mission.allocations, before);
 });
 
+test('confirmar e corrigir a segunda mobilização altera somente o ciclo atual do projeto', async () => {
+  const { mission, database } = fixture();
+  mission.project.workflow = { cycleNumber: 2, actualMobilizationDate: null };
+  mission.cycles[0].demobilizationDate = '2026-10-12';
+  mission.cycles[0].workflowCycleNumber = 1;
+  const first = structuredClone(mission.cycles[0]);
+  mission.cycles.push({ id: 'remobilization', workflowCycleNumber: 2, isDefault: false,
+    mobilizationDate: '2026-11-01', demobilizationDate: null });
+  mission.mobilizationDate = '2026-11-01';
+  mission.executionEndDate = '2026-11-20';
+  await confirmOfficialMissionMobilization(database, 'project', '2026-11-02');
+  await confirmOfficialMissionMobilization(database, 'project', '2026-11-03');
+  assert.deepEqual(mission.cycles[0], first);
+  assert.equal(mission.cycles.length, 2);
+  assert.equal(mission.cycles[1].mobilizationDate.toISOString().slice(0, 10), '2026-11-03');
+  assert.equal(mission.cycles[1].isDefault, false);
+  await assert.rejects(confirmOfficialMissionMobilization(database, 'project', '2026-10-11'), error => error.code === 'OVERLAPPING_MOBILIZATION_CYCLE');
+  assert.deepEqual(mission.cycles[0], first);
+});
+
 test('edição de ciclo exige que a data padrão seja corrigida pela confirmação do projeto', async () => {
   const { mission, database } = fixture();
   await assert.rejects(updateMissionCycle(mission.id, 'default', { mobilizationDate: '2026-10-09', demobilizationDate: null }, {}, { database }), error => error.code === 'DEFAULT_CYCLE_MOBILIZATION_REQUIRES_CONFIRMATION');

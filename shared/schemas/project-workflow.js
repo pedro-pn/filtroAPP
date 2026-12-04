@@ -807,6 +807,17 @@ export function makeProjectWorkflowSchemas(z) {
     status: z.enum(PROJECT_WORKFLOW_ISSUE_STATUSES)
   }).strict();
   const accept = z.object({ action: z.literal('accept'), version }).strict();
+  const remobilize = z.object({
+    action: z.literal('remobilize'),
+    version,
+    reason: z.string().trim().min(3, 'Informe o motivo da nova mobilização.').max(1000),
+    plannedMobilizationDate: dateOnly,
+    plannedExecutionStartDate: dateOnly,
+    plannedExecutionEndDate: dateOnly
+  }).strict().refine(value => value.plannedMobilizationDate <= value.plannedExecutionStartDate
+    && value.plannedExecutionStartDate <= value.plannedExecutionEndDate, {
+    path: ['plannedExecutionEndDate'], message: 'As datas devem seguir a ordem: mobilização, início e fim da execução.'
+  });
   const stage = z.object({
     action: z.literal('stage'),
     version,
@@ -917,11 +928,12 @@ export function makeProjectWorkflowSchemas(z) {
   });
   return {
     start,
+    remobilize,
     startLegacySummary,
     convertLegacySummary,
     postJob,
     measurement,
-    patch: z.discriminatedUnion('action', [settings, reportRecipients, checklist, teamMemberCheck, preparationItemCheck, clientAttendance, clientRelease, preJob, qsms, travel, critical, clientContactCheck, analysisContact, analysisSchedule, commercialDates, commercialScheduleConfirm, analysisCriticality, analysisLocation, teamPlan, equipmentPlan, supplyPlan, logisticsPlan, documentationCategory, documentationRequirementCreate, documentationRequirementUpdate, documentationRequirementArchive, issue, accept, stage, mobilization, demobilization, postJob, measurement]),
+    patch: z.discriminatedUnion('action', [settings, reportRecipients, checklist, teamMemberCheck, preparationItemCheck, clientAttendance, clientRelease, preJob, qsms, travel, critical, clientContactCheck, analysisContact, analysisSchedule, commercialDates, commercialScheduleConfirm, analysisCriticality, analysisLocation, teamPlan, equipmentPlan, supplyPlan, logisticsPlan, documentationCategory, documentationRequirementCreate, documentationRequirementUpdate, documentationRequirementArchive, issue, accept, stage, remobilize, mobilization, demobilization, postJob, measurement]),
     list: z.object({
       search: z.string().trim().max(120).optional(),
       page: z.coerce.number().int().min(1).default(1)

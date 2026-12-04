@@ -59,6 +59,7 @@ import {
   PROJECT_WORKFLOW_STAGE_EVENT_ACTIONS
 } from './rules.js';
 import { synchronizePostJobQualityRecord } from './post-job-quality.js';
+import { applyRemobilization, REMOBILIZATION_STAGES } from './remobilization.js';
 import { projectDocumentReadiness, projectDocumentRequirements } from './documents.js';
 import { notifyProjectWorkflowClientRegistrationRequested, notifyProjectWorkflowResourceConflicts } from './email-alerts.js';
 import { getNotificationEmailSetting, setNotificationEmailSetting } from '../notification-email-settings.js';
@@ -149,16 +150,17 @@ const OPERATIONAL_MISSION_QUERY = {
     headquartersResponsibleName: true,
     headquartersResponsibleRole: true,
     headquartersResponsibleCollaboratorId: true,
-    cycles: { select: { id: true, mobilizationDate: true, demobilizationDate: true } },
+    cycles: { select: { id: true, isDefault: true, workflowCycleNumber: true, mobilizationDate: true, demobilizationDate: true } },
     allocations: {
       where: { deletedAt: null },
       select: {
         id: true,
         collaboratorId: true,
+        inheritedFromCycleNumber: true,
         jobRoleId: true,
         mobilizationDate: true,
         demobilizationDate: true,
-        cycles: { select: { id: true, mobilizationDate: true, demobilizationDate: true } },
+        cycles: { select: { id: true, workflowCycleNumber: true, mobilizationDate: true, demobilizationDate: true } },
         collaborator: {
           select: {
             id: true,
@@ -179,6 +181,7 @@ const WORKFLOW_INCLUDE = {
   leader: { select: { id: true, name: true, email: true, isActive: true } },
   planner: { select: { id: true, name: true, email: true, isActive: true } },
   closedBy: { select: { id: true, name: true } },
+  weeklyExecutionReviews: true,
   checklists: { include: { updatedBy: { select: { id: true, name: true } } }, orderBy: { key: 'asc' } },
   teamMemberChecks: { include: { updatedBy: { select: { id: true, name: true } } }, orderBy: [{ collaboratorId: 'asc' }, { key: 'asc' }] },
   preparationItemChecks: { include: { updatedBy: { select: { id: true, name: true } } }, orderBy: [{ itemType: 'asc' }, { itemId: 'asc' }, { key: 'asc' }] },
@@ -372,7 +375,7 @@ export function canEditWorkflow(workflow, context) {
 
 function validateCorrectionStage(workflow, payload, context) {
   if (!payload.correctionStage) return null;
-  if (payload.action === 'stage' || payload.action === 'accept') {
+  if (payload.action === 'stage' || payload.action === 'accept' || payload.action === 'remobilize') {
     throw planningError('A correção não pode alterar a etapa do Kanban.', { statusCode: 400, code: 'PROJECT_WORKFLOW_CORRECTION_ACTION_FORBIDDEN' });
   }
   if (workflow.stage === 'FINISHED' || !canEditWorkflow(workflow, context)) {
@@ -681,6 +684,7 @@ function publicPermissions(workflow, context) {
     canConvertLegacySummary: Boolean(workflow && context.user?.accountType === 'ADMIN'),
     canEdit: canManage && !finished,
     canReopen: canManage && finished,
+    canRemobilize: canManage && !workflow.executedAtHeadquarters && REMOBILIZATION_STAGES.includes(workflow.stage),
     canAccept: Boolean(workflow && isLeader && !workflow.acceptedAt && workflow.stage === 'HANDOVER'),
     canChangeLeader: Boolean(workflow && manager && !finished),
     canChangePlanner: Boolean(workflow && manager && !finished),
@@ -1083,7 +1087,8 @@ export async function listProjectWorkflows(filters = {}, context = {}, dependenc
         workflow: workflow ? {
           projectId: workflow.projectId,
           stage: workflow.stage,
-          stageTimeline: projectWorkflowStageTimeline(workflow.events || []),
+          cycleNumber: workflow.cycleNumber || 1,
+          stageTimeline: projectWorkflowStageTimeline(workflow.events || [], workflow.cycleStartedAt),
           leader: workflow.leader,
           planner: workflow.planner,
           acceptedAt: workflow.acceptedAt,
@@ -1245,7 +1250,10 @@ export async function getProjectWorkflow(projectId, context = {}, dependencies =
       demobilizationDate: dateKey(project.demobilizationDate),
       operationalMission: operationalMissionSummary(project)
     },
-    workflow: workflow ? { ...workflow, headquartersSuggestion, stageTimeline: projectWorkflowStageTimeline(stageEvents) } : null,
+    workflow: workflow ? { ...workflow, cycleNumber: workflow.cycleNumber || 1, headquartersSuggestion,
+      cycleHistory: database.projectWorkflowCycle && dependencies.includeCycleHistory !== false
+        ? await database.projectWorkflowCycle.findMany({ where: { projectId }, orderBy: { number: 'desc' } }) : [],
+      stageTimeline: projectWorkflowStageTimeline(stageEvents, workflow.cycleStartedAt) } : null,
     permissions: publicPermissions(project.workflow, context)
   };
 }
@@ -2657,15 +2665,19 @@ export async function updateProjectWorkflow(projectId, payload, context = {}, de
     else if (payload.action === 'issue') await applyIssue(tx, workflowForMutation, payload);
     else if (payload.action === 'accept') await applyAccept(tx, workflow, context, now);
     else if (payload.action === 'stage') await applyStage(tx, workflow, payload, now, context, dependencies);
+    else if (payload.action === 'remobilize') await applyRemobilization(tx, workflow, payload, context, now,
+      () => getProjectWorkflow(projectId, {}, { database: tx, now, includeCycleHistory: false }));
     else if (payload.action === 'mobilization') await applyMobilization(tx, workflowForMutation, payload, context, dependencies);
     else if (payload.action === 'demobilization') await applyDemobilization(tx, workflowForMutation, payload, context, dependencies);
     else if (payload.action === 'post_job') await applyPostJob(tx, workflowForMutation, payload, context, dependencies, now);
     else if (payload.action === 'measurement') await applyMeasurement(tx, workflowForMutation, payload, context);
-    if (payload.action === 'settings') resourceConflictNotice = await refreshResourceConflicts(tx, workflow, payload, context);
+    if (payload.action === 'settings' || payload.action === 'remobilize') resourceConflictNotice = await refreshResourceConflicts(tx, workflow, payload, context);
     const eventData = { ...payload };
+    eventData.cycleNumber = payload.action === 'remobilize' ? (workflow.cycleNumber || 1) + 1 : (workflow.cycleNumber || 1);
+    if (payload.action === 'remobilize') eventData.stage = 'PREPARATION';
     delete eventData.version;
     await recordEvent(tx, projectId, context.actorUserId, `WORKFLOW_${payload.action.toUpperCase()}`, eventData);
-  });
+  }, { required: payload.action === 'remobilize' });
   if (payload.action === 'report_recipients' || (payload.action === 'stage' && payload.stage === 'EXECUTION' && payload.reportRecipients)) {
     await reconcileProjectReportRecipients(projectId, context, dependencies);
   }

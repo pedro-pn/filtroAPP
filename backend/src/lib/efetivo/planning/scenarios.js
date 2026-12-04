@@ -51,6 +51,7 @@ async function clonePlanGraph(tx, sourcePlanId, planData) {
         updatedByUserId: planData.createdByUserId || mission.updatedByUserId,
         cycles: {
           create: (mission.cycles || []).map(item => ({
+            workflowCycleNumber: item.workflowCycleNumber || 1,
             mobilizationDate: item.mobilizationDate,
             demobilizationDate: item.demobilizationDate,
             createdByUserId: planData.createdByUserId || item.createdByUserId
@@ -59,6 +60,7 @@ async function clonePlanGraph(tx, sourcePlanId, planData) {
         demands: { create: mission.demands.map(item => ({ jobRoleId: item.jobRoleId, requiredCount: item.requiredCount })) },
         allocations: {
           create: mission.allocations.map(item => ({
+            inheritedFromCycleNumber: item.inheritedFromCycleNumber || 1,
             collaboratorId: item.collaboratorId,
             jobRoleId: item.jobRoleId,
             jobRoleNameSnapshot: item.jobRoleNameSnapshot,
@@ -69,6 +71,7 @@ async function clonePlanGraph(tx, sourcePlanId, planData) {
             createdByUserId: planData.createdByUserId || item.createdByUserId,
             cycles: {
               create: (item.cycles || []).map(cycle => ({
+                workflowCycleNumber: cycle.workflowCycleNumber || 1,
                 mobilizationDate: cycle.mobilizationDate,
                 demobilizationDate: cycle.demobilizationDate,
                 createdByUserId: planData.createdByUserId || cycle.createdByUserId

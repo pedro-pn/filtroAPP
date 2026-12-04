@@ -299,3 +299,19 @@ test('ciclo histórico não permite atribuir novo período anterior à previsão
   await assert.rejects(updateMission(mission.id, input, {}, { database }), error => error.code === 'ALLOCATION_OUTSIDE_MISSION_PERIOD');
   assert.equal(writes.length, 0);
 });
+
+test('reprogramar a preparação do novo ciclo preserva as datas gerais e individuais da primeira mobilização', async () => {
+  const { mission, database, payload } = fixture({ missionCycles: [
+    { id: 'first', isDefault: true, workflowCycleNumber: 1, mobilizationDate: '2026-07-06', demobilizationDate: '2026-07-20' },
+    { id: 'new', isDefault: false, workflowCycleNumber: 2, mobilizationDate: '2026-08-01', demobilizationDate: null }
+  ], individualCycles: [{ id: 'old-own', workflowCycleNumber: 1, mobilizationDate: '2026-07-06', demobilizationDate: '2026-07-20' }] });
+  Object.assign(mission, { stage: 'STANDBY', mobilizationDate: '2026-08-01', executionStartDate: '2026-08-01' });
+  mission.project.workflow = { cycleNumber: 2, actualMobilizationDate: null };
+  const first = structuredClone(mission.cycles[0]);
+  const individuals = structuredClone(mission.allocations[0].cycles);
+  await updateMission(mission.id, { ...payload, mobilizationDate: '2026-08-03', executionStartDate: '2026-08-03' }, {}, { database });
+  assert.deepEqual(mission.cycles[0], first);
+  assert.deepEqual(mission.allocations[0].cycles, individuals);
+  assert.equal(mission.cycles[1].mobilizationDate.toISOString().slice(0, 10), '2026-08-03');
+  assert.equal(mission.cycles[1].demobilizationDate, null);
+});

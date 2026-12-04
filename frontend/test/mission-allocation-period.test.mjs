@@ -4,8 +4,20 @@ import test from 'node:test';
 import { createServer } from 'vite';
 
 const server = await createServer({ configFile: false, root: new URL('..', import.meta.url).pathname, server: { middlewareMode: true }, optimizeDeps: { noDiscovery: true }, appType: 'custom' });
-const { canExtendMissionForecast, defaultNewAllocationPeriod, missionForecastEnd } = await server.ssrLoadModule('/src/utils/missionAllocationPeriod.ts');
+const { canExtendMissionForecast, defaultNewAllocationPeriod, missionForecastEnd, missionAllocationPeriods } = await server.ssrLoadModule('/src/utils/missionAllocationPeriod.ts');
 await server.close();
+
+test('períodos da remobilização preservam a presença anterior e não atribuem a primeira ida aos novos integrantes', () => {
+  const mission = { mobilizationDate: '2026-12-10', executionEndDate: '2026-12-20', returnDate: null, cycles: [
+    { id: 'first', workflowCycleNumber: 1, mobilizationDate: '2026-10-01', demobilizationDate: '2026-10-10' },
+    { id: 'second', workflowCycleNumber: 2, mobilizationDate: '2026-12-10', demobilizationDate: null }
+  ] };
+  const existing = { cycles: [{ id: 'own', workflowCycleNumber: 1, mobilizationDate: '2026-10-02', demobilizationDate: '2026-10-09' }] };
+  assert.deepEqual(missionAllocationPeriods(existing, mission).map(period => period.startDate), ['2026-10-02', '2026-12-10']);
+  assert.deepEqual(missionAllocationPeriods({ cycles: [], inheritedFromCycleNumber: 2 }, mission).map(period => period.startDate), ['2026-12-10']);
+  existing.cycles.push({ id: 'own-second', workflowCycleNumber: 2, mobilizationDate: '2026-12-12', demobilizationDate: '2026-12-18' });
+  assert.deepEqual(missionAllocationPeriods(existing, mission).map(period => period.startDate), ['2026-10-02', '2026-12-12']);
+});
 
 test('nova pessoa na execução começa na data da entrada, mesmo com a previsão de término vencida', () => {
   const mission = { stage: 'EXECUTION', mobilizationDate: '2026-09-01', executionEndDate: '2026-09-29', returnDate: '2026-09-30' };

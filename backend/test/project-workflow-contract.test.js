@@ -5,6 +5,18 @@ import { z } from 'zod';
 
 import { makeProjectWorkflowSchemas } from '../../shared/schemas/project-workflow.js';
 
+test('remobilização exige versão, justificativa e datas válidas em ordem, sem correção ou campos extras', () => {
+  const { patch } = makeProjectWorkflowSchemas(z);
+  const payload = { action: 'remobilize', version: 4, reason: 'Nova etapa contratada',
+    plannedMobilizationDate: '2026-12-10', plannedExecutionStartDate: '2026-12-11', plannedExecutionEndDate: '2026-12-20' };
+  assert.deepEqual(patch.parse(payload), payload);
+  for (const change of [{ version: undefined }, { reason: ' ' }, { plannedMobilizationDate: '2026-02-30' },
+    { plannedExecutionStartDate: undefined }, { plannedExecutionEndDate: '2026-12-09' },
+    { plannedMobilizationDate: '2026-12-12' }, { correctionStage: 'PREPARATION' }, { force: true }]) {
+    assert.equal(patch.safeParse({ ...payload, ...change }).success, false, JSON.stringify(change));
+  }
+});
+
 test('conversão administrativa exige versão, motivo e uma etapa do fluxo resumido', () => {
   const { convertLegacySummary, patch } = makeProjectWorkflowSchemas(z);
   const payload = { version: 2, stage: 'FINISHED', reason: '  Projeto já concluído.  ' };

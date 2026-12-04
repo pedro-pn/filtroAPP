@@ -11,6 +11,7 @@ import {
   lockCollaborator
 } from './conflicts.js';
 import { parseDateKey, periodsOverlap } from './date-only.js';
+import { workflowMissionDefaultCycle } from '../../../../../shared/modules/mission-default-cycle.js';
 import { conflictError, notFound, planningError } from './errors.js';
 import { missionPeriod } from './mission-period.js';
 import { missionInclude } from './mission-planning.js';
@@ -157,8 +158,9 @@ function ensureIndividualCyclesInsideProject(mission, proposedCycles) {
 }
 
 async function validateInheritedAllocationsForPeriod(tx, mission, period, allowInactiveCollaborator = false, allowPreAdmissionCollaborator = false) {
+  const number = mission.project?.workflow?.cycleNumber || 1;
   for (const allocation of mission.allocations || []) {
-    if (allocation.deletedAt || allocation.cycles?.length) continue;
+    if (allocation.deletedAt || allocation.cycles?.some(cycle => (cycle.workflowCycleNumber || 1) === number)) continue;
     await validateCollaboratorPeriod(tx, mission, allocation, period, allowInactiveCollaborator, allowPreAdmissionCollaborator);
   }
 }
@@ -188,7 +190,7 @@ export async function createMissionCycle(missionId, payload, context = {}, depen
     const period = validateNewCycle(mission.cycles || [], payload, mission, `O projeto ${mission.project.code}`);
     await validateInheritedAllocationsForPeriod(tx, mission, period, payload.allowInactiveCollaborator === true, payload.allowPreAdmissionCollaborator === true);
     const cycle = await tx.efetivoMissionCycle.create({
-      data: { missionId, ...storedCycle(payload), createdByUserId: context.actorUserId || null }
+      data: { missionId, workflowCycleNumber: mission.project?.workflow?.cycleNumber || 1, ...storedCycle(payload), createdByUserId: context.actorUserId || null }
     });
     await finishCycleMutation(tx, mission, context, {
       action: 'MISSION_CYCLE_CREATE', entityType: 'MISSION_CYCLE', entityId: cycle.id,
@@ -205,7 +207,7 @@ export async function updateMissionCycle(missionId, cycleId, payload, context = 
     await requireEditablePlan(tx, mission.planId, { actorUserId: context.actorUserId });
     const existing = mission.cycles.find(cycle => cycle.id === cycleId);
     if (!existing) throw notFound('Ciclo da missão não encontrado.');
-    if (existing.isDefault && parseDateKey(payload.mobilizationDate) !== parseDateKey(existing.mobilizationDate)) {
+    if ((existing.isDefault || ((mission.project?.workflow?.cycleNumber || 1) > 1 && workflowMissionDefaultCycle(mission)?.id === existing.id)) && parseDateKey(payload.mobilizationDate) !== parseDateKey(existing.mobilizationDate)) {
       throw planningError('Corrija a mobilização efetiva na etapa Mobilização do projeto.', { code: 'DEFAULT_CYCLE_MOBILIZATION_REQUIRES_CONFIRMATION' });
     }
     const period = validateUpdatedCycle(mission.cycles, existing, payload, mission, `O projeto ${mission.project.code}`);
@@ -237,7 +239,8 @@ export async function confirmOfficialMissionMobilization(tx, projectId, mobiliza
   if (!found) throw planningError('A programação oficial é necessária para confirmar a mobilização.', { code: 'PROJECT_WORKFLOW_OFFICIAL_MISSION_REQUIRED' });
   const mission = await requireCycleMission(tx, found.id);
   await requireEditablePlan(tx, mission.planId, { actorUserId: context.actorUserId });
-  const existing = mission.cycles.find(cycle => cycle.isDefault) || mission.cycles[0];
+  const number = mission.project?.workflow?.cycleNumber || 1;
+  const existing = workflowMissionDefaultCycle(mission);
   const payload = { mobilizationDate, demobilizationDate: existing?.demobilizationDate || null };
   const end = parseDateKey(mission.returnDate || mission.executionEndDate);
   const proposedMission = { ...mission, mobilizationDate, executionEndDate: end < mobilizationDate ? mobilizationDate : mission.executionEndDate };
@@ -252,8 +255,8 @@ export async function confirmOfficialMissionMobilization(tx, projectId, mobiliza
   ensureIndividualCyclesInsideProject(proposedMission, proposedCycles);
   await validateInheritedAllocationsForPeriod(tx, proposedMission, period);
   const cycle = existing
-    ? await tx.efetivoMissionCycle.update({ where: { id: existing.id }, data: { ...storedCycle(payload), isDefault: true } })
-    : await tx.efetivoMissionCycle.create({ data: { missionId: mission.id, ...storedCycle(payload), isDefault: true, createdByUserId: context.actorUserId || null } });
+    ? await tx.efetivoMissionCycle.update({ where: { id: existing.id }, data: { ...storedCycle(payload), ...(number === 1 ? { isDefault: true } : {}) } })
+    : await tx.efetivoMissionCycle.create({ data: { missionId: mission.id, ...storedCycle(payload), workflowCycleNumber: number, isDefault: number === 1, createdByUserId: context.actorUserId || null } });
   await finishCycleMutation(tx, mission, context, {
     action: 'MISSION_MOBILIZATION_CONFIRM', entityType: 'MISSION_CYCLE', entityId: cycle.id,
     summary: `Mobilização efetiva confirmada para ${mission.project.code}.`, beforeData: existing || null, afterData: cycle
@@ -274,7 +277,7 @@ export async function createAllocationCycle(missionId, allocationId, payload, co
     ensureInsideProjectCycle(mission, period);
     await validateCollaboratorPeriod(tx, mission, allocation, period, payload.allowInactiveCollaborator === true, payload.allowPreAdmissionCollaborator === true);
     const cycle = await tx.efetivoAllocationCycle.create({
-      data: { allocationId, ...storedCycle(payload), createdByUserId: context.actorUserId || null }
+      data: { allocationId, workflowCycleNumber: mission.project?.workflow?.cycleNumber || 1, ...storedCycle(payload), createdByUserId: context.actorUserId || null }
     });
     await finishCycleMutation(tx, mission, context, {
       action: 'ALLOCATION_CYCLE_CREATE', entityType: 'ALLOCATION_CYCLE', entityId: cycle.id,
@@ -293,14 +296,16 @@ export async function initializeAllocationCycles(missionId, allocationId, contex
     if (mission.stage !== 'MOBILIZATION') assertCycleCreationStage(mission);
     const allocation = mission.allocations.find(item => item.id === allocationId && !item.deletedAt);
     if (!allocation) throw notFound('Alocação não encontrada.');
-    if (allocation.cycles?.length) return allocation.cycles;
-    const cycles = [];
-    for (const inherited of mission.cycles || []) {
+    const cycles = [...(allocation.cycles || [])];
+    for (const period of allocationPeriods(allocation, mission)) {
+      if (cycles.some(cycle => cycle.id === period.id)) continue;
+      const inherited = mission.cycles?.find(cycle => cycle.id === period.id);
       cycles.push(await tx.efetivoAllocationCycle.create({
         data: {
           allocationId,
-          mobilizationDate: inherited.mobilizationDate,
-          demobilizationDate: inherited.demobilizationDate,
+          workflowCycleNumber: inherited?.workflowCycleNumber || 1,
+          mobilizationDate: utcDate(period.startDate),
+          demobilizationDate: period.isOpen ? null : utcDate(period.endDate),
           createdByUserId: context.actorUserId || null
         }
       }));

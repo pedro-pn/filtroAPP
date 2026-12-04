@@ -39,6 +39,8 @@ function utcDate(value) {
 
 function requestedAllocationPeriod(mission, payload = {}) {
   const fallback = missionPeriod(mission);
+  const number = Math.max(1, ...(mission.cycles || []).map(cycle => cycle.workflowCycleNumber || 1));
+  if (number > 1) fallback.startDate = parseDateKey(mission.cycles.find(cycle => cycle.workflowCycleNumber === number).mobilizationDate);
   const period = {
     startDate: parseDateKey(payload.mobilizationDate || fallback.startDate),
     endDate: parseDateKey(payload.demobilizationDate || fallback.endDate)
@@ -53,9 +55,11 @@ function requestedAllocationPeriod(mission, payload = {}) {
 
 function requestedAllocationPeriods(mission, payload = {}) {
   const bounds = missionPeriod(mission);
+  const number = Math.max(1, ...(mission.cycles || []).map(cycle => cycle.workflowCycleNumber || 1));
+  if (number > 1) bounds.startDate = parseDateKey(mission.cycles.find(cycle => cycle.workflowCycleNumber === number).mobilizationDate);
   const usesMissionDefault = (!payload.mobilizationDate || parseDateKey(payload.mobilizationDate) === bounds.startDate)
     && (!payload.demobilizationDate || parseDateKey(payload.demobilizationDate) === bounds.endDate);
-  return usesMissionDefault ? missionCycles(mission) : [requestedAllocationPeriod(mission, payload)];
+  return usesMissionDefault ? missionCycles({ ...mission, cycles: (mission.cycles || []).filter(cycle => (cycle.workflowCycleNumber || 1) === number) }) : [requestedAllocationPeriod(mission, payload)];
 }
 
 function rolePeriods(mission, jobRoleId, ignoredAllocationId = null) {
@@ -127,6 +131,7 @@ export async function allocateCollaboratorInTransaction(tx, mission, payload, co
     where: { missionId_collaboratorId: { missionId: mission.id, collaboratorId: payload.collaboratorId } },
     create: {
       missionId: mission.id,
+      inheritedFromCycleNumber: Math.max(1, ...(mission.cycles || []).map(cycle => cycle.workflowCycleNumber || 1)),
       collaboratorId: payload.collaboratorId,
       jobRoleId: payload.jobRoleId,
       jobRoleNameSnapshot: role.name,
@@ -149,6 +154,7 @@ export async function allocateCollaboratorInTransaction(tx, mission, payload, co
       await tx.efetivoAllocationCycle.create({
         data: {
           allocationId: allocation.id,
+          workflowCycleNumber: Math.max(1, ...(mission.cycles || []).map(cycle => cycle.workflowCycleNumber || 1)),
           mobilizationDate: utcDate(period.startDate),
           demobilizationDate: payload.demobilizationDate ? utcDate(payload.demobilizationDate) : null,
           createdByUserId: context.actorUserId || null

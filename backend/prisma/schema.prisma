@@ -1521,6 +1521,8 @@ model EfetivoPlan {
 
 model ProjectWorkflow {
   projectId                          String                                 @id
+  cycleNumber                        Int                                    @default(1)
+  cycleStartedAt                     DateTime?
   stage                              ProjectWorkflowStage                   @default(HANDOVER)
   // Projeto de "fluxo legado" iniciado pelo resumido: guarda a etapa em que a gestão nasceu, para tratar as
   // etapas anteriores como "não se aplica" (régua de etapas e gate de mobilização) em vez de pendência real —
@@ -1596,11 +1598,26 @@ model ProjectWorkflow {
   emailNotifications                 ProjectWorkflowEmailNotification[]
   postJob                            ProjectWorkflowPostJob?
   measurement                        ProjectWorkflowMeasurement?
+  cycleHistory                       ProjectWorkflowCycle[]
 
   @@index([stage, plannedMobilizationDate])
   @@index([leaderUserId])
   @@index([plannerUserId])
   @@index([closedByUserId])
+}
+
+// Immutable archive of a completed operational cycle before another preparation begins.
+model ProjectWorkflowCycle {
+  id               String          @id @default(cuid())
+  projectId        String
+  number           Int
+  reason           String
+  snapshot         Json
+  archivedAt       DateTime        @default(now())
+  archivedByUserId String?
+  workflow         ProjectWorkflow @relation(fields: [projectId], references: [projectId], onDelete: Restrict)
+
+  @@unique([projectId, number])
 }
 
 model ProjectWorkflowTeamDemand {
@@ -2045,6 +2062,7 @@ model EfetivoMissionPlan {
 model EfetivoMissionCycle {
   id                 String             @id @default(cuid())
   missionId          String
+  workflowCycleNumber Int           @default(1)
   isDefault          Boolean            @default(false)
   mobilizationDate   DateTime           @db.Date
   demobilizationDate DateTime?          @db.Date
@@ -2075,6 +2093,7 @@ model EfetivoMissionAllocation {
   id                  String                   @id @default(cuid())
   missionId           String
   collaboratorId      String
+  inheritedFromCycleNumber Int      @default(1)
   jobRoleId           String
   jobRoleNameSnapshot String
   mobilizationDate    DateTime?                @db.Date
@@ -2099,6 +2118,7 @@ model EfetivoMissionAllocation {
 model EfetivoAllocationCycle {
   id                 String                   @id @default(cuid())
   allocationId       String
+  workflowCycleNumber Int           @default(1)
   mobilizationDate   DateTime                 @db.Date
   demobilizationDate DateTime?                @db.Date
   createdByUserId    String?
