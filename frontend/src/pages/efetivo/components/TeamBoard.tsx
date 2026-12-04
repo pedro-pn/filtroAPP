@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent } from 'react';
 
-import { getPlanningAvailability, listPlanningMissions, type PlanningMission } from '../../../api/efetivoPlanning';
+import { getPlanningAvailability, listPlanningAbsences, listPlanningMissions, type PlanningAbsence, type PlanningMission } from '../../../api/efetivoPlanning';
 import { EyeOff, Trash2 } from 'lucide-react';
 import { Alert, Button, Card, Field, IconButton, Input, MetricCard, Skeleton } from '../../../components/ui/ds';
 import { Modal } from '../../../components/ui/Modal';
@@ -13,16 +13,42 @@ import './TeamBoard.css';
 type Place = string;
 const FREE = 'free';
 const LEAVE = 'leave';
+const DAYOFF = 'dayoff';
 const TRAINING = 'training';
 const BASE = 'base';
 const FIXED: Array<{ id: Place; name: string; hint: string }> = [
   { id: LEAVE, name: 'Férias e afastamentos', hint: 'Indisponíveis na data' },
+  { id: DAYOFF, name: 'Folga', hint: 'Folga na data' },
   { id: TRAINING, name: 'Treinamentos', hint: 'Somente rascunho' },
   { id: BASE, name: 'Base e atividades internas', hint: 'Somente rascunho' }
 ];
 
 // Só a desmobilização efetiva (returnDate) encerra a missão: passada a previsão sem desmobilizar, a equipe segue alocada.
 const OPEN_END = '9999-12-31';
+function nextDay(date: string) {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
+}
+
+// Retorno previsto: dia seguinte ao fim da ausência (emendando ausências consecutivas do mesmo colaborador).
+function returnDates(absences: PlanningAbsence[], date: string) {
+  const byPerson = new Map<string, PlanningAbsence[]>();
+  for (const item of absences) byPerson.set(item.collaboratorId, [...(byPerson.get(item.collaboratorId) || []), item]);
+  const result = new Map<string, { type: PlanningAbsence['type']; returnDate: string }>();
+  for (const [id, items] of byPerson) {
+    const current = items.find(item => item.startDate <= date && date <= item.endDate);
+    if (!current) continue;
+    let end = current.endDate;
+    for (let moved = true; moved;) {
+      moved = false;
+      for (const item of items) if (item.startDate <= nextDay(end) && item.endDate > end) { end = item.endDate; moved = true; }
+    }
+    result.set(id, { type: current.type, returnDate: nextDay(end) });
+  }
+  return result;
+}
+
 function missionEnd(mission: PlanningMission) {
   return mission.returnDate || (mission.stage === 'FINISHED' ? mission.executionEndDate : OPEN_END);
 }
@@ -131,6 +157,11 @@ export function TeamBoard({ date, jobRoleId, userKey }: { date: string; jobRoleI
     queryFn: () => getPlanningAvailability(date, date, jobRoleId)
   });
   const missions = useQuery({ queryKey: ['efetivo-team-board-missions'], queryFn: () => listPlanningMissions() });
+  const absences = useQuery({
+    queryKey: ['efetivo-team-board-absences', date],
+    queryFn: () => listPlanningAbsences({ startDate: date, endDate: date })
+  });
+  const absenceByPerson = useMemo(() => returnDates(absences.data || [], date), [absences.data, date]);
   useUsefulQueryContent('efetivo:quadro-equipes', 'TeamBoard', [availability, missions]);
 
   const key = storageKey(userKey, date);
@@ -194,17 +225,40 @@ export function TeamBoard({ date, jobRoleId, userKey }: { date: string; jobRoleI
     for (const person of availability.data?.people || []) {
       if (map.has(person.id)) continue;
       const status = person.days[0]?.status;
-      map.set(person.id, status === 'ON_VACATION' || status === 'OFFSHORE_FATIGUE' || status === 'OTHER_UNAVAILABLE' ? LEAVE : FREE);
+      if (status === 'ON_VACATION' || status === 'OFFSHORE_FATIGUE' || status === 'OTHER_UNAVAILABLE') {
+        map.set(person.id, absenceByPerson.get(person.id)?.type === 'FOLGA' ? DAYOFF : LEAVE);
+      } else map.set(person.id, FREE);
     }
     return map;
-  }, [activeMissions, availability.data, date]);
+  }, [activeMissions, availability.data, date, absenceByPerson]);
 
-  const validPlaces = useMemo(() => new Set<Place>([FREE, LEAVE, TRAINING, BASE, ...activeMissions.map(item => item.id), ...localWorks.map(item => item.id)]), [activeMissions, localWorks]);
+  const validPlaces = useMemo(() => new Set<Place>([FREE, LEAVE, DAYOFF, TRAINING, BASE, ...activeMissions.map(item => item.id), ...localWorks.map(item => item.id)]), [activeMissions, localWorks]);
   const people = useMemo(() => (availability.data?.people || []).filter(person => !(person.id in hiddenPeople)).map(person => {
     const override = draft[person.id];
     return { ...person, place: override && validPlaces.has(override) ? override : base.get(person.id) || FREE };
   }), [availability.data, draft, base, validPlaces, hiddenPeople]);
-  const hideCollaborator = (id: string, name: string) => { setSelected(null); setHiddenPeople(current => ({ ...current, [id]: name })); };
+  // Desfazer: vale por 5 s depois de ocultar um colaborador ou removê-lo de uma missão.
+  const [undo, setUndo] = useState<{ id: number; message: string; restore: () => void } | null>(null);
+  useEffect(() => {
+    if (!undo) return undefined;
+    const timer = window.setTimeout(() => setUndo(null), 5000);
+    return () => window.clearTimeout(timer);
+  }, [undo]);
+  const offerUndo = (message: string, restore: () => void) => setUndo({ id: Date.now(), message, restore });
+  const hideCollaborator = (id: string, name: string) => {
+    setSelected(null);
+    setHiddenPeople(current => ({ ...current, [id]: name }));
+    offerUndo(`${name} ocultado do quadro.`, () => setHiddenPeople(current => { const next = { ...current }; delete next[id]; return next; }));
+  };
+  const removeFromWork = (id: string, name: string) => {
+    const previous = draft[id];
+    move(id, FREE);
+    offerUndo(`${name} removido da equipe.`, () => setDraft(current => {
+      const next = { ...current };
+      if (previous === undefined) delete next[id]; else next[id] = previous;
+      return next;
+    }));
+  };
 
   const move = useCallback((personId: string, place: Place) => {
     setSelected(null);
@@ -282,6 +336,9 @@ export function TeamBoard({ date, jobRoleId, userKey }: { date: string; jobRoleI
 
   const renderPerson = (person: (typeof people)[number]) => {
     const inWork = person.place !== FREE && !FIXED.some(item => item.id === person.place);
+    const absence = absenceByPerson.get(person.id);
+    const onLeave = Boolean(absence) && base.get(person.id) === person.place && (person.place === LEAVE || person.place === DAYOFF);
+    const returnLabel = absence ? `Retorno previsto: ${displayDateOnly(absence.returnDate)}` : '';
     return (
       <div
         key={person.id}
@@ -298,10 +355,11 @@ export function TeamBoard({ date, jobRoleId, userKey }: { date: string; jobRoleI
         >
           <strong>{person.name}</strong>
           <small>{person.role}</small>
+          {onLeave ? <small className="efetivo-team-person__return">{returnLabel}</small> : null}
         </button>
         {draft[person.id] && validPlaces.has(draft[person.id]) ? <i className="efetivo-team-person__dot" title="Alterado no rascunho" /> : null}
         {editable ? <IconButton className="efetivo-team-person__remove" icon={EyeOff} label={`Ocultar ${person.name} do quadro`} size="sm" onClick={event => { event.stopPropagation(); hideCollaborator(person.id, person.name); }} /> : null}
-        {inWork && editable ? <IconButton className="efetivo-team-person__remove" icon={Trash2} label={`Remover ${person.name} da equipe`} size="sm" onClick={event => { event.stopPropagation(); move(person.id, FREE); }} /> : null}
+        {inWork && editable ? <IconButton className="efetivo-team-person__remove" icon={Trash2} label={`Remover ${person.name} da equipe`} size="sm" onClick={event => { event.stopPropagation(); removeFromWork(person.id, person.name); }} /> : null}
       </div>
     );
   };
@@ -313,7 +371,7 @@ export function TeamBoard({ date, jobRoleId, userKey }: { date: string; jobRoleI
         <MetricCard label="Colaboradores" value={people.length} />
         <MetricCard label="Disponíveis" value={totalFree} tone={totalFree ? 'success' : 'neutral'} />
         <MetricCard label="Em obras" value={inMissions} />
-        <MetricCard label="Indisponíveis" value={people.filter(person => person.place === LEAVE).length} />
+        <MetricCard label="Indisponíveis" value={people.filter(person => person.place === LEAVE || person.place === DAYOFF).length} />
       </section>
 
       <div className="efetivo-team__bar">
@@ -391,6 +449,12 @@ export function TeamBoard({ date, jobRoleId, userKey }: { date: string; jobRoleI
         </div>
         </div>
       </div>
+      {undo ? (
+        <div className="efetivo-team__undo" role="status" key={undo.id}>
+          <span>{undo.message}</span>
+          <Button size="sm" variant="secondary" onClick={() => { undo.restore(); setUndo(null); }}>Desfazer</Button>
+        </div>
+      ) : null}
       {hiddenDialog ? <HiddenPeopleDialog hidden={Object.entries(hiddenPeople).sort((a, b) => a[1].localeCompare(b[1], 'pt-BR'))} onShow={id => setHiddenPeople(current => { const next = { ...current }; delete next[id]; return next; })} onShowAll={() => setHiddenPeople({})} onClose={() => setHiddenDialog(false)} /> : null}
       {localDialog ? <LocalWorkDialog work={localDialog} onCancel={() => setLocalDialog(null)} onSave={saveLocalWork} /> : null}
       {!activeMissions.length && !localWorks.length ? <Alert tone="info">Nenhuma missão ativa em {displayDateOnly(date)}. Altere a data de posição para ver outras obras.</Alert> : null}
