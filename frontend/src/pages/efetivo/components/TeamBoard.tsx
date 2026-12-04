@@ -41,7 +41,7 @@ const FIXED: Array<{ id: Place; name: string; hint: string }> = [
 // Só a desmobilização efetiva (returnDate) encerra a missão: passada a previsão sem desmobilizar, a equipe segue alocada.
 const OPEN_END = '9999-12-31';
 function nextDay(date: string) {
-  const d = new Date(`${date}T00:00:00Z`);
+  const d = new Date(`${date.slice(0, 10)}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + 1);
   return d.toISOString().slice(0, 10);
 }
@@ -49,7 +49,11 @@ function nextDay(date: string) {
 // Retorno previsto: dia seguinte ao fim da ausência (emendando ausências consecutivas do mesmo colaborador).
 function returnDates(absences: PlanningAbsence[], date: string) {
   const byPerson = new Map<string, PlanningAbsence[]>();
-  for (const item of absences) byPerson.set(item.collaboratorId, [...(byPerson.get(item.collaboratorId) || []), item]);
+  // A API pode devolver a data como ISO completo; o quadro compara sempre por dia (AAAA-MM-DD).
+  for (const raw of absences) {
+    const item = { ...raw, startDate: raw.startDate.slice(0, 10), endDate: raw.endDate.slice(0, 10) };
+    byPerson.set(item.collaboratorId, [...(byPerson.get(item.collaboratorId) || []), item]);
+  }
   const result = new Map<string, { type: PlanningAbsence['type']; returnDate: string }>();
   for (const [id, items] of byPerson) {
     const current = items.find(item => item.startDate <= date && date <= item.endDate);
