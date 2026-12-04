@@ -17,3 +17,8 @@ CREATE TABLE "ProjectWorkflowCycle" (
     CONSTRAINT "ProjectWorkflowCycle_projectId_fkey" FOREIGN KEY ("projectId") REFERENCES "ProjectWorkflow"("projectId") ON DELETE RESTRICT ON UPDATE CASCADE
 );
 CREATE UNIQUE INDEX "ProjectWorkflowCycle_projectId_number_key" ON "ProjectWorkflowCycle"("projectId", "number");
+
+-- Keep archived cycles covered by the shared derived-read revision contract.
+CREATE TRIGGER performance_read_revision
+AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ON public."ProjectWorkflowCycle"
+FOR EACH STATEMENT EXECUTE FUNCTION public.bump_performance_read_revision();
