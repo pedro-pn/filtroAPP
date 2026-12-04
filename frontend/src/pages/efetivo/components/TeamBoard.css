@@ -20,12 +20,13 @@
 }
 .efetivo-team__col > header > span.is-short { background: var(--warning-bg); color: var(--warning); }
 
-.efetivo-team__board { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--space-3); align-items: start; }
+.efetivo-team__board { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--space-2); align-items: start; }
 .efetivo-team__col {
-  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg);
-  padding: var(--space-3); display: grid; gap: var(--space-2); min-width: 0;
+  background: var(--surface-2); border: 1px solid var(--line-strong); border-top: 3px solid var(--brand); border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-e1);
+  padding: var(--space-2) var(--space-3) var(--space-3); display: grid; gap: var(--space-2); min-width: 0;
 }
-.efetivo-team__col.is-fixed { background: var(--surface-2); }
+.efetivo-team__col.is-fixed { background: var(--surface); border-top-color: var(--line-strong); box-shadow: none; }
 .efetivo-team__col > header strong { display: block; font-size: 14px; font-weight: 600; line-height: 1.3; }
 .efetivo-team__col > header small { display: block; color: var(--muted); font-size: 12px; }
 .efetivo-team__col > p { margin: 0; color: var(--muted); font-size: 12px; }
@@ -63,16 +64,26 @@
   .efetivo-team__pool { position: static; max-height: 320px; }
 }
 
-.efetivo-team__col.is-local { border-style: dashed; border-color: var(--line-strong); }
+.efetivo-team__col.is-local { border-style: dashed; border-color: var(--line-strong); border-top-width: 1px; }
 .efetivo-team__col > footer { display: flex; justify-content: flex-end; gap: var(--space-1); }
 
 .efetivo-team__exit-tv { position: fixed; top: var(--space-4); right: var(--space-4); z-index: 10; box-shadow: var(--shadow-e2); }
 .efetivo-team__exit-tv kbd { margin-left: var(--space-2); padding: 0 6px; border: 1px solid currentColor; border-radius: var(--radius-sm); font: inherit; font-size: 11px; opacity: .8; }
 
-.efetivo-team__main { display: grid; gap: var(--space-4); min-width: 0; }
-.efetivo-team__fixed { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); align-items: start; }
+.efetivo-team__main { display: grid; gap: var(--space-3); min-width: 0; }
+.efetivo-team__fixed { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); align-items: start; }
 .efetivo-team__fixed .efetivo-team__list { max-height: 260px; }
 @media (max-width: 900px) { .efetivo-team__fixed { grid-template-columns: 1fr; } }
 
 .efetivo-team__hidden-list { list-style: none; margin: var(--space-3) 0 0; padding: 0; display: grid; gap: var(--space-1); max-height: 320px; overflow-y: auto; }
 .efetivo-team__hidden-list li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: 4px 4px 4px 10px; border: 1px solid var(--line); border-radius: var(--radius-md); font-size: 13px; }
+.efetivo-team-person__return { color: var(--warning); font-weight: 600; }
+.efetivo-team__undo { position: fixed; left: 50%; bottom: var(--space-5); transform: translateX(-50%); z-index: 20; display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3); background: var(--ink); color: var(--surface); border-radius: var(--radius-md); box-shadow: var(--shadow-e2); font-size: 13px; }
+.efetivo-team__skills { position: fixed; z-index: 30; width: 300px; max-height: 280px; overflow-y: auto; padding: var(--space-3) var(--space-4); background: var(--surface); color: var(--ink); border: 1px solid var(--line-strong); border-radius: var(--radius-lg); box-shadow: var(--shadow-e2); font-size: 13px; line-height: 1.4; pointer-events: none; }
+.efetivo-team__skills strong { display: block; margin-bottom: var(--space-2); padding-bottom: var(--space-2); border-bottom: 1px solid var(--line); font-size: 14px; font-weight: 600; }
+.efetivo-team__skills ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
+.efetivo-team__skills li { display: grid; grid-template-columns: 24px minmax(0, 1fr); column-gap: var(--space-3); row-gap: 2px; align-items: center; }
+.efetivo-team__skills li .fv-skill-tag__level { width: 24px; height: 24px; grid-row: 1 / span 2; font-size: 12px; }
+.efetivo-team__skills li > span:not(.fv-skill-tag__level) { font-weight: 600; }
+.efetivo-team__skills small { color: var(--muted); font-size: 12px; }
+.efetivo-team__skills p { margin: 0; color: var(--muted); }
