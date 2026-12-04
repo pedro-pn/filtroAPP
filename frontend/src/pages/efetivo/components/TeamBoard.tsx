@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent } from 'react';
 
 import { getPlanningAvailability, listPlanningMissions, type PlanningMission } from '../../../api/efetivoPlanning';
-import { Trash2 } from 'lucide-react';
+import { EyeOff, Trash2 } from 'lucide-react';
 import { Alert, Button, Card, Field, IconButton, Input, MetricCard, Skeleton } from '../../../components/ui/ds';
 import { Modal } from '../../../components/ui/Modal';
 import { useUsefulQueryContent } from '../../../observability/useUsefulContent';
@@ -81,6 +81,37 @@ function LocalWorkDialog({ work, onCancel, onSave }: { work: LocalWork | 'new'; 
   );
 }
 
+function readHidden(key: string): Record<string, string> {
+  try {
+    const parsed = JSON.parse(sessionStorage.getItem(key) || '{}');
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch { return {}; }
+}
+
+function HiddenPeopleDialog({ hidden, onShow, onShowAll, onClose }: { hidden: Array<[string, string]>; onShow: (id: string) => void; onShowAll: () => void; onClose: () => void }) {
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      appearance="design-system"
+      title="Colaboradores ocultos"
+      size="sm"
+      fullscreenOnMobile={false}
+      panelClassName="efetivo-dialog"
+      footer={hidden.length ? <Button variant="secondary" onClick={onShowAll}>Mostrar todos</Button> : undefined}
+    >
+      <p className="efetivo-dialog-description">Colaboradores ocultos não aparecem no quadro nem entram nos indicadores. A escolha vale só para você, nesta aba do navegador.</p>
+      {hidden.length ? (
+        <ul className="efetivo-team__hidden-list">
+          {hidden.map(([id, name]) => (
+            <li key={id}><span>{name}</span><Button size="sm" variant="secondary" onClick={() => onShow(id)}>Mostrar</Button></li>
+          ))}
+        </ul>
+      ) : <p className="efetivo-team__empty">Nenhum colaborador oculto.</p>}
+    </Modal>
+  );
+}
+
 function storageKey(userKey: string, date: string) {
   return `efetivo-team-board:${userKey}:${date}`;
 }
@@ -126,6 +157,16 @@ export function TeamBoard({ date, jobRoleId, userKey }: { date: string; jobRoleI
     setLocalDialog(null);
   };
 
+  const hiddenKey = `efetivo-team-board-hidden:${userKey}`;
+  const [hiddenPeople, setHiddenPeople] = useState<Record<string, string>>(() => readHidden(hiddenKey));
+  const [hiddenDialog, setHiddenDialog] = useState(false);
+  useEffect(() => {
+    try {
+      if (Object.keys(hiddenPeople).length) sessionStorage.setItem(hiddenKey, JSON.stringify(hiddenPeople));
+      else sessionStorage.removeItem(hiddenKey);
+    } catch { /* sem sessionStorage: vale só enquanto a aba estiver aberta */ }
+  }, [hiddenPeople, hiddenKey]);
+
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<string | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
@@ -157,10 +198,11 @@ export function TeamBoard({ date, jobRoleId, userKey }: { date: string; jobRoleI
   }, [activeMissions, availability.data, date]);
 
   const validPlaces = useMemo(() => new Set<Place>([FREE, LEAVE, TRAINING, BASE, ...activeMissions.map(item => item.id), ...localWorks.map(item => item.id)]), [activeMissions, localWorks]);
-  const people = useMemo(() => (availability.data?.people || []).map(person => {
+  const people = useMemo(() => (availability.data?.people || []).filter(person => !(person.id in hiddenPeople)).map(person => {
     const override = draft[person.id];
     return { ...person, place: override && validPlaces.has(override) ? override : base.get(person.id) || FREE };
-  }), [availability.data, draft, base, validPlaces]);
+  }), [availability.data, draft, base, validPlaces, hiddenPeople]);
+  const hideCollaborator = (id: string, name: string) => { setSelected(null); setHiddenPeople(current => ({ ...current, [id]: name })); };
 
   const move = useCallback((personId: string, place: Place) => {
     setSelected(null);
@@ -183,7 +225,7 @@ export function TeamBoard({ date, jobRoleId, userKey }: { date: string; jobRoleI
   // Em tela cheia o navegador reserva o Esc para sair. Onde há bloqueio de teclado (Chrome/Edge) o Esc
   // chega à página: com o diálogo aberto ele só fecha o diálogo; sem diálogo, sai da tela cheia.
   const dialogOpenRef = useRef(false);
-  dialogOpenRef.current = Boolean(localDialog);
+  dialogOpenRef.current = Boolean(localDialog) || hiddenDialog;
   useEffect(() => {
     if (!tv) return undefined;
     const keyboard = (navigator as Navigator & { keyboard?: { lock?: (keys: string[]) => Promise<void>; unlock?: () => void } }).keyboard;
@@ -256,6 +298,7 @@ export function TeamBoard({ date, jobRoleId, userKey }: { date: string; jobRoleI
           <small>{person.role}</small>
         </button>
         {draft[person.id] && validPlaces.has(draft[person.id]) ? <i className="efetivo-team-person__dot" title="Alterado no rascunho" /> : null}
+        {editable ? <IconButton className="efetivo-team-person__remove" icon={EyeOff} label={`Ocultar ${person.name} do quadro`} size="sm" onClick={event => { event.stopPropagation(); hideCollaborator(person.id, person.name); }} /> : null}
         {inWork && editable ? <IconButton className="efetivo-team-person__remove" icon={Trash2} label={`Remover ${person.name} da equipe`} size="sm" onClick={event => { event.stopPropagation(); move(person.id, FREE); }} /> : null}
       </div>
     );
@@ -275,6 +318,7 @@ export function TeamBoard({ date, jobRoleId, userKey }: { date: string; jobRoleI
         <p>{displayDateOnly(date)} · Arraste os nomes, ou clique em um nome e depois no destino.</p>
         <div>
           {changed > 0 && editable ? <Button size="sm" variant="ghost" onClick={() => { setDraft({}); setSelected(null); }}>Descartar rascunho ({changed})</Button> : null}
+          {editable ? <Button size="sm" variant="ghost" onClick={() => setHiddenDialog(true)}>Ocultos ({Object.keys(hiddenPeople).length})</Button> : null}
           {editable ? <Button size="sm" variant="secondary" onClick={() => setLocalDialog('new')}>Adicionar projeto de previsão</Button> : null}
           {!tv ? <Button size="sm" variant="secondary" onClick={toggleTv}>Modo TV</Button> : null}
         </div>
@@ -345,6 +389,7 @@ export function TeamBoard({ date, jobRoleId, userKey }: { date: string; jobRoleI
         </div>
         </div>
       </div>
+      {hiddenDialog ? <HiddenPeopleDialog hidden={Object.entries(hiddenPeople).sort((a, b) => a[1].localeCompare(b[1], 'pt-BR'))} onShow={id => setHiddenPeople(current => { const next = { ...current }; delete next[id]; return next; })} onShowAll={() => setHiddenPeople({})} onClose={() => setHiddenDialog(false)} /> : null}
       {localDialog ? <LocalWorkDialog work={localDialog} onCancel={() => setLocalDialog(null)} onSave={saveLocalWork} /> : null}
       {!activeMissions.length && !localWorks.length ? <Alert tone="info">Nenhuma missão ativa em {displayDateOnly(date)}. Altere a data de posição para ver outras obras.</Alert> : null}
     </div>
