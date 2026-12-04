@@ -405,6 +405,11 @@ B2_BIN=/root/.local/bin/b2 B2_ENV_FILE=/root/.config/filtroapp-backup/b2.env bas
 cat /root/backups/filtrovali/status/restore-latest.json
 ```
 
+Ao terminar, inclusive em caso de falha, a limpeza usa `docker rm -fv` para
+remover o container descartável e seus volumes anônimos de PostgreSQL, além da
+pasta temporária do ensaio. Isso evita acumular volumes órfãos após cada
+execução.
+
 Precisa de espaço livre em disco para o dump descompactado mais o banco
 restaurado. Não duplique o agendamento existente. A verificação de 25/11/2026
 confirmou estes parâmetros ativos no backend e no worker:
