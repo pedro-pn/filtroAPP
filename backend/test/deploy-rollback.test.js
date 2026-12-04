@@ -367,7 +367,7 @@ case "$args" in
   "exec "*"pg_isready"*) exit 0 ;;
   "exec -i "*"-At"*) cat > /dev/null; echo "$FAKE_SANITY"; exit 0 ;;
   "exec -i "*) cat > /dev/null; exit 0 ;;
-  "rm -f "*) exit 0 ;;
+  "rm -fv "*) exit 0 ;;
 esac
 exit 0
 `;
@@ -411,7 +411,7 @@ test('restore drill restores into an isolated throwaway container and publishes 
   assert.equal(result.status, 0, result.stderr || result.stdout);
   assert.match(calls, /^run -d --rm --name filtrovali-restore-drill-\d+ --network none /m, 'the fake docker must be the one called');
   assert.doesNotMatch(calls, /compose/);
-  assert.match(calls, /^rm -f filtrovali-restore-drill-/m);
+  assert.match(calls, /^rm -fv filtrovali-restore-drill-\d+$/m, 'cleanup must remove the container and its anonymous volumes');
   assert.equal(status.kind, 'restore-drill');
   assert.equal(status.status, 'SUCCESS');
   assert.equal(status.sanity.users, 12);
@@ -425,10 +425,14 @@ test('restore drill fails when the restored data is empty or stale', () => {
   assert.equal(empty.result.status, 1);
   assert.equal(empty.status.status, 'FAILURE');
   assert.match(empty.status.message, /nenhum usuário/);
+  assert.match(empty.calls, /^rm -fv filtrovali-restore-drill-\d+$/m);
+  assert.deepEqual(empty.leftovers, []);
 
   const stale = runDrill({ sanity: '262|12|40|300|5000|2026-10-01|1200|1 GB' });
   assert.equal(stale.result.status, 1);
   assert.match(stale.status.message, /backup velho/);
+  assert.match(stale.calls, /^rm -fv filtrovali-restore-drill-\d+$/m);
+  assert.deepEqual(stale.leftovers, []);
 });
 
 test('restore drill rejects a backup whose checksum does not match before starting a database', () => {
