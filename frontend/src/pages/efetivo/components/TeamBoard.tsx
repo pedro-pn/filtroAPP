@@ -20,6 +20,8 @@ import { Modal } from '../../../components/ui/Modal';
 import { useToast } from '../../../components/ui/ToastContext';
 import { useUsefulQueryContent } from '../../../observability/useUsefulContent';
 import { displayDateOnly } from '../../../utils/calendarGrid';
+import { collaboratorSkillEntries, collaboratorSkillLevelMeta, type CollaboratorSkillLevels } from '../../../../../shared/modules/collaborator-skills.js';
+import '../../../components/efetivo/CollaboratorSkillTags.css';
 import { refreshMissionPlanningQueries } from '../../../utils/efetivoPlanningQueries';
 import { MissionAllocationModal } from './MissionAllocationModal';
 import './TeamBoard.css';
@@ -222,6 +224,15 @@ export function TeamBoard({ date, jobRoleId, userKey, canManage = false }: { dat
   }, [hiddenPeople, hiddenKey]);
 
   const [search, setSearch] = useState('');
+  // Balão de habilidades ao passar o mouse (ou focar) no nome; fixed para não ser cortado pela lista rolável.
+  const [skillTip, setSkillTip] = useState<{ name: string; skills: CollaboratorSkillLevels | undefined; left: number; top?: number; bottom?: number } | null>(null);
+  const showSkills = (target: HTMLElement, name: string, skills: CollaboratorSkillLevels | undefined) => {
+    const rect = target.getBoundingClientRect();
+    const left = Math.max(8, Math.min(rect.left, window.innerWidth - 300));
+    setSkillTip(rect.bottom > window.innerHeight - 240
+      ? { name, skills, left, bottom: window.innerHeight - rect.top + 6 }
+      : { name, skills, left, top: rect.bottom + 6 });
+  };
   const [selected, setSelected] = useState<string | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
   const [overPlace, setOverPlace] = useState<Place | null>(null);
@@ -430,13 +441,17 @@ export function TeamBoard({ date, jobRoleId, userKey, canManage = false }: { dat
         key={person.id}
         className={`efetivo-team-person${selected === person.id ? ' is-selected' : ''}${dragging === person.id ? ' is-dragging' : ''}`}
         draggable={editable}
-        onDragStart={event => { setDragging(person.id); event.dataTransfer.setData('text/plain', person.id); event.dataTransfer.effectAllowed = 'move'; }}
+        onDragStart={event => { setSkillTip(null); setDragging(person.id); event.dataTransfer.setData('text/plain', person.id); event.dataTransfer.effectAllowed = 'move'; }}
         onDragEnd={() => { setDragging(null); setOverPlace(null); }}
       >
         <button
           type="button"
           className="efetivo-team-person__main"
           aria-pressed={selected === person.id}
+          onMouseEnter={event => showSkills(event.currentTarget, person.name, person.skillLevels)}
+          onFocus={event => showSkills(event.currentTarget, person.name, person.skillLevels)}
+          onMouseLeave={() => setSkillTip(null)}
+          onBlur={() => setSkillTip(null)}
           onClick={event => {
             event.stopPropagation();
             if (allocationHere) { setCyclesTarget({ missionId: person.place, allocationId: allocationHere.id }); return; }
@@ -540,6 +555,25 @@ export function TeamBoard({ date, jobRoleId, userKey, canManage = false }: { dat
         </div>
         </div>
       </div>
+      {skillTip ? (
+        <div className="efetivo-team__skills" role="tooltip" style={{ left: skillTip.left, top: skillTip.top, bottom: skillTip.bottom }}>
+          <strong>{skillTip.name}</strong>
+          {(() => {
+            const entries = collaboratorSkillEntries(skillTip.skills, { includeZero: false }).sort((a, b) => b.level - a.level);
+            return entries.length ? (
+              <ul>
+                {entries.map(entry => (
+                  <li key={entry.key} className={`fv-skill-level--${entry.level}`}>
+                    <span className="fv-skill-tag__level" aria-hidden="true">{entry.level}</span>
+                    <span>{entry.label}</span>
+                    <small>{collaboratorSkillLevelMeta(entry.level).label}</small>
+                  </li>
+                ))}
+              </ul>
+            ) : <p>Nenhuma habilidade avaliada.</p>;
+          })()}
+        </div>
+      ) : null}
       {undo ? (
         <div className="efetivo-team__undo" role="status" key={undo.id}>
           <span>{undo.message}</span>
