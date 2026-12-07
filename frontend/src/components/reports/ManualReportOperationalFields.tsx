@@ -54,6 +54,8 @@ interface ManualReportOperationalFieldsProps {
   includeInactiveCollaborators?: boolean;
   // Aviso exibido logo abaixo do bloco de DDS diurno (ex.: temas fora da lista aguardando validação).
   ddsAlert?: ReactNode;
+  /** Perguntas extras ao fim das condições especiais (ex.: recusa de serviço por segurança), no mesmo bloco. */
+  specialConditionsExtra?: ReactNode;
   summaryLabel?: string;
   teamLabel?: string;
   onChange: (patch: Partial<ManualReportOperationalFieldsValue>) => void;
@@ -87,6 +89,7 @@ export function ManualReportOperationalFields({
   showDds = false,
   includeInactiveCollaborators = false,
   ddsAlert = null,
+  specialConditionsExtra = null,
   summaryLabel = 'Dados operacionais (opcional)',
   teamLabel = 'Equipe diurna',
   onChange
@@ -483,6 +486,7 @@ export function ManualReportOperationalFields({
               ) : null}
             </>
           ) : null}
+          {specialConditionsExtra}
         </section>
       ) : null}
     </>
