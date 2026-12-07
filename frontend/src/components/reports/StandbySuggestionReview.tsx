@@ -81,6 +81,9 @@ export function StandbySuggestionDialog({ suggestion, existing, submitting, onRe
       title="Revisar sugestão de standby"
       appearance="design-system"
       size="md"
+      fullscreenOnMobile={false}
+      backdropClassName="standby-suggestion-backdrop"
+      panelClassName="standby-suggestion-dialog"
       onClose={() => onResolve('cancel')}
       footer={(
         <div className="standby-suggestion__actions">
@@ -152,7 +155,7 @@ export function StandbySuggestionDialog({ suggestion, existing, submitting, onRe
             <label htmlFor={`${id}-reason`}>Motivo sugerido</label>
             <Textarea id={`${id}-reason`} rows={4} required value={reason} onChange={event => setEditedReason(event.target.value)} />
           </div>
-          <p>As anotações originais serão preservadas. O standby será preenchido apenas ao aplicar a sugestão. Pausas por nossa conta ficam só para controle interno e não aparecem no RDO.</p>
+          <p className="standby-suggestion__note">As anotações originais serão preservadas. O standby será preenchido apenas ao aplicar a sugestão. Pausas por nossa conta ficam só para controle interno e não aparecem no RDO.</p>
         </div>
       )}
     </Modal>

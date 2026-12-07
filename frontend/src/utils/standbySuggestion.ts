@@ -50,6 +50,8 @@ export interface StandbyEvidence {
 
 export interface StandbySuggestion {
   key: string;
+  /** Impressão das anotações e da jornada analisadas; vai para o recibo (ver StandbyReviewReceipt.textKey). */
+  textKey: string;
   totalMinutes: number | null;
   duration: string;
   reason: string;
@@ -261,7 +263,8 @@ export function reviewedStandbyFields(
     internalStandbyDuration: internalMinutes > 0 ? formatReportMinutes(internalMinutes) : '',
     internalStandbyMotivo: internalMinutes > 0 ? text : '',
     standbySuggestionReview: {
-      version: 2, sourceKey: suggestion.key, standby: clientMinutes > 0, totalMinutes: clientMinutes, deductedBreakMinutes, internalMinutes
+      version: 2, sourceKey: suggestion.key, standby: clientMinutes > 0, totalMinutes: clientMinutes, deductedBreakMinutes, internalMinutes,
+      textKey: suggestion.textKey
     }
   };
 }
@@ -442,6 +445,18 @@ function analysisKey(input: StandbyReportInput, occurrences: Occurrence[], total
   return sourceFingerprint(JSON.stringify([2, items, totalMinutes, breaks, ...scheduleKey(input)]));
 }
 
+/** Chave da versão 2 pela identificação local (palavras-chave), para conferir recibos sem a impressão do texto. */
+function localAnalysisKey(input: StandbyReportInput) {
+  const occurrences = localOccurrences(input);
+  const { totalMinutes, breaks } = aggregateOccurrences(input, occurrences);
+  return analysisKey(input, occurrences, totalMinutes, breaks);
+}
+
+/** Impressão do que é analisado: as anotações com texto e a jornada, exatamente como vão para a IA. */
+function analysisTextKey(input: StandbyReportInput) {
+  return sourceFingerprint(JSON.stringify(standbyAnalysisRequest(input)));
+}
+
 /** Chave da versão 1 (recibos gravados antes da análise por IA), calculada como antes. */
 function legacyStandbyKey(input: StandbyReportInput) {
   const occurrences = localOccurrences(input);
@@ -471,6 +486,7 @@ function standbyReason(occurrences: Occurrence[]) {
 function buildStandbySuggestion(input: StandbyReportInput, occurrences: Occurrence[], method: StandbyAnalysisMethod): StandbySuggestion | null {
   const { totalMinutes, warnings, breaks, partial } = aggregateOccurrences(input, occurrences);
   const key = analysisKey(input, occurrences, totalMinutes, breaks);
+  const textKey = analysisTextKey(input);
   const registered = input.standby ? parseDurationToMinutes(input.standbyDuration) : 0;
   const registeredInternal = input.internalStandby ? parseDurationToMinutes(input.internalStandbyDuration) : 0;
   const clientComplete = !input.standby || Boolean(input.standbyMotivo.trim());
@@ -480,13 +496,22 @@ function buildStandbySuggestion(input: StandbyReportInput, occurrences: Occurren
   const fromReview = receipt !== null && receipt.standby === input.standby && receipt.totalMinutes === registered
     && (receipt.internalMinutes ?? 0) === registeredInternal;
   const reviewedKey = receipt?.version === 1 ? legacyStandbyKey(input) : key;
-  if (fromReview && receipt.sourceKey === reviewedKey && clientComplete && internalComplete) return null;
-  const stale = fromReview && receipt.sourceKey !== reviewedKey;
+  // A IA pode extrair as pausas do mesmo texto de outro jeito a cada análise. Por isso a revisão continua valendo
+  // enquanto as anotações e a jornada forem as revisadas. Recibos anteriores à impressão do texto aceitam também a
+  // leitura local, que é determinística.
+  const reviewCurrent = fromReview && (receipt.sourceKey === reviewedKey || (receipt.textKey
+    ? receipt.textKey === textKey
+    : method === 'ai' && receipt.version === 2 && receipt.sourceKey === localAnalysisKey(input)));
+  if (reviewCurrent && clientComplete && internalComplete) return null;
+  const stale = fromReview && !reviewCurrent;
   const covered = registered + registeredInternal;
 
   if (!occurrences.length) {
     if (!stale || covered <= 0) return null;
-    return { key, totalMinutes: 0, duration: '00:00', reason: '', evidence: [], warnings: [], breaks: [],
+    // Remover o standby só é proposto se as palavras-chave também não acharem pausa: uma resposta vazia da IA, sozinha,
+    // não apaga o que já foi revisado.
+    if (method === 'ai' && localOccurrences(input).length) return null;
+    return { key, textKey, totalMinutes: 0, duration: '00:00', reason: '', evidence: [], warnings: [], breaks: [],
       responsibility: null, internalMinutes: null, method, stale: true, clears: true, partial: false };
   }
   // A complete manual entry (cliente + nossa conta) already covering the detected total takes precedence.
@@ -503,6 +528,7 @@ function buildStandbySuggestion(input: StandbyReportInput, occurrences: Occurren
 
   return {
     key,
+    textKey,
     totalMinutes,
     duration: totalMinutes === null ? '' : formatReportMinutes(totalMinutes),
     reason: standbyReason(occurrences),
@@ -516,6 +542,14 @@ function buildStandbySuggestion(input: StandbyReportInput, occurrences: Occurren
     clears: false,
     partial
   };
+}
+
+/**
+ * Pausa sem horário nem duração em nenhum trecho: não há tempo para calcular nem intervalo para descontar. No envio,
+ * vira só um aviso (o diálogo não abre). Remover standby e standby desatualizado continuam passando pelo diálogo.
+ */
+export function standbySuggestionWithoutTime(suggestion: StandbySuggestion) {
+  return !suggestion.clears && !suggestion.stale && suggestion.evidence.every(item => item.minutes === null);
 }
 
 /** Local and deterministic: stored annotations are reanalysed independently for every editor. */
