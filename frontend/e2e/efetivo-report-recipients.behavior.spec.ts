@@ -24,7 +24,7 @@ test('salva cópias e exige nome e sobrenome de quem vai assinar', async ({ page
   await copies.fill('ana@example.com; leitor@example.com; ANA@example.com');
   await copies.press('Enter');
   const signerRow = page.locator('.cc-row').filter({ hasText: 'ana@example.com' });
-  await signerRow.locator('label.tog').click();
+  await signerRow.locator('label.fv-switch').click();
   await page.getByRole('button', { name: 'Salvar destinatários' }).click();
   await expect(page.locator('[data-test-writes]')).toHaveText('[]');
   await signerRow.getByRole('textbox', { name: 'Nome', exact: true }).fill('Ana');
@@ -50,7 +50,7 @@ test('preserva a seleção dos relatórios de serviço e desmarca assinante mant
   await page.getByRole('button', { name: 'Salvar destinatários' }).click();
   await expect.poll(async () => JSON.parse(await page.locator('[data-test-writes]').innerText())[0]?.clientSigners[0]?.signsServiceReports).toBe(false);
   await page.locator('summary').click();
-  await page.locator('.cc-row').filter({ hasText: 'ana@example.com' }).locator('label.tog').click();
+  await page.locator('.cc-row').filter({ hasText: 'ana@example.com' }).locator('label.fv-switch').click();
   await page.getByRole('button', { name: 'Salvar destinatários' }).click();
   await expect.poll(async () => JSON.parse(await page.locator('[data-test-writes]').innerText())[1]).toMatchObject({
     clientEmailCc: ['ana@example.com', 'leitor@example.com'], clientSigners: []

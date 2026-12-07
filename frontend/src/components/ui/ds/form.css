@@ -125,6 +125,13 @@
   cursor: pointer;
 }
 
+:where(.fv-ds, [data-fv-ds]) .fv-switch--label-hidden {
+  display: inline-flex;
+  justify-content: center;
+  gap: 0;
+  vertical-align: middle;
+}
+
 :where(.fv-ds, [data-fv-ds]) .fv-switch__copy {
   display: grid;
   min-width: 0;

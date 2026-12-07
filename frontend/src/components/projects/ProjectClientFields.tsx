@@ -3,7 +3,7 @@ import { Plus, X } from 'lucide-react';
 import type { ClientSigner } from '../../types/domain';
 import { parseEmailList, signerFirstName, signerLastName } from '../../utils/projectClientContacts';
 import { AppIcon } from '../icons/AppIcon';
-import { Button, IconButton } from '../ui/ds';
+import { Button, IconButton, Switch } from '../ui/ds';
 
 export interface ProjectClientFormState {
   clientEmailPrimary: string;
@@ -132,10 +132,7 @@ export function ProjectClientFields<T extends ProjectClientFormState>({
                 <div className="cc-row-main">
                   <div className="cc-email">{email}</div>
                   <div className="cc-row-actions">
-                    <label className="tog">
-                      <input type="checkbox" aria-label={`Assinante: ${email}`} checked={Boolean(signer)} onChange={() => toggleSigner(email)} />
-                      <span className="tog-sl" />
-                    </label>
+                    <Switch hideLabel label={`Assinante: ${email}`} checked={Boolean(signer)} onChange={() => toggleSigner(email)} />
                     <IconButton
                       icon={X}
                       size="sm"

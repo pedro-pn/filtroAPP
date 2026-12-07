@@ -27,11 +27,10 @@ test('função operacional fica apenas nos formulários de criação e edição 
   assert.doesNotMatch(manager, />Renomear</);
   assert.match(manager, />\s*Editar\s*<\/button>/);
   assert.equal(
-    (manager.match(/className="tog-row job-role-operational-field"/g) || [])
+    (manager.match(/className="job-role-operational-field" data-efetivo-operational-control data-fv-ds>\s*<Switch\s+label="Função operacional"/g) || [])
       .length,
     2
   );
-  assert.equal((manager.match(/className="tog-sl"/g) || []).length, 2);
   assert.match(manager, /setNewIsOperational\(event\.target\.checked\)/);
   assert.match(
     manager,

@@ -20,8 +20,8 @@ interface SafetyRefusalFieldsProps {
   invalidTarget?: string | null;
   disabled?: boolean;
   /**
-   * 'legacy' acompanha as condições especiais da edição do relatório (ManualReportOperationalFields), que ainda usam
-   * a alternância, os rótulos e os selects antigos; 'design-system' acompanha o formulário novo.
+   * 'legacy' acompanha os campos da edição do relatório (ManualReportOperationalFields), que ainda usam os rótulos
+   * e os selects antigos; 'design-system' acompanha o formulário novo. A alternância é a mesma nos dois.
    */
   appearance?: 'design-system' | 'legacy';
   onChange: (next: SafetyRefusalForm) => void;
@@ -169,25 +169,16 @@ export function SafetyRefusalFields({ value, collaborators, teamIds: teamIdList,
 
   return (
     <>
-      {legacy ? (
-        <div className="tog-row">
-          <span className="tog-lbl">{QUESTION} <small>(direito de recusa por risco à segurança; aparece no RDO)</small></span>
-          <label className="tog">
-            <input type="checkbox" aria-label={QUESTION} checked={value.enabled} disabled={disabled} onChange={event => toggle(event.target.checked)} />
-            <span className="tog-sl" />
-          </label>
-        </div>
-      ) : (
-        <div className="rdo-condition-switch">
-          <Switch
-            label={QUESTION}
-            description="Recusa de serviço por risco à segurança (direito de recusa). Aparece no RDO."
-            checked={value.enabled}
-            disabled={disabled}
-            onChange={event => toggle(event.target.checked)}
-          />
-        </div>
-      )}
+      {/* A alternância é a do design system nas duas telas, como standby e turno noturno. */}
+      <div className="rdo-condition-switch">
+        <Switch
+          label={QUESTION}
+          description="Recusa de serviço por risco à segurança (direito de recusa). Aparece no RDO."
+          checked={value.enabled}
+          disabled={disabled}
+          onChange={event => toggle(event.target.checked)}
+        />
+      </div>
       {value.enabled ? (
         <div className={`collapse-section safety-refusal-list ${legacy ? 'safety-refusal-list--legacy' : ''}`} data-invalid-target="header:safetyRefusal">
           {value.items.map(renderItem)}

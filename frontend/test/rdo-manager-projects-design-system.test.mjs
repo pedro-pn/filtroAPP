@@ -457,9 +457,7 @@ test('Edição de projeto usa densidade compacta e ações em uma linha no mobil
     compactForm,
     /\.project-sequence-field \{[\s\S]*?background: var\(--surface\)[\s\S]*?color: var\(--ink\)/
   );
-  assert.match(
-    compactForm,
-    /\.tog-lbl \{[\s\S]*?color: var\(--ink\)/
-  );
+  // A alternância antiga (.tog) saiu do app; os formulários de projeto usam o Switch do DS.
+  assert.doesNotMatch(compactForm, /\.tog(-lbl|-sl|-row)?\b/);
   assert.doesNotMatch(compactForm, /!important/);
 });

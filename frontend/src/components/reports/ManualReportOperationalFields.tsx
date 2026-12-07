@@ -2,6 +2,7 @@ import { useId, useState, type ReactNode } from 'react';
 
 import { AdequarAnotacaoButton } from '../anotacoes/AdequarAnotacaoButton';
 import { RemoveIconButton } from '../ui/RemoveIconButton';
+import { Switch } from '../ui/ds';
 import './ReportCollaboratorTags.css';
 import type { Collaborator } from '../../types/domain';
 
@@ -240,18 +241,13 @@ export function ManualReportOperationalFields({
 
     return (
       <>
-        <div className="tog-row">
-          <span className="tog-lbl">{shift === 'day' ? 'Houve DDS?' : 'Houve DDS no turno noturno?'}</span>
-          <label className="tog">
-            <input
-              type="checkbox"
-              aria-label={shift === 'day' ? 'Houve DDS?' : 'Houve DDS no turno noturno?'}
-              checked={enabled}
-              disabled={disabled}
-              onChange={event => onChange({ [enabledField]: event.target.checked })}
-            />
-            <span className="tog-sl" />
-          </label>
+        <div className="rdo-condition-switch">
+          <Switch
+            label={shift === 'day' ? 'Houve DDS?' : 'Houve DDS no turno noturno?'}
+            checked={enabled}
+            disabled={disabled}
+            onChange={event => onChange({ [enabledField]: event.target.checked })}
+          />
         </div>
         {enabled ? (
           <div className="collapse-section">
@@ -340,18 +336,14 @@ export function ManualReportOperationalFields({
 
           {showStandby ? (
             <>
-              <div className="tog-row">
-                <span className="tog-lbl">Houve standby?</span>
-                <label className="tog">
-                  <input
-                    type="checkbox"
-                    aria-label="Stand-by"
-                    checked={value.standby}
-                    disabled={disabled}
-                    onChange={event => onChange({ standby: event.target.checked })}
-                  />
-                  <span className="tog-sl" />
-                </label>
+              <div className="rdo-condition-switch">
+                <Switch
+                  label="Houve standby?"
+                  description="Pausa por conta do cliente (aguardando PT, APR, documentação, energia, frente de serviço...). Aparece no RDO."
+                  checked={value.standby}
+                  disabled={disabled}
+                  onChange={event => onChange({ standby: event.target.checked })}
+                />
               </div>
               {value.standby ? (
                 <div className="collapse-section">
@@ -386,18 +378,14 @@ export function ManualReportOperationalFields({
 
           {showInternalStandby ? (
             <>
-              <div className="tog-row">
-                <span className="tog-lbl">Houve pausa por nossa conta? <small>(uso interno, não aparece no RDO)</small></span>
-                <label className="tog">
-                  <input
-                    type="checkbox"
-                    aria-label="Pausa por nossa conta"
-                    checked={Boolean(value.internalStandby)}
-                    disabled={disabled}
-                    onChange={event => onChange({ internalStandby: event.target.checked })}
-                  />
-                  <span className="tog-sl" />
-                </label>
+              <div className="rdo-condition-switch">
+                <Switch
+                  label="Houve pausa por nossa conta?"
+                  description="Falha em nosso equipamento, acidente, falta de recurso nosso... Uso interno: não aparece no RDO."
+                  checked={Boolean(value.internalStandby)}
+                  disabled={disabled}
+                  onChange={event => onChange({ internalStandby: event.target.checked })}
+                />
               </div>
               {value.internalStandby ? (
                 <div className="collapse-section">
@@ -431,18 +419,13 @@ export function ManualReportOperationalFields({
 
           {showNightShift ? (
             <>
-              <div className="tog-row">
-                <span className="tog-lbl">Houve turno noturno?</span>
-                <label className="tog">
-                  <input
-                    type="checkbox"
-                    aria-label="Houve turno noturno?"
-                    checked={value.noturno}
-                    disabled={disabled}
-                    onChange={event => onChange({ noturno: event.target.checked })}
-                  />
-                  <span className="tog-sl" />
-                </label>
+              <div className="rdo-condition-switch">
+                <Switch
+                  label="Houve turno noturno?"
+                  checked={value.noturno}
+                  disabled={disabled}
+                  onChange={event => onChange({ noturno: event.target.checked })}
+                />
               </div>
               {value.noturno ? (
                 <div className="collapse-section noturno-section">
