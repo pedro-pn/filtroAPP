@@ -50,8 +50,6 @@
     .project-workflow-choice-button.is-selected,
     .project-workflow-equipment-option.is-selected,
     .fv-switch__control input:checked:not(:disabled) + .fv-switch__track,
-    .tog input:checked:not(:disabled) + .tog-sl,
-    .efetivo-team-toggle input:checked:not(:disabled) + .efetivo-team-toggle-track,
     .fv-navigation-item.is-active,
     .fv-navigation-subitem.is-active,
     .fv-bottom-bar a.is-active,
@@ -104,13 +102,11 @@
 }
 
 /* Switch thumbs already signal selection; the track also needs a visible
-   edge on the dark surface, including legacy tracks without a border. */
+   edge on the dark surface. */
 :root.dark
-  :is(
-    .fv-switch__control input:checked:not(:disabled) + .fv-switch__track,
-    .tog input:checked:not(:disabled) + .tog-sl,
-    .efetivo-team-toggle input:checked:not(:disabled) + .efetivo-team-toggle-track
-  ) {
+  .fv-switch__control
+  input:checked:not(:disabled)
+  + .fv-switch__track {
   box-shadow: inset 0 0 0 var(--border-width) var(--selected-control-line);
 }
 

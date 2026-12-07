@@ -16,12 +16,15 @@ export interface SwitchProps extends Omit<
   description?: ReactNode;
   onChange: ChangeEventHandler<HTMLInputElement>;
   containerClassName?: string;
+  /** Só a alternância fica visível (ex.: célula de tabela cujo cabeçalho já nomeia a coluna); o rótulo continua para leitores de tela. */
+  hideLabel?: boolean;
 }
 
 export function Switch({
   label,
   description,
   containerClassName,
+  hideLabel = false,
   id,
   checked,
   disabled,
@@ -33,11 +36,11 @@ export function Switch({
 
   return (
     <label
-      className={joinClassNames('fv-switch', containerClassName)}
+      className={joinClassNames('fv-switch', hideLabel && 'fv-switch--label-hidden', containerClassName)}
       htmlFor={controlId}
       data-disabled={disabled || undefined}
     >
-      <span className="fv-switch__copy">
+      <span className={joinClassNames('fv-switch__copy', hideLabel && 'fv-sr-only')}>
         <span className="fv-switch__label">{label}</span>
         {description ? (
           <span className="fv-switch__description">{description}</span>

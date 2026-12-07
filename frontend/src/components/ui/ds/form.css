@@ -125,6 +125,13 @@
   cursor: pointer;
 }
 
+:where(.fv-ds, [data-fv-ds]) .fv-switch--label-hidden {
+  display: inline-flex;
+  justify-content: center;
+  gap: 0;
+  vertical-align: middle;
+}
+
 :where(.fv-ds, [data-fv-ds]) .fv-switch__copy {
   display: grid;
   min-width: 0;
@@ -157,27 +164,28 @@
   opacity: 0;
 }
 
+/* Padrão de alternância do app (standby, turno noturno...): trilho cinza preenchido, sem
+   contorno, bolinha branca; verde quando ligado. 40 × 22 px, bolinha de 16 px com folga de 3 px. */
 :where(.fv-ds, [data-fv-ds]) .fv-switch__track {
+  --fv-switch-width: var(--space-10);
+  --fv-switch-thumb-size: var(--space-4);
+  --fv-switch-inset: calc(var(--space-1) - var(--border-width));
   display: flex;
-  width: calc(var(--space-10) + var(--space-1));
-  height: var(--space-6);
+  width: var(--fv-switch-width);
+  height: calc(var(--fv-switch-thumb-size) + 2 * var(--fv-switch-inset));
   align-items: center;
-  padding: calc(var(--space-1) - var(--border-width));
-  border: var(--border-width) solid var(--control-border);
+  padding: var(--fv-switch-inset);
   border-radius: var(--radius-pill);
-  background: var(--surface-2);
-  transition:
-    background-color var(--duration-fast) var(--ease-standard),
-    border-color var(--duration-fast) var(--ease-standard);
+  background: var(--line-strong);
+  transition: background-color var(--duration-fast) var(--ease-standard);
 }
 
 :where(.fv-ds, [data-fv-ds]) .fv-switch__thumb {
   flex-shrink: 0;
-  width: var(--space-4);
-  height: var(--space-4);
+  width: var(--fv-switch-thumb-size);
+  height: var(--fv-switch-thumb-size);
   border-radius: var(--radius-pill);
-  background: var(--surface);
-  box-shadow: var(--shadow-e1);
+  background: var(--on-brand);
   transition: transform var(--duration-fast) var(--ease-standard);
 }
 
@@ -185,7 +193,6 @@
   .fv-switch__control
   input:checked
   + .fv-switch__track {
-  border-color: var(--brand);
   background: var(--brand);
 }
 
@@ -194,7 +201,7 @@
   input:checked
   + .fv-switch__track
   .fv-switch__thumb {
-  transform: translateX(var(--space-5));
+  transform: translateX(calc(var(--fv-switch-width) - var(--fv-switch-thumb-size) - 2 * var(--fv-switch-inset)));
 }
 
 :where(.fv-ds, [data-fv-ds])

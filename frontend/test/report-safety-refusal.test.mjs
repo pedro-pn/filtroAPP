@@ -89,15 +89,16 @@ test('campos: pergunta sempre visível; ao marcar, serviço, quem recusou (só d
   assert.doesNotMatch(readOnly, /Adicionar outra recusa|Remover recusa/);
 });
 
-test('edição do relatório: mesma alternância, rótulos e selects das demais condições especiais', async t => {
+test('edição do relatório: alternância do design system, rótulos e selects das demais condições especiais', async t => {
   const { SafetyRefusalFields, EMPTY_SAFETY_REFUSAL } = await load(t);
   const collaborators = [{ id: 'c1', name: 'Pessoa A' }, { id: 'c2', name: 'Pessoa B' }, { id: 'c3', name: 'Fora do dia' }];
   const render = props => renderToStaticMarkup(createElement(SafetyRefusalFields, { collaborators, teamIds: ['c1', 'c2'], appearance: 'legacy', onChange() {}, ...props }));
 
   const off = render({ value: EMPTY_SAFETY_REFUSAL });
-  assert.match(off, /class="tog-row"/);
-  assert.match(off, /<input type="checkbox" aria-label="Algum serviço deixou de ser feito por segurança\?"/);
-  assert.doesNotMatch(off, /fv-switch|rdo-condition-switch/);
+  // Mesma alternância das demais condições especiais (standby, turno noturno): o Switch do design system.
+  assert.match(off, /<div class="rdo-condition-switch"><label class="fv-switch"/);
+  assert.match(off, /<span class="fv-switch__label">Algum serviço deixou de ser feito por segurança\?<\/span>/);
+  assert.doesNotMatch(off, /tog-row|tog-sl/);
 
   const on = render({ value: { enabled: true, items: [item({ serviceType: 'outro', collaborators: [{ id: 'c1', name: 'Pessoa A' }, { id: 'c3', name: 'Fora do dia' }] }), item({ id: 'r2' })] },
     invalidTarget: 'header:safetyRefusal:r1:reason' });

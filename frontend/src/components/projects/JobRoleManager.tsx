@@ -25,6 +25,7 @@ import {
   Input,
   Skeleton,
   StatusPill,
+  Switch,
   type DataTableColumn
 } from '../ui/ds';
 import { AppIcon } from '../icons/AppIcon';
@@ -560,21 +561,14 @@ export function JobRoleManager({
                 required
               />
             </div>
-            <div className="tog-row job-role-operational-field" data-efetivo-operational-control>
-              <span className="job-role-operational-copy">
-                <span className="tog-lbl">Função operacional</span>
-                <span className="placeholder-copy">Inclui este cargo nos indicadores e planejamentos do Efetivo.</span>
-              </span>
-              <label className="tog">
-                <input
-                  type="checkbox"
-                  checked={newIsOperational}
-                  disabled={!canManageOperational || createMutation.isPending}
-                  aria-label="Função operacional"
-                  onChange={event => setNewIsOperational(event.target.checked)}
-                />
-                <span className="tog-sl" />
-              </label>
+            <div className="job-role-operational-field" data-efetivo-operational-control data-fv-ds>
+              <Switch
+                label="Função operacional"
+                description="Inclui este cargo nos indicadores e planejamentos do Efetivo."
+                checked={newIsOperational}
+                disabled={!canManageOperational || createMutation.isPending}
+                onChange={event => setNewIsOperational(event.target.checked)}
+              />
             </div>
             <div className="admin-form-actions">
               <button
@@ -611,21 +605,14 @@ export function JobRoleManager({
                         required
                       />
                     </div>
-                    <div className="tog-row job-role-operational-field" data-efetivo-operational-control>
-                      <span className="job-role-operational-copy">
-                        <span className="tog-lbl">Função operacional</span>
-                        <span className="placeholder-copy">Inclui este cargo nos indicadores e planejamentos do Efetivo.</span>
-                      </span>
-                      <label className="tog">
-                        <input
-                          type="checkbox"
-                          checked={editing.isOperational}
-                          disabled={!canManageOperational || updateMutation.isPending}
-                          aria-label="Função operacional"
-                          onChange={event => setEditing({ ...editing, isOperational: event.target.checked })}
-                        />
-                        <span className="tog-sl" />
-                      </label>
+                    <div className="job-role-operational-field" data-efetivo-operational-control data-fv-ds>
+                      <Switch
+                        label="Função operacional"
+                        description="Inclui este cargo nos indicadores e planejamentos do Efetivo."
+                        checked={editing.isOperational}
+                        disabled={!canManageOperational || updateMutation.isPending}
+                        onChange={event => setEditing({ ...editing, isOperational: event.target.checked })}
+                      />
                     </div>
                     <div className="admin-form-actions">
                       <button className="mini-btn" type="submit" disabled={updateMutation.isPending || !editing.name.trim()}>

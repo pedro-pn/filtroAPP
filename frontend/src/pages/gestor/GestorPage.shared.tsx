@@ -10,7 +10,7 @@ import { formatCnpj } from '../../utils/formatCnpj';
 import { AppIcon } from '../../components/icons/AppIcon';
 import type { ManualReportOperationalFieldsValue } from '../../components/reports/ManualReportOperationalFields';
 import { emptyManualReportOperationalFields } from '../../components/reports/manualReportOperationalData';
-import { Alert, Badge, Button, Card, IconButton, Select, StatusPill, type SemanticTone } from '../../components/ui/ds';
+import { Alert, Badge, Button, Card, IconButton, Select, StatusPill, Switch, type SemanticTone } from '../../components/ui/ds';
 import { RemoveIconButton } from '../../components/ui/RemoveIconButton';
 import { DS_ICONS } from '../../components/ui/ds/icons';
 import { ProjectRevisionPicker } from '../../components/projects/ProjectRevisionPicker';
@@ -620,18 +620,13 @@ export function ProjectServiceReportSignatureFields({
   return (
     <div className="field-group field-group-wide">
       <label>Assinatura de relatórios de serviço</label>
-      <div className="tog-row project-toggle-row">
-        <span className="tog-lbl">Exigir assinatura</span>
-        <label className="tog">
-          <input
-            type="checkbox"
-            aria-label="Exigir assinatura de relatórios de serviço"
-            checked={form.requireServiceReportSignatures}
-            onChange={event => setForm(current => ({ ...current, requireServiceReportSignatures: event.target.checked }))}
-          />
-          <span className="tog-sl" />
-        </label>
-      </div>
+      <Switch
+        containerClassName="project-toggle-row"
+        label="Exigir assinatura"
+        aria-label="Exigir assinatura de relatórios de serviço"
+        checked={form.requireServiceReportSignatures}
+        onChange={event => setForm(current => ({ ...current, requireServiceReportSignatures: event.target.checked }))}
+      />
       {form.requireServiceReportSignatures ? (
         <div className="project-service-report-signers">
           <table>
@@ -650,24 +645,21 @@ export function ProjectServiceReportSignatureFields({
                     <span className="project-service-report-signers__email">{signer.email}</span>
                   </th>
                   <td>
-                    <label className="tog">
-                      <input
-                        type="checkbox"
-                        aria-label={`Exigir assinatura de ${signer.email} nos relatórios de serviço`}
-                        checked={signer.required}
-                        onChange={event => {
-                          const checked = event.target.checked;
-                          setForm(current => signer.primary
-                            ? { ...current, clientSignerSignsServiceReports: checked }
-                            : {
-                                ...current,
-                                clientSigners: current.clientSigners.map(item => item.email === signer.email
-                                  ? { ...item, signsServiceReports: checked } : item)
-                              });
-                        }}
-                      />
-                      <span className="tog-sl" />
-                    </label>
+                    <Switch
+                      hideLabel
+                      label={`Exigir assinatura de ${signer.email} nos relatórios de serviço`}
+                      checked={signer.required}
+                      onChange={event => {
+                        const checked = event.target.checked;
+                        setForm(current => signer.primary
+                          ? { ...current, clientSignerSignsServiceReports: checked }
+                          : {
+                              ...current,
+                              clientSigners: current.clientSigners.map(item => item.email === signer.email
+                                ? { ...item, signsServiceReports: checked } : item)
+                            });
+                      }}
+                    />
                   </td>
                 </tr>
               ))}
