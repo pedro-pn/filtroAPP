@@ -176,6 +176,7 @@ e evidências por rota em [relatório da entrega](../specs/035-api-simulacao-esc
 | Cargos | `GET /cargos/{id}/salario?referenceDate=AAAA-MM-DD` | `cargos.salarios.read` | Salários por cargo para o ComercialAPP |
 | Cargos | `GET /cargos/{id}/referencia-hh?referenceDate=AAAA-MM-DD` | `cargos.salarios.read` | Referência de HH por cargo para o Precifica |
 | Cadastros, relatórios, manutenção, estoque | `GET /colaboradores`, `/cargos`, `/projetos`, `/clientes/segmentos`, `/rdo/relatorios`, `/rdo/dds`, `/manutencao/...`, `/producao/limpezas`, `/equipamentos/...`, `/estoque/itens`, `/estoque/categorias` | um escopo por coleção | Novas coleções operacionais |
+| Recusas de serviço por segurança | `GET /rdo/recusas-seguranca` | `rdo.relatorios.read` + `rdo.recusas.read` | Recusas de serviço por segurança no RDO |
 | Detalhes de relatórios, estoque e manutenção | `GET /rdo/versoes`, `/rdo/equipe`, `/rdo/servicos`, `/rdo/anexos`, `/rdo/assinaturas`, `/rdo/auditoria`, `/estoque/lotes`, `/estoque/movimentos`, `/estoque/documentos`, `/estoque/custos`, `/manutencao/terceiros`, `/manutencao/anexos`, `/manutencao/auditoria` e os três `.../{id}/download` | base do grupo + escopo específico | Expansão de relatórios, estoque e manutenção |
 | PDF de relatório | `GET /rdo/relatorios/{id}/pdf` | `rdo.relatorios.read` + `rdo.relatorios.pdf.download` | PDF de relatórios para o Omni |
 | Projetos (Omni) | `GET /projetos/responsaveis` | `projetos.responsaveis.read` | Dados de projetos para o Omni |
@@ -266,6 +267,7 @@ Os caminhos abaixo usam a mesma base `/api/integracoes/v1`, autenticação Beare
 | Responsáveis por projeto | `/projetos/responsaveis` | `projetos.responsaveis.read` (PERSONAL) |
 | Status operacional em coleção | `/efetivo/projetos/status` | `efetivo.projetos.status.read` |
 | Relatórios aprovados e DDS | `/rdo/relatorios`, `/rdo/dds` | `rdo.relatorios.read`, `rdo.dds.read`, respectivamente |
+| Recusas de serviço por segurança | `/rdo/recusas-seguranca` | `rdo.relatorios.read` + `rdo.recusas.read` |
 | Manutenções aprovadas | `/manutencao/registros` | `manutencao.registros.read` |
 | Perfis e itens de manutenção | `/manutencao/perfis`, `/manutencao/perfis/itens` | `manutencao.perfis.read` |
 | Limpezas de produção aprovadas | `/producao/limpezas` | `producao.limpezas.read` |
@@ -1027,3 +1029,32 @@ capturar também alterações apenas no RDO ou no escopo sem mudança em
 leitura. O cursor mantém o watermark e a política de acesso; o snapshot não
 reconstrói versões históricas das fontes. Releia periodicamente os projetos de
 interesse para atualizar os cartões.
+
+## Recusas de serviço por segurança no RDO (07/12/2026)
+
+`GET /api/integracoes/v1/rdo/recusas-seguranca` lista os RDOs em que algum serviço deixou de
+ser feito porque o colaborador o recusou por risco à segurança (direito de recusa). Disponível no
+Playground, catálogo `2026-12-07.1` e OpenAPI `1.17.0`. Exige `rdo.relatorios.read` e o escopo
+novo `rdo.recusas.read`; operação `operational.ReportSafetyRefusal.list`.
+
+Cada item é um RDO (`id` é o do relatório), com os mesmos campos de identificação de
+`/rdo/relatorios` (`projectCode`, `reportNumber`, `reportDate`, `status`...) e a lista
+`safetyRefusals`. Cada recusa traz `serviceType` (`limpeza`, `pressao`, `flushing`, `filtragem`,
+`mecanica`, `inibicao` ou `outro`; trate valor desconhecido como `outro`), `serviceName` (nome
+exibido no RDO), `reason` (relato, obrigatório no formulário) e `collaborators`.
+
+```json
+{"id":"relatorio-ficticio","createdAt":"2026-12-07T12:00:00.000Z","updatedAt":"2026-12-07T18:30:00.000Z","projectId":"projeto-ficticio","reportType":"RDO","sequenceNumber":12,"status":"APPROVED","reportDate":"2026-12-07T12:00:00.000Z","reportNumber":"RDO 12","projectCode":"9001","projectName":"Projeto fictício","safetyRefusals":[{"id":"recusa-ficticia","serviceType":"pressao","serviceName":"Teste de pressão","reason":"Linha sem bloqueio confirmado; a PT não foi liberada.","collaborators":[{"id":"colaborador-ficticio","name":"Pessoa Fictícia"}]}]}
+```
+
+- **Quem recusou** é dado pessoal: `collaborators` vem preenchido só com `rdo.equipe.read`; sem
+  ele, vem `null` (a recusa continua listada).
+- **Estados**: só RDOs aprovados; com `rdo.relatorios.todos.read`, também `PENDING`, `RETURNED` e
+  `SIGNED`.
+- **Filtros**: `projectCode` ou `projectId`, `updatedSince`, `snapshotAt`, `limit` e `cursor`,
+  como nas demais coleções operacionais.
+- **Remoção**: se a recusa for desmarcada numa revisão, o RDO sai da lista; `updatedSince` não
+  avisa a saída. Reconcilie com uma leitura completa periódica.
+
+O mesmo registro aparece no documento do RDO, na tabela **RECUSA DE SERVIÇO POR SEGURANÇA**,
+logo depois do DDS (sem recusa, a tabela não sai).

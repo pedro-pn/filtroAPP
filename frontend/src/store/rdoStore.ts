@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { EMPTY_SAFETY_REFUSAL, type SafetyRefusalForm } from '../utils/safetyRefusal';
 import type { StandbyReviewReceipt } from '../utils/standbyReceipt';
 
 interface RdoServiceDraft {
@@ -34,6 +35,8 @@ export interface RdoStoreState {
   internalStandby: boolean;
   internalStandbyDuration: string;
   internalStandbyMotivo: string;
+  // Serviço não realizado por recusa de segurança; aparece no RDO.
+  safetyRefusal: SafetyRefusalForm;
   noturnoStart: string;
   noturnoEnd: string;
   noturnoInterval: string;
@@ -53,6 +56,7 @@ export interface RdoStoreState {
   setHeaderField: <K extends keyof Pick<RdoStoreState, 'serviceOnly' | 'projectId' | 'reportDate' | 'workLocation' | 'arrivalTime' | 'departureTime' | 'lunchBreak' | 'standby' | 'noturno' | 'standbyDuration' | 'standbyMotivo' | 'internalStandby' | 'internalStandbyDuration' | 'internalStandbyMotivo' | 'noturnoStart' | 'noturnoEnd' | 'noturnoInterval' | 'ddsDay' | 'ddsDayStart' | 'ddsDayEnd' | 'ddsNight' | 'ddsNightStart' | 'ddsNightEnd' | 'overtimeReason' | 'workforceJustification' | 'dailyDescription'>>(field: K, value: RdoStoreState[K]) => void;
   setCollaborators: (ids: string[]) => void;
   setNightCollaborators: (ids: string[]) => void;
+  setSafetyRefusal: (safetyRefusal: SafetyRefusalForm) => void;
   addDdsTheme: (shift: 'day' | 'night', theme: DdsThemeSnapshot) => void;
   removeDdsTheme: (shift: 'day' | 'night', id: string) => void;
   setGeneralUploads: (uploads: unknown[]) => void;
@@ -84,6 +88,7 @@ const initialState = {
   internalStandby: false,
   internalStandbyDuration: '',
   internalStandbyMotivo: '',
+  safetyRefusal: EMPTY_SAFETY_REFUSAL,
   noturnoStart: '',
   noturnoEnd: '',
   noturnoInterval: '01:00:00',
@@ -112,6 +117,7 @@ export const useRdoStore = create<RdoStoreState>(set => ({
   setHeaderField: (field, value) => set(state => ({ ...state, [field]: value })),
   setCollaborators: collaboratorIds => set({ collaboratorIds }),
   setNightCollaborators: nightCollaboratorIds => set({ nightCollaboratorIds }),
+  setSafetyRefusal: safetyRefusal => set({ safetyRefusal }),
   addDdsTheme: (shift, theme) =>
     set(state => {
       const key = shift === 'day' ? 'ddsDayThemes' : 'ddsNightThemes';

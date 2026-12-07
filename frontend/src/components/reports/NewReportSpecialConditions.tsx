@@ -1,10 +1,11 @@
 import { useState } from 'react';
 
 import type { DdsTheme } from '../../api/ddsThemes';
-import type { RdoStoreState } from '../../store/rdoStore';
+import { useRdoStore, type RdoStoreState } from '../../store/rdoStore';
 import type { Collaborator } from '../../types/domain';
 import { AdequarAnotacaoButton } from '../anotacoes/AdequarAnotacaoButton';
 import { Badge, Button, Card, Field, Input, Select, Switch } from '../ui/ds';
+import { SafetyRefusalFields } from './SafetyRefusalFields';
 
 interface NewReportSpecialConditionsProps {
   collaborators: Collaborator[];
@@ -302,6 +303,18 @@ export function NewReportSpecialConditions({
           {renderDdsFields('night')}
         </div>
       ) : null}
+      <NewReportSafetyRefusal collaborators={collaborators} invalidTarget={invalidTarget} />
     </Card>
   );
+}
+
+// Lê o store direto: quem recusou sai da equipe do dia (diurna + noturna, se houver).
+function NewReportSafetyRefusal({ collaborators, invalidTarget }: { collaborators: Collaborator[]; invalidTarget: string | null }) {
+  const value = useRdoStore(state => state.safetyRefusal);
+  const setSafetyRefusal = useRdoStore(state => state.setSafetyRefusal);
+  const dayIds = useRdoStore(state => state.collaboratorIds);
+  const noturno = useRdoStore(state => state.noturno);
+  const nightIds = useRdoStore(state => state.nightCollaboratorIds);
+  return <SafetyRefusalFields value={value} collaborators={collaborators} teamIds={noturno ? [...dayIds, ...nightIds] : dayIds}
+    invalidTarget={invalidTarget} onChange={setSafetyRefusal} />;
 }

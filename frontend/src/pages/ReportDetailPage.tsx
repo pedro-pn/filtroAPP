@@ -20,12 +20,15 @@ import { DdsCustomThemeReviewAlert } from '../components/reports/DdsCustomThemeR
 import { useConfirmDialog } from '../components/ui/useConfirmDialog';
 import { PhotoCaptureNovelty } from '../components/reports/PhotoCaptureNovelty';
 import { ReportDdsSummarySection } from '../components/reports/ReportDdsSummarySection';
+import { ReportSafetyRefusalSummarySection } from '../components/reports/ReportSafetyRefusalSummarySection';
+import { SafetyRefusalFields } from '../components/reports/SafetyRefusalFields';
 import { ReportDetailActions } from '../components/reports/ReportDetailActions';
 import { ReportReissueDialog } from '../components/reports/ReportReissueDialog';
 import { canRegenerateReport, reportRegenerationMessage } from '../utils/reportRegeneration';
 import { AppIcon } from '../components/icons/AppIcon';
 import {
   buildManualReportOperationalData,
+  ddsIncompleteMessage,
   validateManualReportOperationalFields
 } from '../components/reports/manualReportOperationalData';
 import { ServiceCollaboratorsBlock, ServiceFields } from '../components/reports/ServiceFields';
@@ -85,6 +88,7 @@ import { AdequarAnotacaoButton } from '../components/anotacoes/AdequarAnotacaoBu
 import { ReportDateWarning } from '../components/reports/ReportDateWarning';
 import { reportDateDescribedBy } from '../utils/reportDateWarning';
 import { readStandbyReviewReceipt, type StandbyReviewReceipt } from '../utils/standbyReceipt';
+import { revealSafetyRefusalTarget, safetyRefusalFormIssue, safetyRefusalFromSpecialConditions, safetyRefusalSpecialConditions, type SafetyRefusalForm } from '../utils/safetyRefusal';
 import { INTERNAL_STANDBY_INCOMPLETE, internalStandbyFromSpecialConditions, internalStandbyIncomplete, internalStandbySpecialConditions, pickInternalStandby, type InternalStandbyForm } from '../utils/internalStandby';
 
 const serviceTypeModalOptions = [
@@ -120,6 +124,7 @@ interface RdoFormState extends InternalStandbyForm {
   standbyDuration: string;
   standbyMotivo: string;
   standbySuggestionReview: StandbyReviewReceipt | null;
+  safetyRefusal: SafetyRefusalForm;
   noturno: boolean;
   noturnoStart: string;
   noturnoEnd: string;
@@ -310,6 +315,7 @@ function reportToForm(report: ReportSummary): RdoFormState {
     standbyMotivo: getString(standbyDetails.motivo),
     standbySuggestionReview: readStandbyReviewReceipt(specialConditions.standbySuggestionReview),
     ...internalStandbyFromSpecialConditions(specialConditions),
+    safetyRefusal: safetyRefusalFromSpecialConditions(specialConditions),
     noturno: Boolean(specialConditions.noturno || noturnoDetails.enabled || nightCollaboratorIds.length),
     noturnoStart: getString(noturnoDetails.inicio),
     noturnoEnd: getString(noturnoDetails.termino),
@@ -414,6 +420,7 @@ function buildPayload(
             motivo: form.standbyMotivo
           },
           ...internalStandbySpecialConditions(form),
+          ...(report.reportType === 'RDO' && !manualReport && !serviceReportMode ? safetyRefusalSpecialConditions(form.safetyRefusal) : {}),
           generalUploads: form.generalUploads,
           overtimeAccepted,
           noturnoDetails: {
@@ -474,6 +481,7 @@ function ManagerRdoEditor({ report }: { report: ReportSummary }) {
   const currentReportIdRef = useRef(report.id);
   const derivedDeletionResolverRef = useRef<((deleteReports: boolean | null) => void) | null>(null);
   const readOnly = report.status === 'SIGNED';
+  const [refusalInvalidTarget, setRefusalInvalidTarget] = useState<string | null>(null);
   const serviceOnly = isServiceOnlyReport(report);
   const derivedServiceReport = isDerivedServiceReport(report);
   const serviceReportMode = serviceOnly || derivedServiceReport;
@@ -856,24 +864,11 @@ function ManagerRdoEditor({ report }: { report: ReportSummary }) {
     }
     setInvalidFinalizationServiceId(null);
     if (!validateSequence()) return false;
-    if (showDdsFields) {
-      if (form.ddsDay && (!form.ddsDayStart.trim() || !form.ddsDayEnd.trim())) {
-        showToast('Informe início e término do DDS.', 'error');
-        return false;
-      }
-      if (form.ddsDay && !form.ddsDayThemes.length) {
-        showToast('Adicione ao menos um tema do DDS.', 'error');
-        return false;
-      }
-      if (form.noturno && form.ddsNight && (!form.ddsNightStart.trim() || !form.ddsNightEnd.trim())) {
-        showToast('Informe início e término do DDS noturno.', 'error');
-        return false;
-      }
-      if (form.noturno && form.ddsNight && !form.ddsNightThemes.length) {
-        showToast('Adicione ao menos um tema do DDS noturno.', 'error');
-        return false;
-      }
-    }
+    const ddsMessage = showDdsFields ? ddsIncompleteMessage(form) : null;
+    if (ddsMessage) { showToast(ddsMessage, 'error'); return false; }
+    const refusalIssue = showDdsFields ? safetyRefusalFormIssue(form.safetyRefusal, form.collaboratorIds, form.noturno ? form.nightCollaboratorIds : []) : null;
+    setRefusalInvalidTarget(refusalIssue?.target || null);
+    if (refusalIssue) { showToast(refusalIssue.message, 'error'); revealSafetyRefusalTarget(refusalIssue.target); return false; }
     if (internalStandbyIncomplete(form)) { showToast(INTERNAL_STANDBY_INCOMPLETE, 'error'); return false; }
 
     const { navigateAfter = false, showSuccess = true } = options;
@@ -1109,6 +1104,11 @@ function ManagerRdoEditor({ report }: { report: ReportSummary }) {
             }
             onChange={updateManualOperationalFields}
           />
+          {operationalMode === 'full' && showDdsFields ? (
+            <SafetyRefusalFields value={form.safetyRefusal} collaborators={collaborators} invalidTarget={refusalInvalidTarget} disabled={readOnly}
+              teamIds={form.noturno ? [...form.collaboratorIds, ...form.nightCollaboratorIds] : form.collaboratorIds}
+              onChange={safetyRefusal => setForm(current => ({ ...current, safetyRefusal }))} />
+          ) : null}
         </Card>
       ) : null}
 
@@ -1842,6 +1842,7 @@ function ReportSummaryView({ report }: { report: ReportSummary }) {
       </Card>
 
       <ReportDdsSummarySection blocks={ddsBlocks} />
+      <ReportSafetyRefusalSummarySection specialConditions={specialConditions} />
 
       {(report.services?.length ?? 0) > 0 ? (
         <Card className="rdo-report-detail-card" padding="md" title={TEXT.services}>

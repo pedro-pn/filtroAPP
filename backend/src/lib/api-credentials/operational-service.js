@@ -33,10 +33,12 @@ export function prepareOperationalQuery(operationId, input, context) {
   if (resource.model === 'Report') {
     const allStates = context.scopes.has('rdo.relatorios.todos.read');
     if (query.status && !allStates) throw new IntegrationApiError(403, 'INSUFFICIENT_SCOPE', 'O filtro de status exige rdo.relatorios.todos.read.');
+    const allStatesWhere = { status: { in: ['PENDING', 'RETURNED', 'APPROVED', 'SIGNED'] }, deletedAt: null, project: { deletedAt: null } };
+    // reportFilter recorta a coleção (ex.: só RDOs com recusa) e vale também com todos os estados.
     if (allStates) resource = { ...resource,
       fields: { ...resource.fields, ...resource.conditionalFields },
-      select: { ...resource.select, ...Object.fromEntries(Object.keys(resource.conditionalFields).map(field => [field, true])) },
-      where: { status: { in: ['PENDING', 'RETURNED', 'APPROVED', 'SIGNED'] }, deletedAt: null, project: { deletedAt: null } }
+      select: { ...resource.select, ...Object.fromEntries(Object.keys(resource.conditionalFields || {}).map(field => [field, true])) },
+      where: resource.reportFilter ? { AND: [allStatesWhere, resource.reportFilter] } : allStatesWhere
     };
   }
   for (const [scope, extra] of Object.entries(resource.scopedFields || {})) {

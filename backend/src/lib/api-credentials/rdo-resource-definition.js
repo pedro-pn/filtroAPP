@@ -65,6 +65,16 @@ export const RDO_SERVICE_DATA_SCHEMA = closedObject({
 });
 
 export const RDO_REPORT_DERIVED_FIELDS = Object.freeze({ reportNumber: 'string?', projectCode: 'string', projectName: 'string' });
+
+// Recusas de serviço por segurança: RDOs com a marcação ligada em specialConditions.
+export const RDO_SAFETY_REFUSAL_REPORT_FILTER = Object.freeze({ reportType: 'RDO', specialConditions: { path: ['safetyRefusal'], equals: true } });
+export const RDO_SAFETY_REFUSALS_SCHEMA = { type: 'array', items: closedObject({
+  id: { type: 'string' },
+  serviceType: { type: 'string', description: 'limpeza, pressao, flushing, filtragem, mecanica, inibicao ou outro; tratar valor desconhecido como outro.' },
+  serviceName: { type: 'string' },
+  reason: { type: 'string' },
+  collaborators: { type: ['array', 'null'], items: closedObject({ id: nullableText, name: nullableText }), description: 'Preenchido somente com a permissão rdo.equipe.read; quem recusou, como registrado no relatório.' }
+}) };
 export const RDO_SERVICE_DERIVED_FIELDS = Object.freeze({
   reportNumber: 'string?', reportSequenceNumber: 'integer?', reportType: 'string', reportDate: 'datetime',
   projectId: 'string', projectCode: 'string', projectName: 'string',

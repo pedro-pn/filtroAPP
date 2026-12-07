@@ -1,0 +1,52 @@
+.safety-refusal-list {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-4);
+}
+
+.safety-refusal-item {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.safety-refusal-item__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.safety-refusal-item .section-title {
+  margin: 0;
+}
+
+.safety-refusal-summary {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.safety-refusal-summary__item {
+  display: grid;
+  gap: var(--space-1);
+  padding-block-end: var(--space-3);
+  border-block-end: var(--border-width) solid var(--line);
+}
+
+.safety-refusal-summary__item:last-child {
+  padding-block-end: 0;
+  border-block-end: 0;
+}
+
+.safety-refusal-summary__reason {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

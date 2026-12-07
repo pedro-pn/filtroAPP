@@ -44,17 +44,36 @@ export function validateManualReportOperationalFields(
   if (options.reportType === 'RDO' && fields.standby && (!fields.standbyDuration.trim() || !fields.standbyMotivo.trim())) {
     return scopedMessage('Informe tempo total e motivo do stand-by', options.label);
   }
-  if (options.reportType === 'RDO' && fields.ddsDay && (!fields.ddsDayStart.trim() || !fields.ddsDayEnd.trim())) {
-    return scopedMessage('Informe início e término do DDS', options.label);
+  if (options.reportType === 'RDO') return ddsIncompleteMessage(fields, options.label);
+  return null;
+}
+
+interface DdsFields {
+  noturno: boolean;
+  ddsDay: boolean;
+  ddsDayStart: string;
+  ddsDayEnd: string;
+  ddsDayThemes: unknown[];
+  ddsNight: boolean;
+  ddsNightStart: string;
+  ddsNightEnd: string;
+  ddsNightThemes: unknown[];
+}
+
+// DDS ligado sem horário ou sem tema: mesma regra no envio manual e na edição do RDO.
+export function ddsIncompleteMessage(fields: DdsFields, label?: string) {
+  if (fields.ddsDay && (!fields.ddsDayStart.trim() || !fields.ddsDayEnd.trim())) {
+    return scopedMessage('Informe início e término do DDS', label);
   }
-  if (options.reportType === 'RDO' && fields.ddsDay && !fields.ddsDayThemes.length) {
-    return scopedMessage('Adicione ao menos um tema do DDS', options.label);
+  if (fields.ddsDay && !fields.ddsDayThemes.length) {
+    return scopedMessage('Adicione ao menos um tema do DDS', label);
   }
-  if (options.reportType === 'RDO' && fields.noturno && fields.ddsNight && (!fields.ddsNightStart.trim() || !fields.ddsNightEnd.trim())) {
-    return scopedMessage('Informe início e término do DDS noturno', options.label);
+  const night = fields.noturno && fields.ddsNight;
+  if (night && (!fields.ddsNightStart.trim() || !fields.ddsNightEnd.trim())) {
+    return scopedMessage('Informe início e término do DDS noturno', label);
   }
-  if (options.reportType === 'RDO' && fields.noturno && fields.ddsNight && !fields.ddsNightThemes.length) {
-    return scopedMessage('Adicione ao menos um tema do DDS noturno', options.label);
+  if (night && !fields.ddsNightThemes.length) {
+    return scopedMessage('Adicione ao menos um tema do DDS noturno', label);
   }
   return null;
 }

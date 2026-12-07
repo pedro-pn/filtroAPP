@@ -1,4 +1,5 @@
 import type { ReportDraft } from '../types/domain';
+import { safetyRefusalFromDraft } from './safetyRefusal';
 import { readStandbyReviewReceipt } from './standbyReceipt';
 
 export const SITE_RDO_DRAFT_FORM_PATH = '/relatorio/novo?tipo=obra';
@@ -71,6 +72,7 @@ export function reportDraftToRdoState(draft: ReportDraft) {
     internalStandby: asBoolean(payload.internalStandby),
     internalStandbyDuration: asString(payload.internalStandbyDuration),
     internalStandbyMotivo: asString(payload.internalStandbyMotivo),
+    safetyRefusal: safetyRefusalFromDraft(payload.safetyRefusal),
     noturno: asBoolean(payload.noturno),
     noturnoStart: asString(payload.noturnoStart),
     noturnoEnd: asString(payload.noturnoEnd),

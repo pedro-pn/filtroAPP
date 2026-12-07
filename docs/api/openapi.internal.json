@@ -51412,6 +51412,82 @@
                             "type": "null"
                           }
                         ]
+                      },
+                      "safetyRefusal": {
+                        "type": "boolean"
+                      },
+                      "safetyRefusals": {
+                        "maxItems": 100,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 100
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "serviceType": {
+                              "type": "string",
+                              "maxLength": 40
+                            },
+                            "serviceName": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 1000
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "collaborators": {
+                              "default": [],
+                              "maxItems": 500,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "maxLength": 100
+                                  },
+                                  "name": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "maxLength": 300
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "id"
+                                ],
+                                "additionalProperties": {}
+                              }
+                            },
+                            "reason": {
+                              "default": "",
+                              "type": "string",
+                              "maxLength": 20000
+                            }
+                          },
+                          "required": [
+                            "serviceType"
+                          ],
+                          "additionalProperties": {}
+                        }
                       }
                     },
                     "additionalProperties": {}
@@ -54378,6 +54454,82 @@
                             "type": "null"
                           }
                         ]
+                      },
+                      "safetyRefusal": {
+                        "type": "boolean"
+                      },
+                      "safetyRefusals": {
+                        "maxItems": 100,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 100
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "serviceType": {
+                              "type": "string",
+                              "maxLength": 40
+                            },
+                            "serviceName": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 1000
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "collaborators": {
+                              "default": [],
+                              "maxItems": 500,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "maxLength": 100
+                                  },
+                                  "name": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "maxLength": 300
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "id"
+                                ],
+                                "additionalProperties": {}
+                              }
+                            },
+                            "reason": {
+                              "default": "",
+                              "type": "string",
+                              "maxLength": 20000
+                            }
+                          },
+                          "required": [
+                            "serviceType"
+                          ],
+                          "additionalProperties": {}
+                        }
                       }
                     },
                     "additionalProperties": {}
@@ -59913,6 +60065,82 @@
                             "type": "null"
                           }
                         ]
+                      },
+                      "safetyRefusal": {
+                        "type": "boolean"
+                      },
+                      "safetyRefusals": {
+                        "maxItems": 100,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 100
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "serviceType": {
+                              "type": "string",
+                              "maxLength": 40
+                            },
+                            "serviceName": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 1000
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "collaborators": {
+                              "default": [],
+                              "maxItems": 500,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "maxLength": 100
+                                  },
+                                  "name": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "maxLength": 300
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "id"
+                                ],
+                                "additionalProperties": {}
+                              }
+                            },
+                            "reason": {
+                              "default": "",
+                              "type": "string",
+                              "maxLength": 20000
+                            }
+                          },
+                          "required": [
+                            "serviceType"
+                          ],
+                          "additionalProperties": {}
+                        }
                       }
                     },
                     "additionalProperties": {}
@@ -62879,6 +63107,82 @@
                             "type": "null"
                           }
                         ]
+                      },
+                      "safetyRefusal": {
+                        "type": "boolean"
+                      },
+                      "safetyRefusals": {
+                        "maxItems": 100,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 100
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "serviceType": {
+                              "type": "string",
+                              "maxLength": 40
+                            },
+                            "serviceName": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 1000
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "collaborators": {
+                              "default": [],
+                              "maxItems": 500,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "maxLength": 100
+                                  },
+                                  "name": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "maxLength": 300
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "id"
+                                ],
+                                "additionalProperties": {}
+                              }
+                            },
+                            "reason": {
+                              "default": "",
+                              "type": "string",
+                              "maxLength": 20000
+                            }
+                          },
+                          "required": [
+                            "serviceType"
+                          ],
+                          "additionalProperties": {}
+                        }
                       }
                     },
                     "additionalProperties": {}

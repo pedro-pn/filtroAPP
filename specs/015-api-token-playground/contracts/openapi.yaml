@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: FiltroApp - Administração e API de Integrações
-  version: "1.16.0"
+  version: "1.17.0"
   description: >-
     Contrato da gestão administrativa de credenciais, consultas externas e escritas
     contratadas (PrismaCRM no Efetivo, Qualidade e descarga para o Omni, eventos de RH
@@ -410,6 +410,7 @@ paths:
                     - operational.ReportVersion.list
                     - operational.ReportCollaborator.list
                     - operational.ReportService.list
+                    - operational.ReportSafetyRefusal.list
                     - operational.ReportAttachment.list
                     - operational.ReportSignature.list
                     - operational.ReportAuditLog.list
@@ -2019,6 +2020,45 @@ paths:
                       additionalProperties: false
                       required: ["id","createdAt","updatedAt","name","isActive"]
                       properties: {"id":{"type":"string"},"createdAt":{"type":"string","format":"date-time"},"updatedAt":{"type":"string","format":"date-time"},"name":{"type":"string"},"isActive":{"type":"boolean"}}
+                  page: { $ref: '#/components/schemas/IntegrationPageMeta' }
+                  generatedAt: { type: string, format: date-time }
+                  schemaVersion: { type: string, const: '1.0' }
+                  requestId: { type: string }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/InvalidIntegrationToken' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /integracoes/v1/rdo/recusas-seguranca:
+    get:
+      tags: [IntegrationOperational]
+      operationId: listIntegrationReportSafetyRefusals
+      summary: "Recusas de serviço por segurança"
+      description: "Um item por RDO com serviço não realizado por recusa de segurança; id é o do relatório. Cada recusa traz o serviço e o relato; quem recusou exige também rdo.equipe.read. Somente RDOs aprovados, ou também PENDING, RETURNED e SIGNED com rdo.relatorios.todos.read. Uma recusa removida tira o RDO da lista: reconciliar por leitura completa."
+      security: [{ IntegrationToken: [] }]
+      x-required-scopes: ["rdo.relatorios.read","rdo.recusas.read"]
+      x-optional-scopes: ["rdo.equipe.read","rdo.relatorios.todos.read"]
+      parameters: [{"$ref":"#/components/parameters/IntegrationLimit"},{"$ref":"#/components/parameters/IntegrationCursor"},{"name":"updatedSince","in":"query","schema":{"type":"string","format":"date-time"}},{"name":"snapshotAt","in":"query","schema":{"type":"string","format":"date-time"}},{"name":"projectId","in":"query","schema":{"type":"string","minLength":1,"maxLength":100},"description":"Identificador interno mantido para compatibilidade; nao combine com projectCode."},{"name":"projectCode","in":"query","schema":{"type":"string","minLength":1,"maxLength":100},"description":"Codigo cadastrado do projeto, tratado como texto e com zeros a esquerda preservados; nao combine com projectId."}]
+      responses:
+        '200':
+          description: Página por updatedAt, id. Snapshot é teto temporal, não uma transação entre páginas.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items, page, generatedAt, schemaVersion, requestId]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: ["id","createdAt","updatedAt","projectId","reportType","sequenceNumber","status","reportDate","reportNumber","projectCode","projectName","safetyRefusals"]
+                      properties: {"id":{"type":"string"},"createdAt":{"type":"string","format":"date-time"},"updatedAt":{"type":"string","format":"date-time"},"projectId":{"type":"string"},"reportType":{"type":"string"},"sequenceNumber":{"type":["integer","null"]},"status":{"type":"string"},"reportDate":{"type":"string","format":"date-time"},"reportNumber":{"type":["string","null"]},"projectCode":{"type":"string"},"projectName":{"type":"string"},"safetyRefusals":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["id","serviceType","serviceName","reason","collaborators"],"properties":{"id":{"type":"string"},"serviceType":{"type":"string","description":"limpeza, pressao, flushing, filtragem, mecanica, inibicao ou outro; tratar valor desconhecido como outro."},"serviceName":{"type":"string"},"reason":{"type":"string"},"collaborators":{"type":["array","null"],"items":{"type":"object","additionalProperties":false,"required":["id","name"],"properties":{"id":{"type":["string","null"]},"name":{"type":["string","null"]}}},"description":"Preenchido somente com a permissão rdo.equipe.read; quem recusou, como registrado no relatório."}}}}}
                   page: { $ref: '#/components/schemas/IntegrationPageMeta' }
                   generatedAt: { type: string, format: date-time }
                   schemaVersion: { type: string, const: '1.0' }
