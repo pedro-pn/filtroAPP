@@ -16,14 +16,28 @@ function sourceFiles(directory) {
   });
 }
 
-// O padrão do app para alternância sim/não é o Switch do design system (standby, turno noturno...).
-// A alternância antiga (.tog / .tog-sl / .tog-row) saiu do app e não deve voltar.
+// Toda alternância sim/não usa o Switch do design system, com o visual padrão do app (o da antiga
+// alternância de standby e turno noturno). A marcação antiga (.tog / .tog-sl / .tog-row) não deve voltar.
 test('nenhuma tela usa a alternância antiga (.tog)', () => {
   const offenders = sourceFiles(path.join(root, 'src')).flatMap(file => {
     const text = fs.readFileSync(file, 'utf8');
     return /className="tog\b|\btog-(sl|row|lbl)\b|\.tog\b/.test(text) ? [path.relative(root, file)] : [];
   });
   assert.deepEqual(offenders, []);
+});
+
+test('Switch tem o visual padrão do app: trilho cinza preenchido sem contorno, 40 × 22, verde quando ligado', () => {
+  const css = fs.readFileSync(path.join(root, 'src/components/ui/ds/form.css'), 'utf8');
+  const track = /:where\(\.fv-ds, \[data-fv-ds\]\) \.fv-switch__track \{([^}]*)\}/.exec(css)?.[1] || '';
+  assert.match(track, /--fv-switch-width: var\(--space-10\)/);
+  assert.match(track, /--fv-switch-thumb-size: var\(--space-4\)/);
+  assert.match(track, /height: calc\(var\(--fv-switch-thumb-size\) \+ 2 \* var\(--fv-switch-inset\)\)/);
+  assert.match(track, /background: var\(--line-strong\)/);
+  assert.doesNotMatch(track, /\bborder:/);
+  const thumb = /:where\(\.fv-ds, \[data-fv-ds\]\) \.fv-switch__thumb \{([^}]*)\}/.exec(css)?.[1] || '';
+  assert.match(thumb, /background: var\(--on-brand\)/);
+  assert.doesNotMatch(thumb, /box-shadow/);
+  assert.match(css, /input:checked\s*\+ \.fv-switch__track \{\s*background: var\(--brand\);\s*\}/);
 });
 
 test('edição do RDO e upload manual usam o Switch nas condições especiais, como o formulário novo', () => {

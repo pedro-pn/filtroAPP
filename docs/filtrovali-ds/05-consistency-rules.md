@@ -51,11 +51,13 @@ raiz da entropia do `base.css` atual (151 cores, ~102 cards, 70 `!important`, 23
 15. **Não aplique `.fv-ds` em `#root`** enquanto alguma tela ainda depender do CSS legado.
 16. **Não use `dark:` para repetir cores semânticas.** O componente consome o mesmo token;
     a classe `.dark` troca o valor na raiz.
-17. **Não monte alternância sim/não à mão.** O padrão do app é o `Switch` do DS (o mesmo de
-    standby e turno noturno no RDO), com `description` quando a pergunta precisa de contexto.
-    Em célula de tabela ou lista cujo cabeçalho já nomeia a coluna, use `hideLabel` (o rótulo
-    continua para leitores de tela). A alternância antiga (`.tog`/`.tog-sl`/`.tog-row`) foi
-    removida em 07/12/2026 e o teste `toggle-switch-standard` impede que volte.
+17. **Não monte alternância sim/não à mão.** Use sempre o `Switch` do DS, com `description`
+    quando a pergunta precisa de contexto. O visual é o padrão do app, o das perguntas de
+    standby e turno noturno no RDO: trilho cinza preenchido, sem contorno, 40 × 22 px, bolinha
+    branca de 16 px, verde quando ligado. Em célula de tabela ou lista cujo cabeçalho já nomeia
+    a coluna, use `hideLabel` (o rótulo continua para leitores de tela). A marcação antiga
+    (`.tog`/`.tog-sl`/`.tog-row`) foi removida em 07/12/2026; o teste `toggle-switch-standard`
+    trava a marcação e o visual.
 
 ## Governança
 
