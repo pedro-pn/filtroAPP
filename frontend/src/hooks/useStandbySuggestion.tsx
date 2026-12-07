@@ -2,9 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { analyzeStandby, fetchStandbyAnalysisConfig } from '../api/standbyAnalysis';
 import { StandbySuggestionDialog, StandbySuggestionReview, type StandbyReviewResult } from '../components/reports/StandbySuggestionReview';
+import { useToast } from '../components/ui/ToastContext';
 import { useDebouncedValue } from './useDebouncedValue';
 import {
   standbyAnalysisRequest,
+  standbySuggestionWithoutTime,
   suggestStandby,
   suggestStandbyFromAnalysis,
   type StandbyAnalysisPause,
@@ -18,6 +20,8 @@ import {
 const ANALYSIS_DELAY_MS = 2000;
 // Ao enviar, não segura o relatório indefinidamente: passado este tempo, usa a identificação local.
 const SUBMIT_TIMEOUT_MS = 20000;
+const WITHOUT_TIME_NOTICE = 'Possível pausa nas anotações, sem horário ou duração. O relatório segue sem standby; o revisor verá a sugestão.';
+const WITHOUT_TIME_REVIEWER_NOTICE = 'Possível pausa nas anotações, sem horário ou duração. Se houve standby, informe o tempo em Condições especiais.';
 const CONFIG_KEY = ['standby-analysis-config'] as const;
 const analysisQueryKey = (requestKey: string) => ['standby-analysis', requestKey] as const;
 const analysisQuery = (request: StandbyAnalysisRequest, requestKey: string) => ({
@@ -48,6 +52,7 @@ export function useStandbySuggestion({ input, scope, enabled, disabled = false, 
   onApply: (fields: StandbyFields) => void;
 }) {
   const queryClient = useQueryClient();
+  const showToast = useToast();
   const config = useQuery({ queryKey: CONFIG_KEY, queryFn: fetchStandbyAnalysisConfig, enabled, staleTime: 10 * 60 * 1000, retry: false });
   const aiAvailable = Boolean(config.data?.disponivel);
   const request = enabled ? standbyAnalysisRequest(input) : null;
@@ -124,6 +129,12 @@ export function useStandbySuggestion({ input, scope, enabled, disabled = false, 
     }
     const currentKey = current ? `${scope}:${current.key}` : '';
     if (!current || currentKey === acknowledgedKey) return 'skip';
+    // Sem horário nem duração não há conta a conferir: só avisa e segue o envio, sem preencher o standby.
+    if (standbySuggestionWithoutTime(current)) {
+      setAcknowledgedKey(currentKey);
+      showToast(reviewer ? WITHOUT_TIME_REVIEWER_NOTICE : WITHOUT_TIME_NOTICE, 'info');
+      return 'skip';
+    }
     const reviewed = current;
     setOpen({ suggestion: reviewed, key: currentKey, mode: 'submit' });
     return new Promise(resolvePromise => { resolver.current = resolvePromise; });

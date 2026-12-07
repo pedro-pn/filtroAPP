@@ -4,14 +4,38 @@
   gap: var(--space-4);
 }
 
+/* Como no turno noturno, os campos ficam direto no painel; várias recusas são separadas por uma linha. */
 .safety-refusal-item {
   display: grid;
   min-width: 0;
-  gap: var(--space-3);
-  padding: var(--space-3);
-  border: var(--border-width) solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
+  gap: var(--space-4);
+}
+
+.safety-refusal-item + .safety-refusal-item {
+  padding-block-start: var(--space-4);
+  border-block-start: var(--border-width) solid var(--line);
+}
+
+.safety-refusal-item__people {
+  min-width: 0;
+}
+
+.safety-refusal-item__people > .section-title {
+  margin-block-end: var(--space-2);
+}
+
+/* Edição do relatório: mesma alternância e campos antigos das demais condições especiais. */
+.safety-refusal-list--legacy .field-group {
+  margin: 0;
+}
+
+.safety-refusal-list--legacy .field-group textarea {
+  width: 100%;
+}
+
+.safety-refusal-list--legacy .colab-tag.safety-refusal-person--outside {
+  background: var(--danger-bg);
+  color: var(--danger);
 }
 
 .safety-refusal-item__header {

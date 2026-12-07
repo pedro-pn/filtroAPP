@@ -477,6 +477,38 @@ test('sugestão de standby pela IA: queda de energia, atualização ao editar a 
     });
 });
 
+test('sugestão de standby no celular: diálogo compacto e pausa sem horário só avisa no envio', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const timed = 'Equipe parada das 14:00 às 16:00 aguardando liberação da PT.';
+  const requests = await mockApp(page, { ...report, dailyDescription: timed });
+  await page.goto('/rdo/gestor/relatorio/report-1');
+  const banner = page.locator('.standby-suggestion');
+  await banner.getByRole('button', { name: 'Revisar sugestão', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Revisar sugestão de standby', exact: true });
+  await expect(dialog.getByLabel('Tempo total das pausas', { exact: true })).toHaveValue('02:00');
+  // Não ocupa a tela inteira: sobra margem nas laterais e em cima.
+  const box = await dialog.boundingBox();
+  expect(box).not.toBeNull();
+  expect(box!.x).toBeGreaterThanOrEqual(8);
+  expect(box!.y).toBeGreaterThanOrEqual(8);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(390 - 8);
+  expect(box!.y + box!.height).toBeLessThanOrEqual(844 - 8);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await dialog.getByRole('button', { name: 'Voltar ao relatório', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+
+  // Pausa sem horário nem duração: o envio segue com um aviso, sem abrir o diálogo e sem preencher o standby.
+  const untimed = 'Equipe parada aguardando liberação da PT.';
+  await page.locator('#rdo-description').fill(untimed);
+  await expect(banner).toContainText('sem tempo definido');
+  await page.getByRole('button', { name: 'Salvar', exact: true }).click();
+  await expect(page.getByText('Possível pausa nas anotações, sem horário ou duração. Se houve standby, informe o tempo em Condições especiais.', { exact: true })).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  await expect
+    .poll(() => requests.find((request) => request.path === '/api/rdo/reports/report-1')?.body)
+    .toMatchObject({ dailyDescription: untimed, specialConditions: { standby: false } });
+});
+
 test('etapa Serviços oferece continuar os serviços em andamento ou iniciar outro', async ({ page }) => {
   const previous = { ...report, id: 'report-0', reportDate: '2026-10-01', sequenceNumber: 7,
     createdAt: '2026-10-01T12:00:00Z', status: 'APPROVED',

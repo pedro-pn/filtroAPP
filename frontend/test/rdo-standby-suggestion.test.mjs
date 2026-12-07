@@ -9,10 +9,11 @@ let reviewedStandbyFields;
 let readStandbyReviewReceipt;
 let suggestStandbyFromAnalysis;
 let standbyAnalysisRequest;
+let standbySuggestionWithoutTime;
 before(async () => {
   server = await createServer({ configFile: false, root: new URL('..', import.meta.url).pathname,
     server: { middlewareMode: true, hmr: false }, optimizeDeps: { noDiscovery: true }, appType: 'custom' });
-  ({ suggestStandby, standbyMinutesAfterBreaks, reviewedStandbyFields, readStandbyReviewReceipt, suggestStandbyFromAnalysis, standbyAnalysisRequest } = await server.ssrLoadModule('/src/utils/standbySuggestion.ts'));
+  ({ suggestStandby, standbyMinutesAfterBreaks, reviewedStandbyFields, readStandbyReviewReceipt, suggestStandbyFromAnalysis, standbyAnalysisRequest, standbySuggestionWithoutTime } = await server.ssrLoadModule('/src/utils/standbySuggestion.ts'));
 });
 after(async () => { await server?.close(); });
 
@@ -577,4 +578,64 @@ test('recibo v1 de anotação com pausa sem tempo continua reconhecido (chave ca
     standbySuggestionReview: { version: 1, sourceKey: '665518404c838905', standby: true, totalMinutes: 180, deductedBreakMinutes: 0, internalMinutes: 0 }
   });
   assert.equal(suggestStandby(input), null);
+});
+
+// --- Pausa sem horário nem duração: no envio vira só um aviso, sem abrir o diálogo ---
+
+test('pausa sem horário nem duração é só aviso; com algum tempo, desatualizada ou para remover, abre o diálogo', () => {
+  assert.equal(standbySuggestionWithoutTime(suggestStandby(report('Equipe parada aguardando liberação. Depois parados aguardando material.'))), true);
+  assert.equal(standbySuggestionWithoutTime(suggestStandbyFromAnalysis(report('Atividades paralisadas preventivamente.'),
+    [pause({ trecho: 'Atividades paralisadas preventivamente', tempoIncerto: true, responsabilidade: 'cliente' })])), true);
+  // Qualquer trecho com tempo (inclusive total parcial ou horários que não fecham) segue para a conferência no diálogo.
+  assert.equal(standbySuggestionWithoutTime(suggestStandby(report('Equipe parada das 08:00 às 10:00 aguardando liberação.'))), false);
+  assert.equal(standbySuggestionWithoutTime(suggestStandby(report('Equipe parada das 08:00 às 10:00 aguardando liberação. Depois parados aguardando material.'))), false);
+  assert.equal(standbySuggestionWithoutTime(suggestStandby(report('Parada das 08:00 às 09:00. Depois parados por 30 minutos.'))), false);
+  // Standby aplicado por uma sugestão anterior: a anotação sem tempo ou sem pausa ainda pede revisão no diálogo.
+  const input = report('Equipe parada das 08:00 às 10:00 aguardando liberação.');
+  const applied = suggestStandby(input);
+  const fields = reviewedStandbyFields(applied, applied.duration, applied.reason, 0, 'client');
+  const stale = suggestStandby({ ...input, ...fields, dailyDescription: 'Equipe parada aguardando liberação.' });
+  assert.equal(stale.stale, true);
+  assert.equal(standbySuggestionWithoutTime(stale), false);
+  const clear = suggestStandby({ ...input, ...fields, dailyDescription: 'Serviço executado normalmente.' });
+  assert.equal(clear.clears, true);
+  assert.equal(standbySuggestionWithoutTime(clear), false);
+});
+
+// --- Revisão feita continua valendo enquanto as anotações e a jornada forem as revisadas ---
+
+test('recibo antigo (sem impressão do texto): nova análise da IA vazia ou diferente não reabre nem propõe remover o standby', () => {
+  // Caso real (2026-12-07): turno 22:00–08:00, anotação "stand by"; o colaborador informou 09:00 sobre a pausa sem tempo.
+  const input = report('stand by', { arrivalTime: '22:00', departureTime: '08:00', lunchBreak: '01:00:00' });
+  const reviewed = suggestStandby(input);
+  assert.equal(reviewed.totalMinutes, null);
+  const { textKey: _ignored, ...legacyReceipt } = reviewedStandbyFields(reviewed, '09:00', 'Stand by.', 0, 'client').standbySuggestionReview;
+  const saved = { ...input, standby: true, standbyDuration: '09:00', standbyMotivo: 'Stand by.', standbySuggestionReview: legacyReceipt };
+  assert.equal(suggestStandbyFromAnalysis(saved, []), null, 'resposta vazia da IA não propõe remover');
+  assert.equal(suggestStandbyFromAnalysis(saved, [pause({ trecho: 'stand by', diaInteiro: true })]), null, 'IA lendo o dia inteiro não reabre');
+  assert.equal(suggestStandby(saved), null);
+  // Com a anotação realmente sem pausa, a remoção continua sendo proposta.
+  const clear = suggestStandbyFromAnalysis({ ...saved, dailyDescription: 'Serviço executado normalmente.' }, []);
+  assert.equal(clear.clears, true);
+});
+
+test('recibo novo guarda a impressão do texto: mesma anotação não reabre; mudar horário ou jornada reabre', () => {
+  const input = report('Houve queda de energia às 22h57, com restabelecimento às 02h05.', { arrivalTime: '22:00', departureTime: '08:00' });
+  const energia = pause({ trecho: 'Houve queda de energia às 22h57, com restabelecimento às 02h05', inicio: '22:57', fim: '02:05', responsabilidade: 'cliente' });
+  const suggestion = suggestStandbyFromAnalysis(input, [energia]);
+  const fields = reviewedStandbyFields(suggestion, suggestion.duration, suggestion.reason, 0, 'client');
+  assert.match(fields.standbySuggestionReview.textKey, /^[0-9a-f]{16}$/);
+  assert.ok(readStandbyReviewReceipt(fields.standbySuggestionReview));
+  const saved = { ...input, ...fields };
+  // A IA, analisando de novo o mesmo texto, devolve outra leitura (ou nada): a revisão feita continua valendo.
+  assert.equal(suggestStandbyFromAnalysis(saved, [{ ...energia, inicio: null, fim: null, tempoIncerto: true }]), null);
+  assert.equal(suggestStandbyFromAnalysis(saved, []), null);
+  // Mudou o horário na anotação: reabre com a nova conta.
+  const edited = suggestStandbyFromAnalysis({ ...saved, dailyDescription: 'Houve queda de energia às 22h57, com restabelecimento às 01h05.' },
+    [{ ...energia, trecho: 'Houve queda de energia às 22h57, com restabelecimento às 01h05', fim: '01:05' }]);
+  assert.equal(edited.stale, true);
+  assert.equal(edited.totalMinutes, 128);
+  // Mudou só a jornada: também reabre.
+  assert.equal(suggestStandbyFromAnalysis({ ...saved, departureTime: '07:00' }, [energia]).stale, true);
+  assert.equal(readStandbyReviewReceipt({ ...fields.standbySuggestionReview, textKey: 'não é hex' }), null);
 });

@@ -172,6 +172,11 @@ o desconto do intervalo e limite da jornada.
 - **Total parcial:** se alguma pausa não tem tempo (ex.: "posteriormente… as atividades foram paralisadas", sem
   horário de retorno), o total sugerido soma só as pausas com horário ou duração e a revisão avisa para completar. O
   total só fica vazio quando nenhuma pausa tem tempo. Recibos v1 continuam conferidos pela regra antiga.
+- **Pausa sem horário nem duração (2026-12-07):** quando nenhum trecho tem tempo, enviar/salvar não abre a revisão:
+  aparece um balão sugerindo a pausa e o envio segue sem preencher o standby (o aviso no formulário continua com
+  "Revisar sugestão", e o revisor reencontra a sugestão se o standby ficar vazio). Standby desatualizado e a
+  sugestão de remover o standby continuam abrindo a revisão (`standbySuggestionWithoutTime`). No celular, a revisão é
+  um diálogo centralizado e compacto, não mais em tela cheia.
 - **Quando chama:** 2 s depois que as anotações ou a jornada param de mudar, e na hora de enviar/salvar (no máximo 20 s
   de espera; depois disso, ou com erro, vale a identificação local por palavras-chave). Mesmo conteúdo = mesmo
   resultado: cache de 30 min no backend (qualquer usuário) e cache da sessão no navegador.
@@ -187,6 +192,13 @@ o desconto do intervalo e limite da jornada.
   duração ou a jornada reabre, e se as anotações deixarem de citar pausas a sugestão passa a ser remover o standby
   aplicado antes. Standby alterado à mão depois da sugestão continua valendo como registro manual. Recibos da versão 1
   são conferidos pela chave antiga.
+- **Mesmo texto, nova análise (2026-12-07):** a IA pode extrair as pausas do mesmo texto de outro jeito quando analisa
+  de novo (o cache de 30 min é em memória e zera quando o backend reinicia). Caso real: RDO do turno 22:00–08:00
+  com a anotação "stand by", standby de 09:00 aplicado pelo colaborador; na aprovação, a nova análise veio vazia e
+  a revisão propôs remover o standby. Agora o recibo guarda também `textKey`, a impressão das anotações e da jornada
+  enviadas à IA: enquanto elas não mudam, a revisão vale, seja qual for a nova resposta. Recibos sem `textKey`
+  aceitam também a chave da identificação local. E remover o standby só é proposto quando as palavras-chave também
+  não acham pausa.
 - **Logs:** `{"evento":"standby_analisado","formato":…,"pausas":…,"tokensEntrada":…}` e
   `{"evento":"standby_analise_falhou","codigo":…,"status":…,"codigoOpenai":…,"param":…}`, sem o texto. No servidor:
   `docker compose -f docker-compose.prod.yml logs backend | grep standby_`.

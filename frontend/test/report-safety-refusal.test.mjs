@@ -89,6 +89,31 @@ test('campos: pergunta sempre visível; ao marcar, serviço, quem recusou (só d
   assert.doesNotMatch(readOnly, /Adicionar outra recusa|Remover recusa/);
 });
 
+test('edição do relatório: mesma alternância, rótulos e selects das demais condições especiais', async t => {
+  const { SafetyRefusalFields, EMPTY_SAFETY_REFUSAL } = await load(t);
+  const collaborators = [{ id: 'c1', name: 'Pessoa A' }, { id: 'c2', name: 'Pessoa B' }, { id: 'c3', name: 'Fora do dia' }];
+  const render = props => renderToStaticMarkup(createElement(SafetyRefusalFields, { collaborators, teamIds: ['c1', 'c2'], appearance: 'legacy', onChange() {}, ...props }));
+
+  const off = render({ value: EMPTY_SAFETY_REFUSAL });
+  assert.match(off, /class="tog-row"/);
+  assert.match(off, /<input type="checkbox" aria-label="Algum serviço deixou de ser feito por segurança\?"/);
+  assert.doesNotMatch(off, /fv-switch|rdo-condition-switch/);
+
+  const on = render({ value: { enabled: true, items: [item({ serviceType: 'outro', collaborators: [{ id: 'c1', name: 'Pessoa A' }, { id: 'c3', name: 'Fora do dia' }] }), item({ id: 'r2' })] },
+    invalidTarget: 'header:safetyRefusal:r1:reason' });
+  // Sem os componentes do design system (que destoavam do turno noturno ao lado) e sem cartão aninhado.
+  assert.doesNotMatch(on, /fv-select|fv-field|fv-textarea|fv-badge/);
+  assert.match(on, /<label for="rdo-refusal-r1-service">Serviço não realizado<\/label><select id="rdo-refusal-r1-service"/);
+  assert.match(on, /<label for="rdo-refusal-r1-name-control">Qual serviço\?<\/label>/);
+  assert.match(on, /class="colab-tag report-collaborator-tag safety-refusal-person--outside"><span>Fora do dia \(fora da equipe\)<\/span>/);
+  assert.match(on, /<select aria-label="Adicionar quem recusou \(recusa 1\)"[^>]*><option value=""[^>]*>Adicionar...<\/option><option value="c2">Pessoa B<\/option><\/select>/);
+  assert.match(on, /class="field-group field-invalid" data-invalid-target="header:safetyRefusal:r1:reason"><label for="rdo-refusal-r1-reason">O que ocorreu<\/label><textarea id="rdo-refusal-r1-reason" rows="4"[^>]*aria-invalid="true"/);
+  for (const text of ['Recusa 1', 'Recusa 2', 'Remover recusa 1', '+ Adicionar outra recusa', 'Qual risco foi identificado']) assert.ok(on.includes(text), text);
+
+  const readOnly = render({ value: { enabled: true, items: [item()] }, disabled: true });
+  assert.doesNotMatch(readOnly, /Adicionar outra recusa|Remover recusa|colab-tag__remove/);
+});
+
 test('resumo do relatório lista serviço, quem recusou e relato; some sem recusa', async t => {
   const { ReportSafetyRefusalSummarySection } = await load(t);
   const html = renderToStaticMarkup(createElement(ReportSafetyRefusalSummarySection, { specialConditions: {

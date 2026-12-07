@@ -1102,13 +1102,13 @@ function ManagerRdoEditor({ report }: { report: ReportSummary }) {
                 onLinkTheme={linkCustomDdsTheme}
               />
             }
+            specialConditionsExtra={operationalMode === 'full' && showDdsFields ? (
+              <SafetyRefusalFields value={form.safetyRefusal} collaborators={collaborators} invalidTarget={refusalInvalidTarget} disabled={readOnly} appearance="legacy"
+                teamIds={form.noturno ? [...form.collaboratorIds, ...form.nightCollaboratorIds] : form.collaboratorIds}
+                onChange={safetyRefusal => setForm(current => ({ ...current, safetyRefusal }))} />
+            ) : null}
             onChange={updateManualOperationalFields}
           />
-          {operationalMode === 'full' && showDdsFields ? (
-            <SafetyRefusalFields value={form.safetyRefusal} collaborators={collaborators} invalidTarget={refusalInvalidTarget} disabled={readOnly}
-              teamIds={form.noturno ? [...form.collaboratorIds, ...form.nightCollaboratorIds] : form.collaboratorIds}
-              onChange={safetyRefusal => setForm(current => ({ ...current, safetyRefusal }))} />
-          ) : null}
         </Card>
       ) : null}
 
