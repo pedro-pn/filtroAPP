@@ -64,7 +64,7 @@ export function SafetyRefusalFields({ value, collaborators, teamIds: teamIdList,
         </Field>
         {item.serviceType === 'outro' ? (
           <Field id={`rdo-refusal-${item.id}-name`} className={fieldClass('serviceName')} label="Qual serviço?" required optionalText={null} data-invalid-target={target('serviceName')}>
-            <Input value={item.serviceName} maxLength={SAFETY_REFUSAL_LIMITS.serviceName} invalid={invalid('serviceName')} disabled={disabled}
+            <Input id={`rdo-refusal-${item.id}-name-control`} value={item.serviceName} maxLength={SAFETY_REFUSAL_LIMITS.serviceName} invalid={invalid('serviceName')} disabled={disabled}
               placeholder="Ex.: içamento da bomba, trabalho em altura..." onChange={event => update(item.id, { serviceName: event.target.value })} />
           </Field>
         ) : null}
