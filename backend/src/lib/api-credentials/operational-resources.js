@@ -1,6 +1,6 @@
 import { resource, publishedReport } from './operational-resource-definition.js';
 import { EXTENDED_OPERATIONAL_RESOURCES } from './extended-operational-resources.js';
-import { RDO_PROJECT_SELECT, RDO_REPORT_DERIVED_FIELDS } from './rdo-resource-definition.js';
+import { RDO_PROJECT_SELECT, RDO_REPORT_DERIVED_FIELDS, RDO_SAFETY_REFUSAL_REPORT_FILTER, RDO_SAFETY_REFUSALS_SCHEMA } from './rdo-resource-definition.js';
 import { DELIVERY_B_RESOURCES } from './delivery-b-resources.js';
 import { OMNI_RESOURCES } from './omni-resources.js';
 import { MANAGEMENT_RESOURCES } from './management-resources.js';
@@ -53,7 +53,19 @@ export const BASE_OPERATIONAL_RESOURCES = Object.freeze([
   resource('StockCategory', '/estoque/categorias', 'estoque.itens.read', 'Categorias de estoque', 'stock', { type: 'string', name: 'string', isActive: 'boolean' })
 ]);
 
-export const OPERATIONAL_RESOURCES = Object.freeze([...BASE_OPERATIONAL_RESOURCES, ...EXTENDED_OPERATIONAL_RESOURCES, ...OMNI_RESOURCES, ...DELIVERY_B_RESOURCES, ...MANAGEMENT_RESOURCES]);
+// Fora de BASE: o filtro JSON em specialConditions tem teste próprio (report-safety-refusals-api).
+export const RDO_SAFETY_REFUSAL_RESOURCES = Object.freeze([
+  resource('Report', '/rdo/recusas-seguranca', 'rdo.recusas.read', 'Recusas de serviço por segurança', 'rdo',
+    { projectId: 'string', reportType: 'string', sequenceNumber: 'integer?', status: 'string', reportDate: 'datetime' }, {
+      operationId: 'operational.ReportSafetyRefusal.list', openApiOperationId: 'listIntegrationReportSafetyRefusals',
+      dependencies: ['rdo.relatorios.read'], projectPolicy: 'DIRECT', includesOperationalNotes: true,
+      where: { AND: [publishedReport, RDO_SAFETY_REFUSAL_REPORT_FILTER] }, reportFilter: RDO_SAFETY_REFUSAL_REPORT_FILTER,
+      derivedFields: { ...RDO_REPORT_DERIVED_FIELDS, safetyRefusals: 'array' }, fieldSchemas: { safetyRefusals: RDO_SAFETY_REFUSALS_SCHEMA },
+      select: { project: RDO_PROJECT_SELECT, specialConditions: true }, optionalScopes: ['rdo.equipe.read', 'rdo.relatorios.todos.read'],
+      projectNotice: 'Um item por RDO com serviço não realizado por recusa de segurança; id é o do relatório. Cada recusa traz o serviço e o relato; quem recusou exige também rdo.equipe.read. Somente RDOs aprovados, ou também PENDING, RETURNED e SIGNED com rdo.relatorios.todos.read. Uma recusa removida tira o RDO da lista: reconciliar por leitura completa.' })
+]);
+
+export const OPERATIONAL_RESOURCES = Object.freeze([...BASE_OPERATIONAL_RESOURCES, ...EXTENDED_OPERATIONAL_RESOURCES, ...RDO_SAFETY_REFUSAL_RESOURCES, ...OMNI_RESOURCES, ...DELIVERY_B_RESOURCES, ...MANAGEMENT_RESOURCES]);
 
 export function getOperationalResource(operationId) {
   return OPERATIONAL_RESOURCES.find(item => item.operationId === operationId) || null;

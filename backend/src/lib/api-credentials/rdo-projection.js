@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 
+import { readSafetyRefusals } from '../../../../shared/modules/rdo-safety-refusal.js';
 import { textFields, booleanFields, listFields, equipmentFields } from './rdo-resource-definition.js';
 
 function record(value) {
@@ -36,6 +37,21 @@ function reportNumber(report) {
 
 export function projectRdoReport(row) {
   return { ...row, reportNumber: reportNumber(row), projectCode: text(row.project?.code), projectName: text(row.project?.name) };
+}
+
+// Quem recusou é dado pessoal: só sai com rdo.equipe.read, como a equipe dos serviços.
+export function projectRdoSafetyRefusals(row, context = {}) {
+  const withTeam = context.scopes?.has('rdo.equipe.read');
+  return {
+    ...projectRdoReport(row),
+    safetyRefusals: readSafetyRefusals(row.specialConditions).map(item => ({
+      id: item.id,
+      serviceType: item.serviceType,
+      serviceName: item.serviceName,
+      reason: item.reason,
+      collaborators: withTeam ? item.collaborators.map(collaborator => ({ id: collaborator.id || null, name: collaborator.name || null })) : null
+    }))
+  };
 }
 
 function tubes(data) {

@@ -1,4 +1,4 @@
-import { enrichRdoServices, projectRdoReport, projectRdoService } from './rdo-projection.js';
+import { enrichRdoServices, projectRdoReport, projectRdoSafetyRefusals, projectRdoService } from './rdo-projection.js';
 import { enrichProjectPrismaMappings, projectOperationalProject, projectResponsible } from './project-projection.js';
 import { enrichEfetivoProjectStatuses } from './efetivo-project-status.js';
 import { enrichReportPdfMetadata, projectCorporateContact } from './report-pdf-projection.js';
@@ -13,6 +13,7 @@ const projections = {
   LogisticsUnloading: { serialize: projectUnloading },
   'operational.Project.list': { serialize: projectOperationalProject, enrichRows: enrichProjectPrismaMappings },
   'operational.ProjectResponsible.list': { serialize: projectResponsible },
+  'operational.ReportSafetyRefusal.list': { serialize: projectRdoSafetyRefusals },
   'efetivo.projects.status.list': { serialize: row => row.summary || {}, enrichRows: enrichEfetivoProjectStatuses },
   Report: { serialize: projectRdoReport, enrichRows: enrichReportPdfMetadata },
   Collaborator: { serialize: projectCorporateContact },

@@ -79,6 +79,7 @@ import { loadCorporateCalendar } from '../../lib/calendar/corporate-calendar.js'
 import { reportCollaboratorCreateManyData, resolveCollaboratorsByShift } from '../../lib/report-collaborators.js';
 import { buildReportSnapshot, stripAuthoritativeExecutionContext, stripInternalEditState } from '../../lib/reports/edit-snapshot.js';
 import { withoutInternalPause, withoutInternalPauseForRole } from '../../lib/reports/internal-pause.js';
+import { normalizeSafetyRefusals, safetyRefusalSpecialConditionsShape } from '../../lib/reports/safety-refusals.js';
 import {
   reportCollaboratorPrefillHandler,
   reportPlanningContextHandler
@@ -3034,7 +3035,8 @@ const serviceOnlyServiceSchema = serviceSchema.extend({
 
 const reportSpecialConditionsSchema = z.object({
   workLocation: z.string().trim().optional(),
-  workforceJustification: z.string().trim().max(2000).optional().nullable()
+  workforceJustification: z.string().trim().max(2000).optional().nullable(),
+  ...safetyRefusalSpecialConditionsShape
 }).passthrough();
 
 const schema = z.object({
@@ -6203,12 +6205,12 @@ defineRoute(router, rdoRoute('POST /', { summary: 'Criar um RDO', responses: { 2
       role: project.operator.jobRole?.name || null,
       signatureImage: project.operator.signatureImage || null
     } : null;
-    const specialConditions = stripAuthoritativeExecutionContext(
+    const specialConditions = await normalizeSafetyRefusals(tx, stripAuthoritativeExecutionContext(
       await enrichNightCollaboratorsInSpecialConditions(
         tx,
         normalizeStoredReportUploadUrls(data.specialConditions || {})
       )
-    );
+    ), { reportType: data.reportType, collaboratorIds });
     const workforceContext = await resolveActualWorkforceContext(tx, {
       collaboratorIds,
       reportDate: data.reportDate,
@@ -6429,12 +6431,12 @@ defineRoute(router, rdoRoute('PUT /:id', { summary: 'Editar um relatório', resp
     const managerProvidedSequence = canReviewRdoReports(req.auth.user) && data.sequenceNumber;
     const targetSequenceNumber = managerProvidedSequence ? data.sequenceNumber : existing.sequenceNumber;
     const sequenceGroupChanged = existing.projectId !== data.projectId || existing.reportType !== data.reportType;
-    const specialConditions = stripAuthoritativeExecutionContext(
+    const specialConditions = await normalizeSafetyRefusals(tx, stripAuthoritativeExecutionContext(
       await enrichNightCollaboratorsInSpecialConditions(
         tx,
         normalizeStoredReportUploadUrls(data.specialConditions || {})
       )
-    );
+    ), { reportType: data.reportType, collaboratorIds });
     const workforceContext = await resolveActualWorkforceContext(tx, {
       collaboratorIds,
       reportDate: data.reportDate,

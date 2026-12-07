@@ -48,6 +48,7 @@ import { useReportMutations } from '../../hooks/useReports';
 import { useReportWorkforcePrefill } from '../../hooks/useReportWorkforcePrefill';
 import { useStandbySuggestion } from '../../hooks/useStandbySuggestion';
 import { internalStandbySpecialConditions } from '../../utils/internalStandby';
+import { EMPTY_SAFETY_REFUSAL, safetyRefusalFormIssue, safetyRefusalSpecialConditions } from '../../utils/safetyRefusal';
 import { AppShell } from '../../layout/AppShell';
 import { createNavigationModel } from '../../layout/navigationModel';
 import { PageHeader } from '../../layout/PageHeader';
@@ -205,6 +206,7 @@ function SiteRdoFormPage() {
     internalStandby,
     internalStandbyDuration,
     internalStandbyMotivo,
+    safetyRefusal,
     noturnoStart,
     noturnoEnd,
     noturnoInterval,
@@ -677,6 +679,8 @@ function SiteRdoFormPage() {
     if (noturno && ddsNight && !ddsNightStart) return failRequired('Início (DDS noturno)', 'header:ddsNightStart', 0);
     if (noturno && ddsNight && !ddsNightEnd) return failRequired('Término (DDS noturno)', 'header:ddsNightEnd', 0);
     if (noturno && ddsNight && !ddsNightThemes.length) return failRequired('Temas do DDS noturno', 'header:ddsNightThemes', 0);
+    const refusalIssue = safetyRefusalFormIssue(safetyRefusal, collaboratorIds, noturno ? nightCollaboratorIds : []);
+    if (refusalIssue) return failValidation(refusalIssue.message, refusalIssue.target, 0);
     return true;
   }
 
@@ -836,9 +840,7 @@ function SiteRdoFormPage() {
       standbyDuration,
       standbyMotivo,
       standbySuggestionReview,
-    internalStandby,
-    internalStandbyDuration,
-    internalStandbyMotivo,
+      internalStandby, internalStandbyDuration, internalStandbyMotivo, safetyRefusal,
       noturnoStart,
       noturnoEnd,
       noturnoInterval,
@@ -856,7 +858,7 @@ function SiteRdoFormPage() {
       generalUploads,
       services
     };
-  }, [projectId, effectiveServiceOnly, reportDate, effectiveWorkLocation, arrivalTime, departureTime, lunchBreak, collaboratorIds, nightCollaboratorIds, standby, noturno, standbyDuration, standbyMotivo, standbySuggestionReview, internalStandby, internalStandbyDuration, internalStandbyMotivo, noturnoStart, noturnoEnd, noturnoInterval, ddsDay, ddsDayStart, ddsDayEnd, ddsDayThemes, ddsNight, ddsNightStart, ddsNightEnd, ddsNightThemes, overtimeReason, workforceJustification, dailyDescription, generalUploads, services]);
+  }, [projectId, effectiveServiceOnly, reportDate, effectiveWorkLocation, arrivalTime, departureTime, lunchBreak, collaboratorIds, nightCollaboratorIds, standby, noturno, standbyDuration, standbyMotivo, standbySuggestionReview, internalStandby, internalStandbyDuration, internalStandbyMotivo, safetyRefusal, noturnoStart, noturnoEnd, noturnoInterval, ddsDay, ddsDayStart, ddsDayEnd, ddsDayThemes, ddsNight, ddsNightStart, ddsNightEnd, ddsNightThemes, overtimeReason, workforceJustification, dailyDescription, generalUploads, services]);
 
   const draftProjectDateKey = useCallback((draft: { projectId?: string | null; reportDate?: string | null; payload?: Record<string, unknown> }) => {
     const payload = draft.payload || {};
@@ -1068,6 +1070,7 @@ function SiteRdoFormPage() {
               motivo: submissionStandby.standbyMotivo
             },
             ...internalStandbySpecialConditions(submissionStandby),
+            ...safetyRefusalSpecialConditions(effectiveServiceOnly ? EMPTY_SAFETY_REFUSAL : safetyRefusal),
             generalUploads,
             noturnoDetails: {
               enabled: noturno,

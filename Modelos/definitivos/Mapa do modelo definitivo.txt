@@ -22,6 +22,11 @@
 {{ddsnightend}} - horário de término do DDS do turno noturno
 {{ddsnightthemes}} - temas abordados no DDS do turno noturno (separados por vírgula)
 
+Tabela RECUSA DE SERVIÇO POR SEGURANÇA (logo após o DDS; uma linha por recusa; sem recusa, a tabela é removida):
+{{refusalservice}} - serviço não realizado (tipo padrão ou nome digitado em "Outro")
+{{refusalcollaborators}} - colaboradores que recusaram (separados por vírgula)
+{{refusalreason}} - relato do que ocorreu (quebras de linha preservadas)
+
 {{dayovertime}} - horas extras do turno diurno
 {{nightovertime}} - horas extras do turno noturno
 {{standby}} - horas em standby

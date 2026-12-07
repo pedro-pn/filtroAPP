@@ -13,6 +13,7 @@ import { buildReportFileName } from './report-filename.js';
 import { readStoredImageAsset } from './stored-image.js';
 import { loadRdoProgressRows, rdoServiceName } from './reports/rdo-progress-table.js';
 import { reportWorkLocation } from '../../../shared/modules/rdo-project-context.js';
+import { readSafetyRefusals } from '../../../shared/modules/rdo-safety-refusal.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -490,6 +491,41 @@ function applyDdsTable(doc, special) {
   removeNode(findFirstByText(doc, 'w:tbl', '{{ddsdaystart}}'));
 }
 
+// Recusas de serviço por segurança: uma linha por recusa, a partir de specialConditions.safetyRefusals.
+export function buildSafetyRefusalDocxRows(special) {
+  return readSafetyRefusals(special).map(item => ({
+    refusalservice: item.serviceName,
+    refusalcollaborators: item.collaborators.map(collaborator => collaborator.name || collaborator.id).join(', '),
+    refusalreason: item.reason
+  }));
+}
+
+// Sem recusa, a tabela e o espaço antes dela saem e o documento fica igual ao de antes da recusa existir.
+function expandSafetyRefusals(doc, special) {
+  const templateRow = findFirstByText(doc, 'w:tr', '{{refusalservice}}');
+  if (!templateRow) return;
+  const table = findAncestorByName(templateRow, 'w:tbl');
+  let spacer = table?.previousSibling || null;
+  while (spacer && spacer.nodeType !== 1) spacer = spacer.previousSibling;
+  const isEmptyParagraph = node => node?.nodeName === 'w:p' && !elementText(node).trim();
+  let beforeSpacer = spacer?.previousSibling || null;
+  while (beforeSpacer && beforeSpacer.nodeType !== 1) beforeSpacer = beforeSpacer.previousSibling;
+  const rows = buildSafetyRefusalDocxRows(special);
+  if (!rows.length) {
+    if (isEmptyParagraph(spacer)) removeNode(spacer);
+    removeNode(table);
+    return;
+  }
+  // Sem a tabela do DDS, os dois espaços ficariam seguidos: mantém só um.
+  if (isEmptyParagraph(spacer) && isEmptyParagraph(beforeSpacer)) removeNode(spacer);
+  cloneBefore(templateRow, rows.map(values => {
+    const clone = templateRow.cloneNode(true);
+    replacePlaceholders(clone, values);
+    return clone;
+  }));
+  removeNode(templateRow);
+}
+
 function buildDocxData(report) {
   const special = report.specialConditions || {};
   const night = special.noturnoDetails || {};
@@ -929,6 +965,7 @@ export async function buildReportDocx(report) {
     allowPlaceholderTableRowToSplit(doc, '{{activities}}');
     setPlaceholderCellParagraphs(doc, '{{activities}}', baseData.activities);
     applyDdsTable(doc, report.specialConditions);
+    expandSafetyRefusals(doc, report.specialConditions);
     expandCollaborators(doc, report);
     expandServices(doc, report);
     expandProgressRows(doc, progressRows);

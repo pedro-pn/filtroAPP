@@ -251,6 +251,7 @@ Contas ADMIN têm acesso completo, inclusive à Conferência.
 - Revisão pelo gestor ou pelo coordenador com a permissão **Revisar relatórios**; coordenador com **Criar relatórios somente de serviço** cria relatórios só de serviço (Gestão de contas)
 - Versionamento e log de auditoria dos relatórios (auditoria visível a quem revisa)
 - Registro de **DDS (Diálogo Diário de Segurança) por turno** no RDO, com temas configuráveis
+- **Recusa de serviço por segurança** no RDO: serviço não realizado, quem recusou (da equipe do dia) e relato obrigatório; sai numa tabela própria do documento e pela API (`GET /api/integracoes/v1/rdo/recusas-seguranca`)
 - Standby do cliente separado da pausa por nossa conta, com sugestão a partir das anotações (ver [Recursos de IA no RDO](#recursos-de-ia-no-rdo-openai))
 - Aviso não bloqueante quando a data do relatório está no futuro ou em outro ano
 - Download individual ou em lote (ZIP, até 100) em PDF; DOCX individual e em lote para quem revisa
