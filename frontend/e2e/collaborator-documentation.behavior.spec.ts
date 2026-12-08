@@ -7,8 +7,19 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
     await page.goto('/test/browser/collaborator-documentation.html');
 
     const table = page.locator('[data-fixture="table"]');
-    await expect(table.getByRole('row').filter({ hasText: 'NR-33 Espaço confinado' })).toContainText('Não possui');
-    await expect(table.getByRole('row').filter({ hasText: 'NR-35 Trabalho em altura' })).toContainText('Exigido pela obra');
+    // Linha da tabela no desktop, item da lista do DS no celular: os dois carregam data-row-id.
+    const documents = table.locator('.conecta-rh-docs [data-row-id]');
+    await expect(documents.filter({ hasText: 'NR-33 Espaço confinado' })).toContainText('Não possui');
+    await expect(documents.filter({ hasText: 'NR-35 Trabalho em altura' })).toContainText('Exigido pela obra');
+    await expect(documents).toHaveCount(4);
+    if (viewport.width >= 1280) {
+      // Tabela compacta do DS na largura toda da linha expandida (o colSpan não pode virar bloco na 1ª coluna).
+      const docsTable = table.getByRole('table', { name: 'Documentos do colaborador' });
+      await expect(docsTable.getByRole('columnheader')).toHaveText([/Documento/, /Tipo/, /Situação/, /Emissão/, /Validade/, 'Comprovante']);
+      const [outer, inner] = await Promise.all([table.locator('table.efetivo-table').boundingBox(), docsTable.boundingBox()]);
+      expect(inner!.width).toBeGreaterThan(outer!.width * 0.9);
+      await expect(docsTable.getByRole('row').filter({ hasText: 'NR-10 Eletricidade' })).toContainText('Vencido');
+    }
     await expect(page.locator('[data-fixture="chips"]').getByRole('listitem')).toHaveText([/ASO/, /NR-10/, /NR-35/]);
 
     const workflow = page.locator('[data-fixture="workflow"]');

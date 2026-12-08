@@ -82,7 +82,16 @@ function Fixture() {
   const workflow = { version, permissions: { canEdit: true }, collaboratorDocumentRequirements: documents } as unknown as ProjectWorkflow;
   return <main className="fv-ds efetivo-page efetivo-page-v2 project-workflow-modal" style={{ maxWidth: 1100, margin: '1rem auto', padding: '1rem', display: 'grid', gap: '1.5rem' }}>
     <h1>Documentação exigida dos colaboradores</h1>
-    <section data-fixture="table"><h2>Tabela abaixo do nome</h2><ConectaCompliancePanel collaboratorId="c1" date="2026-12-08" layout="table" requiredDocuments={requirements} /></section>
+    <section data-fixture="table" data-efetivo-collaborators><h2>Tabela abaixo do nome</h2>
+      {/* Mesma marcação da lista de Efetivo › Colaboradores: a tabela fica na linha expandida, com colSpan. */}
+      <div className="efetivo-table-wrap"><table className="efetivo-table efetivo-planning-table">
+        <thead><tr>{['Colaborador', 'Função', 'Habilidades', 'Situação', 'Alocação 90d', 'Admissão', 'Alerta', 'Ações'].map(label => <th key={label}>{label}</th>)}</tr></thead>
+        <tbody>
+          <tr className="selected" aria-expanded="true"><td data-label="Colaborador"><strong>Ana</strong></td><td data-label="Função">Técnico</td><td data-label="Habilidades">—</td><td data-label="Situação">Livre</td><td data-label="Alocação 90d">0%</td><td data-label="Admissão">Não informada</td><td data-label="Alerta">—</td><td data-label="Ações">Somente leitura</td></tr>
+          <tr className="efetivo-collaborator-documents-row" data-collaborator-documents="c1"><td colSpan={8}><ConectaCompliancePanel collaboratorId="c1" date="2026-12-08" layout="table" requiredDocuments={requirements} /></td></tr>
+        </tbody>
+      </table></div>
+    </section>
     <section data-fixture="chips" style={{ maxWidth: 300 }}><h2>Balão do quadro</h2><CollaboratorDocumentChips collaboratorId="c1" date="2026-12-08" /></section>
     <section data-fixture="profile"><h2>Aba do diálogo</h2><CollaboratorDocumentsAndSkills collaboratorId="c1" skillLevels={people[0].skillLevels} date="2026-12-08" endDate="2026-12-20" projectId="p1" /></section>
     <section data-fixture="workflow"><h2>Aguardando planejamento</h2>
