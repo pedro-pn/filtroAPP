@@ -144,6 +144,12 @@ const requireRdoAccess = requireModuleRole(...RDO_ACCESS_ROLES);
 const requireRdoManager = requireModuleRole('rdo:manager');
 const REPORT_LIST_DEFAULT_PAGE_SIZE = 50;
 const REPORT_LIST_MAX_PAGE_SIZE = 100;
+// Criar, editar ou restaurar um relatório faz dezenas de consultas numa única
+// transação (projeto, validações, contexto do Efetivo e a sincronização dos
+// relatórios derivados). Leva ~150 ms, mas quando outra tela satura o pool o
+// padrão do Prisma (5 s; 2 s para obter a conexão) expira no meio e a edição
+// falha com P2028. Os 30 s acompanham o statement_timeout do banco.
+export const REPORT_WRITE_TRANSACTION_OPTIONS = Object.freeze({ maxWait: 10_000, timeout: 30_000 });
 const COLLABORATOR_EDIT_NOTE = 'Editado pelo colaborador';
 const CLIENT_REJECTION_KEY = '__clientRejectedAt';
 export const MANUAL_DERIVED_SERVICE_REPORT_EDIT_KEY = '__manualDerivedServiceReportEdit';
@@ -2344,7 +2350,7 @@ async function refreshDerivedReportSource(report) {
     if (report.reportType === ReportType.RLM) await syncApprovedRlmReports(tx, parent);
     if (report.reportType === ReportType.RLF) await syncApprovedRlfReports(tx, parent);
     if (report.reportType === ReportType.RLI) await syncApprovedRliReports(tx, parent);
-  });
+  }, REPORT_WRITE_TRANSACTION_OPTIONS);
 
   return prisma.report.findUniqueOrThrow({
     where: { id: report.id },
@@ -2856,7 +2862,7 @@ async function processReportApprovalPostProcessingJob(job) {
         });
         if (!current || isReportUnavailable(current) || current.status !== ReportStatus.APPROVED) return;
         await syncApprovedDerivedReports(tx, current);
-      });
+      }, REPORT_WRITE_TRANSACTION_OPTIONS);
     }
 
     const fresh = await prisma.report.findUnique({
@@ -6278,7 +6284,7 @@ defineRoute(router, rdoRoute('POST /', { summary: 'Criar um RDO', responses: { 2
       await removeSubmittedRdoDrafts(tx, req.auth.user.id, data);
     }
     return created;
-  });
+  }, REPORT_WRITE_TRANSACTION_OPTIONS);
   const tPostTx = Date.now();
   const organizedItem = await organizeAndSyncReportUploadAttachments(item, { auth: req.auth }) || item;
   const tPostOrg = Date.now();
@@ -6575,7 +6581,7 @@ defineRoute(router, rdoRoute('PUT /:id', { summary: 'Editar um relatório', resp
       await deleteUnfinalizedDerivedReports(tx, existing, unfinalizedDerivedRefs);
     }
     return updated;
-  });
+  }, REPORT_WRITE_TRANSACTION_OPTIONS);
   const tPutTx = Date.now();
 
   const organizedItem = await organizeAndSyncReportUploadAttachments(item, {
@@ -6663,7 +6669,7 @@ defineRoute(router, rdoRoute('POST /:id/cancel-edit', { summary: 'Desfazer a pr�
     return res.status(400).json({ error: 'Este relatório não possui uma edição pendente para desfazer.' });
   }
 
-  const item = await prisma.$transaction(async tx => restoreReportFromSnapshot(tx, req.params.id, originalSnapshot));
+  const item = await prisma.$transaction(async tx => restoreReportFromSnapshot(tx, req.params.id, originalSnapshot), REPORT_WRITE_TRANSACTION_OPTIONS);
 
   const trustedStoragePaths = trustedStoragePathsFromSnapshot(originalSnapshot);
   await organizeAndSyncReportUploadAttachments(item, { trustedStoragePaths });
@@ -6698,7 +6704,7 @@ defineRoute(router, rdoRoute('POST /:id/discard-edit', { summary: 'Descartar a e
     return res.status(400).json({ error: 'Este relatório não possui uma edição pendente para descartar.' });
   }
 
-  const item = await prisma.$transaction(async tx => restoreReportFromSnapshot(tx, req.params.id, originalSnapshot));
+  const item = await prisma.$transaction(async tx => restoreReportFromSnapshot(tx, req.params.id, originalSnapshot), REPORT_WRITE_TRANSACTION_OPTIONS);
 
   const trustedStoragePaths = trustedStoragePathsFromSnapshot(originalSnapshot);
   await organizeAndSyncReportUploadAttachments(item, { trustedStoragePaths });
