@@ -75,6 +75,7 @@ import {
   ProjectWorkflowHandoverSignals,
   ProjectWorkflowInitialAnalysisData
 } from './ProjectWorkflowIntakePanels';
+import { ProjectWorkflowCollaboratorDocuments } from './ProjectWorkflowCollaboratorDocuments';
 import {
   listProjectDocuments,
   projectDocumentsQueryKey
@@ -856,6 +857,7 @@ function WorkflowStagePanel({ detail, leaders, workflow, activeStage, saving, co
   const renderAnalysisMonitoring = (includeCritical = true) => (
     <>
       <ProjectWorkflowDocumentationTracking workflow={workflow} saving={stageSaving} onPatch={stagePatch} />
+      <ProjectWorkflowCollaboratorDocuments workflow={workflow} saving={stageSaving} onPatch={stagePatch} />
       {includeCritical ? renderCriticalItems() : null}
       {analysisIssues.length ? <ProjectWorkflowCategory
         title="Pendências"

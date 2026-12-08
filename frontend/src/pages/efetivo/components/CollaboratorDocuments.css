@@ -1,0 +1,23 @@
+/* Resumo compacto da documentação (balão do quadro de equipes). */
+.efetivo-doc-chips { display: grid; gap: var(--space-2); margin-top: var(--space-3); padding-top: var(--space-2); border-top: 1px solid var(--line); }
+.efetivo-doc-chips__title { color: var(--muted); font-size: 12px; font-weight: 600; }
+.efetivo-doc-chips p { margin: 0; color: var(--muted); font-size: 12px; }
+/* Classe dupla: vence as regras genéricas de ul/li do balão de habilidades (.efetivo-team__skills). */
+.efetivo-doc-chips .efetivo-doc-chips__list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; }
+.efetivo-doc-chips .efetivo-doc-chip { display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 999px; font-size: 11px; font-weight: 600; line-height: 1.5; white-space: nowrap; }
+.efetivo-doc-chips .efetivo-doc-chip.is-valid { background: var(--success-bg); color: var(--success); }
+.efetivo-doc-chips .efetivo-doc-chip.is-invalid { background: var(--danger-bg); color: var(--danger); }
+.efetivo-doc-chips .efetivo-doc-chip.is-warning { background: var(--warning-bg); color: var(--warning); }
+
+/* Aba "Documentação e habilidades" do diálogo do colaborador. */
+.efetivo-collaborator-profile { display: grid; gap: var(--space-4); }
+.efetivo-collaborator-skills { display: grid; gap: var(--space-2); }
+.efetivo-collaborator-skills header { display: grid; gap: 2px; }
+.efetivo-collaborator-skills header strong { font-size: .875rem; }
+.efetivo-collaborator-skills header span { color: var(--muted); font-size: var(--text-xs); }
+.efetivo-collaborator-skills ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: var(--space-2); }
+.efetivo-collaborator-skills li { display: grid; grid-template-columns: 24px minmax(0, 1fr); column-gap: var(--space-3); row-gap: 2px; align-items: center; padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: .5rem; }
+.efetivo-collaborator-skills li .fv-skill-tag__level { width: 24px; height: 24px; grid-row: 1 / span 2; font-size: 12px; }
+.efetivo-collaborator-skills__name { font-weight: 600; font-size: .8125rem; }
+.efetivo-collaborator-skills small { color: var(--muted); font-size: var(--text-xs); }
+.efetivo-collaborator-tabs { margin-bottom: var(--space-3); }

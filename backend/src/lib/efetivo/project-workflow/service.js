@@ -1,4 +1,5 @@
 import { normalizeCollaboratorSkillLevels } from '../../../../../shared/modules/collaborator-skills.js';
+import { normalizeCollaboratorDocumentRequirements } from '../../../../../shared/modules/collaborator-documents.js';
 import { jobRoleVisibilityWhere } from '../../collaborators/workforce-policy.js';
 import {
   PROJECT_WORKFLOW_CHECKLISTS,
@@ -823,6 +824,7 @@ function decorateWorkflow(workflow, context, now, demobilizationDate = null, ser
     commercialFacts,
     commercialReadiness,
     documentationCategories,
+    collaboratorDocumentRequirements: normalizeCollaboratorDocumentRequirements(workflow.collaboratorDocumentRequirements),
     teamPreparation,
     preparationResources,
     clientReleases,
@@ -2200,6 +2202,13 @@ async function applyDocumentationCategory(tx, workflow, payload, context) {
   });
 }
 
+async function applyCollaboratorDocuments(tx, workflow, payload) {
+  await tx.projectWorkflow.update({
+    where: { projectId: workflow.projectId },
+    data: { collaboratorDocumentRequirements: normalizeCollaboratorDocumentRequirements(payload.items) }
+  });
+}
+
 async function applyDocumentationRequirementCreate(tx, workflow, payload, context) {
   const category = await tx.projectWorkflowDocumentationCategory.upsert({
     where: { projectId_type: { projectId: workflow.projectId, type: payload.type } },
@@ -2662,6 +2671,7 @@ export async function updateProjectWorkflow(projectId, payload, context = {}, de
     else if (payload.action === 'documentation_requirement_create') await applyDocumentationRequirementCreate(tx, workflowForMutation, payload, context);
     else if (payload.action === 'documentation_requirement_update') await applyDocumentationRequirementUpdate(tx, workflowForMutation, payload, context);
     else if (payload.action === 'documentation_requirement_archive') await applyDocumentationRequirementArchive(tx, workflowForMutation, payload, context, now);
+    else if (payload.action === 'collaborator_documents') await applyCollaboratorDocuments(tx, workflowForMutation, payload);
     else if (payload.action === 'issue') await applyIssue(tx, workflowForMutation, payload);
     else if (payload.action === 'accept') await applyAccept(tx, workflow, context, now);
     else if (payload.action === 'stage') await applyStage(tx, workflow, payload, now, context, dependencies);

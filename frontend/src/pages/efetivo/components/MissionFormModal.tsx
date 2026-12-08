@@ -203,7 +203,7 @@ export function MissionFormModal({ open, mission, project, planId, roles, rolesL
               </Field>
             </div>
           </fieldset>
-          <Controller name="collaboratorIds" control={control} render={({ field }) => <MissionTeamSelector mission={mission} planId={planId} roles={roles} selectedIds={field.value} allocationPeriods={allocationPeriods || []} startDate={teamStartDate || ''} endDate={teamEndDate} loading={rolesLoading} disabled={saving} error={errors.collaboratorIds?.message || allocationPeriodError} onAllocationPeriodsChange={periods => setValue('allocationPeriods', periods, { shouldDirty: true, shouldValidate: true })} onChange={(ids, confirmedIds, inactiveIds, _selected, preAdmissionIds) => {
+          <Controller name="collaboratorIds" control={control} render={({ field }) => <MissionTeamSelector mission={mission} projectId={identity?.id} planId={planId} roles={roles} selectedIds={field.value} allocationPeriods={allocationPeriods || []} startDate={teamStartDate || ''} endDate={teamEndDate} loading={rolesLoading} disabled={saving} error={errors.collaboratorIds?.message || allocationPeriodError} onAllocationPeriodsChange={periods => setValue('allocationPeriods', periods, { shouldDirty: true, shouldValidate: true })} onChange={(ids, confirmedIds, inactiveIds, _selected, preAdmissionIds) => {
             const periodsById = new Map((allocationPeriods || []).map(period => [period.collaboratorId, period]));
             const nextPeriods = ids.map(collaboratorId => periodsById.get(collaboratorId) || {
               collaboratorId,
@@ -339,6 +339,7 @@ export function InitialTeamAvailabilityModal({ open, mission, project, planId, r
       {showDateForm ? null : (
         <MissionTeamSelector
           mission={mission}
+          projectId={identity?.id}
           planId={planId}
           roles={roles}
           plannedRoles={context?.plannedRoles}

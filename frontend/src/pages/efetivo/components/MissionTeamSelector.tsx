@@ -3,6 +3,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 import {
+  documentationUnmetSummary,
+  getProjectDocumentationFit,
+  listDocumentationProjects,
   listPlanningAbsences,
   listPlanningCollaborators,
   listPlanningMissions,
@@ -48,8 +51,10 @@ function selectedAllocationCollaborator(mission: PlanningMission | null, collabo
 
 const EMPTY_IDS: string[] = [];
 
-export function MissionTeamSelector({ mission, planId, roles, plannedRoles, selectedIds, allocationPeriods, startDate, endDate, loading, disabled, allowIndividualPeriods = true, error, autoOpen = false, minSelected = 0, singleSelection = false, excludedIds = EMPTY_IDS, onChange, onAllocationPeriodsChange, onCancel }: {
+export function MissionTeamSelector({ mission, projectId, planId, roles, plannedRoles, selectedIds, allocationPeriods, startDate, endDate, loading, disabled, allowIndividualPeriods = true, error, autoOpen = false, minSelected = 0, singleSelection = false, excludedIds = EMPTY_IDS, onChange, onAllocationPeriodsChange, onCancel }: {
   mission: PlanningMission | null;
+  /** Projeto da equipe quando a missão ainda não existe (para o filtro de documentação exigida). */
+  projectId?: string;
   planId?: string;
   roles: PlanningJobRole[];
   plannedRoles?: PlannedTeamRole[];
@@ -104,6 +109,24 @@ export function MissionTeamSelector({ mission, planId, roles, plannedRoles, sele
     queryFn: () => listPlanningAbsences({ startDate, endDate }),
     enabled: open && validPeriod
   });
+  // Documentação exigida pelo projeto (cadastrada no planejamento): filtro opcional, desligado por padrão.
+  // Só organiza a lista; não impede selecionar quem estiver fora dele.
+  const [documentationOnly, setDocumentationOnly] = useState(false);
+  const documentationProjectId = projectId || mission?.projectId || '';
+  const documentationProjects = useQuery({ queryKey: ['efetivo-documentation-projects'], queryFn: listDocumentationProjects, staleTime: 60_000, enabled: open && Boolean(documentationProjectId) });
+  const projectRequirements = documentationProjects.data?.find(item => item.projectId === documentationProjectId)?.requirements || [];
+  const documentationFit = useQuery({
+    queryKey: ['efetivo-documentation-fit', documentationProjectId, startDate, endDate, 'include-inactive'],
+    queryFn: () => getProjectDocumentationFit({ projectId: documentationProjectId, date: startDate, endDate, includeInactive: true }),
+    enabled: open && validPeriod && projectRequirements.length > 0
+  });
+  const fitById = useMemo(() => documentationFit.data ? new Map(documentationFit.data.collaborators.map(row => [row.collaboratorId, row])) : null, [documentationFit.data]);
+  const matchesDocumentation = (person: PlanningCollaborator) => !documentationOnly || !fitById || fitById.get(person.id)?.fit === true;
+  const documentationFitBadge = (collaboratorId: string) => {
+    const row = fitById?.get(collaboratorId);
+    if (!row || row.fit === null) return null;
+    return <Badge tone={row.fit ? 'success' : 'warning'} multiline>{row.fit ? 'Documentação da obra em dia' : `Documentação da obra: ${documentationUnmetSummary(row)}`}</Badge>;
+  };
   useEffect(() => {
     if (open) setDraftIds(selectedIds);
   }, [open, selectedIds]);
@@ -168,7 +191,7 @@ export function MissionTeamSelector({ mission, planId, roles, plannedRoles, sele
   // Quem ficou fora do quadro também responde à busca, para achar alguém pelo nome.
   const unavailableMatches = unavailable.filter(entry => filterMissionTeamCollaborators([entry.collaborator], search).length > 0);
   const inactivePeople = filterMissionTeamCollaborators(filterCollaboratorsByActivity(options, 'INACTIVE'), search)
-    .filter(person => matchesRole(person) && matchesSkill(person))
+    .filter(person => matchesRole(person) && matchesSkill(person) && matchesDocumentation(person))
     .sort(bySkillLevel);
   const preAdmissionDraftIds = options.filter(person => person.rhStatus === 'PRE_ADMISSION' && draftIds.includes(person.id)).map(person => person.id);
   const inactiveDraftIds = options.filter(person => person.isActive === false && draftIds.includes(person.id)).map(person => person.id);
@@ -221,7 +244,7 @@ export function MissionTeamSelector({ mission, planId, roles, plannedRoles, sele
         <legend>Equipe da missão</legend>
         <div className="efetivo-team-picker-trigger">
           <div><strong>{selectedIds.length} {selectedIds.length === 1 ? 'colaborador selecionado' : 'colaboradores selecionados'}</strong><span>Consulte a disponibilidade considerando todas as datas da programação.</span></div>
-          <Button variant="secondary" size="sm" disabled={disabled} onClick={() => { setSearch(''); setRoleFilter(''); setSkillFilter(''); setSkillMinLevel(1); setOverlapConfirmationIds([]); setInactiveConfirmationIds([]); setOpen(true); }}>Ver colaboradores</Button>
+          <Button variant="secondary" size="sm" disabled={disabled} onClick={() => { setSearch(''); setRoleFilter(''); setSkillFilter(''); setSkillMinLevel(1); setDocumentationOnly(false); setOverlapConfirmationIds([]); setInactiveConfirmationIds([]); setOpen(true); }}>Ver colaboradores</Button>
         </div>
         {!validPeriod ? <p className="efetivo-team-help">Preencha a mobilização e o fim da execução para consultar os colaboradores.</p> : null}
         {roleSummary.length ? <div className="efetivo-team-role-summary" aria-label="Resumo da equipe por cargo">{roleSummary.map(([role, count]) => <Badge key={role}>{role} · {count}</Badge>)}</div> : null}
@@ -268,7 +291,9 @@ export function MissionTeamSelector({ mission, planId, roles, plannedRoles, sele
               <Select size="sm" value={String(skillMinLevel)} onChange={event => setSkillMinLevel(Number(event.target.value))}><option value="1">1 · Em desenvolvimento ou mais</option><option value="2">2 · Intermediário ou mais</option><option value="3">3 · Apto</option></Select>
             </Field> : null}
             <Switch id="mission-team-offshore-filter" label="Somente habilitados offshore" description="Cargos com a marcação Onshore/Offshore." checked={offshoreOnly} onChange={event => setOffshoreOnly(event.target.checked)} />
+            {projectRequirements.length ? <Switch id="mission-team-documentation-filter" label="Somente com a documentação do projeto em dia" description={`${projectRequirements.map(item => item.typeCode).join(', ')} válidos em todo o período.`} checked={documentationOnly} onChange={event => setDocumentationOnly(event.target.checked)} /> : null}
           </div>
+          {documentationOnly ? <p className="efetivo-team-help" role="status">{documentationFit.isError ? 'Não foi possível conferir a documentação; o filtro de documentação foi ignorado.' : documentationFit.isLoading ? 'Conferindo a documentação exigida pelo projeto…' : 'Filtro de documentação ativo: mostra só quem tem toda a documentação exigida em dia no período. Ele não impede selecionar outras pessoas.'}</p> : null}
           <p className="efetivo-team-selection-count" role="status">{draftIds.length} selecionado(s)</p>
           {blockedDraftIds.size ? <Alert tone="warning">Há colaboradores selecionados com férias ou outra indisponibilidade no período. Ajuste as datas individuais ou remova-os da seleção.</Alert> : null}
           {editingPeriod ? <section className="efetivo-team-section" aria-label="Definir período individual">
@@ -302,6 +327,7 @@ export function MissionTeamSelector({ mission, planId, roles, plannedRoles, sele
                       return <Card padding="sm" selected={selected} className="efetivo-team-choice-card" key={person.id}>
                         <label className="efetivo-team-choice"><input type="checkbox" checked={selected} disabled={disabled || (!hasRole && !selected)} onChange={event => setDraftIds(current => toggleDraft(current, person.id, event.target.checked))} /><div className="efetivo-team-choice-person"><i aria-hidden="true">{initials(person.name)}</i><span><strong>{person.name}</strong><small>{person.role || 'Cargo não informado'} · Inativo</small></span></div></label>
                         <CollaboratorSkillTags skillLevels={person.skillLevels} />
+                        {documentationFitBadge(person.id)}
                         {documentation(person.id)}
                       </Card>;
                     })}{!inactivePeople.length ? <p>Nenhum colaborador inativo encontrado.</p> : null}</div>
@@ -314,6 +340,7 @@ export function MissionTeamSelector({ mission, planId, roles, plannedRoles, sele
                         matchesRole(entry.collaborator)
                         && filterMissionTeamCollaborators([entry.collaborator], search).length > 0
                         && matchesSkill(entry.collaborator)
+                        && matchesDocumentation(entry.collaborator)
                       )).sort((left, right) => bySkillLevel(left.collaborator, right.collaborator));
                       return <section className="efetivo-team-availability-column" data-availability-status={status} key={status} aria-label={COLUMN_META[status].label}>
                         <header><div><h3>{COLUMN_META[status].label}</h3><Badge>{entries.length}</Badge></div><p>{COLUMN_META[status].description}</p></header>
@@ -330,6 +357,7 @@ export function MissionTeamSelector({ mission, planId, roles, plannedRoles, sele
                                 <span className="efetivo-team-choice-person"><i aria-hidden="true">{initials(entry.collaborator.name)}</i><span><strong>{entry.collaborator.name}</strong>{entry.collaborator.rhStatus === 'PRE_ADMISSION' ? <Badge>Pré-admissão</Badge> : null}<small>{entry.collaborator.role || 'Cargo não informado'}</small></span></span>
                               </label>
                               <CollaboratorSkillTags skillLevels={entry.collaborator.skillLevels} emptyLabel="Habilidades não avaliadas" />
+                              {documentationFitBadge(entry.collaborator.id)}
                               {documentation(entry.collaborator.id)}
                               {entry.mission ? <p className="efetivo-team-help">{entry.mission.project.code} · {entry.mission.project.name}<br />Mobilização em {displayDateOnly(entry.mission.mobilizationDate)}</p> : null}
                               {hasMissionOverlap ? <p className="efetivo-team-warning">Exige confirmação de sobreposição.</p> : null}
@@ -339,7 +367,7 @@ export function MissionTeamSelector({ mission, planId, roles, plannedRoles, sele
                               {status === 'AVAILABLE' && !hasOperationalRole ? <p className="efetivo-team-help">Sem função operacional vinculada</p> : null}
                               {plannedRoles?.length && !plannedIds.has(entry.collaborator.jobRoleId || '') ? <p className="efetivo-team-help">Cargo fora do planejamento desta obra</p> : null}
                             </Card>;
-                          }) : <p className="efetivo-team-help">{search || roleFilter || skillFilter ? 'Nenhum colaborador para estes filtros.' : 'Nenhum colaborador nesta situação.'}</p>}
+                          }) : <p className="efetivo-team-help">{search || roleFilter || skillFilter || documentationOnly ? 'Nenhum colaborador para estes filtros.' : 'Nenhum colaborador nesta situação.'}</p>}
                         </div>
                       </section>;
                     })}

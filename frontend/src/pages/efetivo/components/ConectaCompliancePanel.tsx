@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { getPlanningRhComplianceBatch, getPlanningRhEvidence, rhComplianceKey, type RhComplianceReport, type RhComplianceRequest, type RhMissionComplianceItem } from '../../../api/efetivoPlanning';
 import { Alert, Badge, Button, type SemanticTone } from '../../../components/ui/ds';
 import { displayDateOnly } from '../../../utils/calendarGrid';
+import { COLLABORATOR_DOCUMENT_CATEGORIES, COLLABORATOR_DOCUMENT_CATEGORY_LABELS, normalizeDocumentTypeCode, type CollaboratorDocumentCategory, type CollaboratorDocumentRequirement } from '../../../../../shared/modules/collaborator-documents.js';
 import './ConectaCompliancePanel.css';
 
 const labels: Record<string, string> = { VALID: 'Válido', EXPIRED: 'Vencido', REVOKED: 'Revogado', PENDING: 'Pendente', UNKNOWN: 'Validade desconhecida' };
@@ -86,13 +87,62 @@ function ComplianceContent({ request, state, compact }: { request: RhComplianceR
   </details> : <section className="page-card conecta-rh" aria-label="Conformidade do RH"><h3>Documentação do RH</h3>{body}</section>;
 }
 
-function StandaloneCompliance({ request, compact }: { request: RhComplianceRequest; compact: boolean }) {
-  const state = useComplianceBatch([request], true);
-  return <ComplianceContent request={request} compact={compact} state={state} />;
+const clinical = (item: RhMissionComplianceItem) => ['ASO', 'TOXICOLOGICO'].includes(item.typeCode.toUpperCase());
+const categoryRank = (category: string) => {
+  const index = COLLABORATOR_DOCUMENT_CATEGORIES.indexOf(category as CollaboratorDocumentCategory);
+  return index < 0 ? COLLABORATOR_DOCUMENT_CATEGORIES.length : index;
+};
+
+/** Mesma consulta do painel, em tabela: uma linha por documento, para o cadastro e o diálogo do quadro. */
+function ComplianceTable({ request, state, requiredDocuments }: { request: RhComplianceRequest; state: BatchState; requiredDocuments?: readonly CollaboratorDocumentRequirement[] }) {
+  const report = state.reports.find(report => rhComplianceKey(report) === rhComplianceKey(request));
+  if (!validPeriod(request)) return <p className="conecta-rh-note">Informe a data para conferir a documentação do RH.</p>;
+  const items = [...(report?.items || [])].sort((left, right) => categoryRank(left.category) - categoryRank(right.category) || left.title.localeCompare(right.title, 'pt-BR'));
+  const required = new Set((requiredDocuments || []).map(entry => normalizeDocumentTypeCode(entry.typeCode)));
+  const present = new Set(items.map(item => normalizeDocumentTypeCode(item.typeCode)));
+  const missing = (requiredDocuments || []).filter(entry => !present.has(normalizeDocumentTypeCode(entry.typeCode)));
+  const valid = items.filter(item => item.status === 'VALID' && !item.expiresDuringMission).length;
+  const period = request.endDate > request.date ? `${displayDateOnly(request.date)} a ${displayDateOnly(request.endDate)}` : displayDateOnly(request.date);
+  return <section className="conecta-rh conecta-rh-table-section" aria-label="Documentação do RH" data-conecta-rh-table>
+    <header className="conecta-rh-table-head">
+      <div><strong>Documentação do RH</strong><span>CONECTA · situação em {period}</span></div>
+      {report && items.length ? <Badge tone={valid === items.length && !missing.length ? 'success' : 'warning'}>{valid}/{items.length} em dia</Badge> : null}
+    </header>
+    {state.loading ? <p role="status" className="conecta-rh-note">Consultando documentação do RH…</p> : state.error || !report
+      ? <Alert tone="warning" action={{ label: 'Tentar novamente', onClick: state.refresh }}>Não foi possível consultar a documentação do RH.</Alert>
+      : <>
+        {report.sync.status !== 'OK' && report.state !== 'NOT_CONFIGURED' ? <Alert tone="warning">{report.sync.status === 'ERROR' ? 'A última sincronização falhou.' : report.sync.status === 'STALE' ? 'A sincronização do RH está atrasada.' : 'A sincronização do RH ainda não foi confirmada.'} Confira os dados com o responsável.</Alert> : null}
+        {report.state === 'NOT_CONFIGURED' ? <p className="conecta-rh-note">A integração de RH ainda não está configurada.</p> : report.state === 'UNMAPPED' ? <p className="conecta-rh-note">Este colaborador ainda não está vinculado ao CONECTA.</p> : report.state === 'EMPTY' ? <p className="conecta-rh-note">Nenhum documento ou treinamento foi publicado pelo RH para este colaborador.</p> : null}
+        {items.length || missing.length ? <div className="conecta-rh-grid-wrap"><div className="conecta-rh-grid" role="table" aria-label="Documentos do colaborador">
+          <div className="conecta-rh-grid__row conecta-rh-grid__head" role="row"><span role="columnheader">Documento</span><span role="columnheader">Tipo</span><span role="columnheader">Situação</span><span role="columnheader">Emissão</span><span role="columnheader">Validade</span><span role="columnheader">Comprovante</span></div>
+          {missing.map(entry => <div className="conecta-rh-grid__row is-missing" role="row" key={'missing:' + entry.typeCode}>
+            <span role="rowheader" data-label="Documento"><strong>{entry.title}</strong>{normalizeDocumentTypeCode(entry.title) !== normalizeDocumentTypeCode(entry.typeCode) ? <small>{entry.typeCode}</small> : null}<small className="conecta-rh-required">Exigido pela obra</small></span>
+            <span role="cell" data-label="Tipo">{entry.category ? COLLABORATOR_DOCUMENT_CATEGORY_LABELS[entry.category] : '—'}</span>
+            <span role="cell" data-label="Situação"><Badge tone="danger">Não possui</Badge></span>
+            <span role="cell" data-label="Emissão">—</span><span role="cell" data-label="Validade">—</span><span role="cell" data-label="Comprovante">—</span>
+          </div>)}
+          {items.map(item => <div className="conecta-rh-grid__row" role="row" key={item.id}>
+            <span role="rowheader" data-label="Documento"><strong>{item.title}</strong>{normalizeDocumentTypeCode(item.typeCode) !== normalizeDocumentTypeCode(item.title) ? <small>{item.typeCode}</small> : null}{required.has(normalizeDocumentTypeCode(item.typeCode)) ? <small className="conecta-rh-required">Exigido pela obra</small> : null}</span>
+            <span role="cell" data-label="Tipo">{COLLABORATOR_DOCUMENT_CATEGORY_LABELS[item.category as CollaboratorDocumentCategory] || item.category}</span>
+            <span role="cell" data-label="Situação"><Badge tone={item.expiresDuringMission ? 'warning' : tone(item.status)}>{labels[item.status] || item.status}</Badge>{item.expiresDuringMission ? <small className="conecta-rh-expiry">Vence no período</small> : null}</span>
+            <span role="cell" data-label="Emissão">{item.issuedOn ? displayDateOnly(item.issuedOn) : '—'}</span>
+            <span role="cell" data-label="Validade">{item.hasNoExpiry ? 'Sem vencimento' : item.expiresOn ? displayDateOnly(item.expiresOn) : 'Não informada'}</span>
+            <span role="cell" data-label="Comprovante">{item.evidence ? <EvidenceButton collaboratorId={request.collaboratorId} item={item} onRefresh={state.refresh} /> : <small>{clinical(item) ? 'Só a situação' : 'Não publicado'}</small>}</span>
+          </div>)}
+        </div></div> : null}
+        {report.sync.lastSuccessfulAt ? <p className="conecta-rh-note">Última sincronização: {new Date(report.sync.lastSuccessfulAt).toLocaleString('pt-BR')}.</p> : null}
+      </>}
+  </section>;
 }
 
-export function ConectaCompliancePanel({ collaboratorId, date, endDate = date, compact = false }: { collaboratorId: string; date: string; endDate?: string; compact?: boolean }) {
+function StandaloneCompliance({ request, compact, layout, requiredDocuments }: { request: RhComplianceRequest; compact: boolean; layout: 'cards' | 'table'; requiredDocuments?: readonly CollaboratorDocumentRequirement[] }) {
+  const state = useComplianceBatch([request], true);
+  return layout === 'table' ? <ComplianceTable request={request} state={state} requiredDocuments={requiredDocuments} /> : <ComplianceContent request={request} compact={compact} state={state} />;
+}
+
+export function ConectaCompliancePanel({ collaboratorId, date, endDate = date, compact = false, layout = 'cards', requiredDocuments }: { collaboratorId: string; date: string; endDate?: string; compact?: boolean; layout?: 'cards' | 'table'; requiredDocuments?: readonly CollaboratorDocumentRequirement[] }) {
   const state = useContext(ComplianceContext);
   const request = { collaboratorId, date, endDate };
-  return state ? <ComplianceContent request={request} compact={compact} state={state} /> : <StandaloneCompliance request={request} compact={compact} />;
+  if (!state) return <StandaloneCompliance request={request} compact={compact} layout={layout} requiredDocuments={requiredDocuments} />;
+  return layout === 'table' ? <ComplianceTable request={request} state={state} requiredDocuments={requiredDocuments} /> : <ComplianceContent request={request} compact={compact} state={state} />;
 }

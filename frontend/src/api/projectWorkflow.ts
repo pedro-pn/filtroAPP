@@ -1,3 +1,4 @@
+import type { CollaboratorDocumentRequirement } from '../../../shared/modules/collaborator-documents.js';
 import { apiClient, type ApiClientError } from './client';
 import type { ProjectRomaneiosResponse } from './acompanhamentoComercial';
 import type { ProjectDocumentRequirementSummary } from './projectDocuments';
@@ -698,6 +699,8 @@ export interface ProjectWorkflow {
   commercialFacts: ProjectWorkflowCommercialFact[];
   commercialReadiness: ProjectWorkflowCommercialReadiness;
   documentationCategories: ProjectWorkflowDocumentationCategory[];
+  /** Documentos de cada colaborador exigidos pelo cliente (catálogo do Conecta). null = ainda não informado. */
+  collaboratorDocumentRequirements: CollaboratorDocumentRequirement[] | null;
   teamPreparation: ProjectWorkflowTeamPreparation;
   preparationResources: ProjectWorkflowPreparationResources;
   clientReleases: ProjectWorkflowClientReleases;
@@ -949,6 +952,7 @@ export type ProjectWorkflowPatch = { correctionStage?: ProjectWorkflowStage | nu
   | { action: 'documentation_requirement_create'; version: number; type: ProjectWorkflowDocumentationType; name: string }
   | { action: 'documentation_requirement_update'; version: number; requirementId: string; name?: string; status?: ProjectWorkflowDocumentationStatus; requestedAt?: string | null; confirmedAt?: string | null }
   | { action: 'documentation_requirement_archive'; version: number; requirementId: string; archived: boolean }
+  | { action: 'collaborator_documents'; version: number; items: CollaboratorDocumentRequirement[] }
   | { action: 'issue'; version: number; issueId: string; description: string; ownerName: string | null; requiredLeadTimeDays: number | null; dueDate: string | null; criticality: ProjectWorkflowCriticality; status: ProjectWorkflowIssueStatus }
   | { action: 'accept'; version: number }
   | { action: 'stage'; version: number; stage: ProjectWorkflowStage; startDate?: string; operatorId?: string; reportRecipients?: ProjectReportRecipients; reason?: string }

@@ -24,6 +24,7 @@ import { collaboratorSkillEntries, collaboratorSkillLevelMeta, type Collaborator
 import '../../../components/efetivo/CollaboratorSkillTags.css';
 import { refreshMissionPlanningQueries } from '../../../utils/efetivoPlanningQueries';
 import { MissionAllocationModal } from './MissionAllocationModal';
+import { CollaboratorDocumentChips } from './CollaboratorDocumentChips';
 import './TeamBoard.css';
 
 // Rascunho visual: nada é enviado ao servidor. As trocas ficam só nesta aba do navegador.
@@ -225,13 +226,14 @@ export function TeamBoard({ date, jobRoleId, userKey, canManage = false }: { dat
 
   const [search, setSearch] = useState('');
   // Balão de habilidades ao passar o mouse (ou focar) no nome; fixed para não ser cortado pela lista rolável.
-  const [skillTip, setSkillTip] = useState<{ name: string; skills: CollaboratorSkillLevels | undefined; left: number; top?: number; bottom?: number } | null>(null);
-  const showSkills = (target: HTMLElement, name: string, skills: CollaboratorSkillLevels | undefined) => {
+  // Também resume a documentação do RH na data (só os códigos), consultada ao passar o mouse.
+  const [skillTip, setSkillTip] = useState<{ collaboratorId: string; name: string; skills: CollaboratorSkillLevels | undefined; left: number; top?: number; bottom?: number } | null>(null);
+  const showSkills = (target: HTMLElement, collaboratorId: string, name: string, skills: CollaboratorSkillLevels | undefined) => {
     const rect = target.getBoundingClientRect();
     const left = Math.max(8, Math.min(rect.left, window.innerWidth - 300));
-    setSkillTip(rect.bottom > window.innerHeight - 240
-      ? { name, skills, left, bottom: window.innerHeight - rect.top + 6 }
-      : { name, skills, left, top: rect.bottom + 6 });
+    setSkillTip(rect.bottom > window.innerHeight - 340
+      ? { collaboratorId, name, skills, left, bottom: window.innerHeight - rect.top + 6 }
+      : { collaboratorId, name, skills, left, top: rect.bottom + 6 });
   };
   const [selected, setSelected] = useState<string | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
@@ -448,8 +450,8 @@ export function TeamBoard({ date, jobRoleId, userKey, canManage = false }: { dat
           type="button"
           className="efetivo-team-person__main"
           aria-pressed={selected === person.id}
-          onMouseEnter={event => showSkills(event.currentTarget, person.name, person.skillLevels)}
-          onFocus={event => showSkills(event.currentTarget, person.name, person.skillLevels)}
+          onMouseEnter={event => showSkills(event.currentTarget, person.id, person.name, person.skillLevels)}
+          onFocus={event => showSkills(event.currentTarget, person.id, person.name, person.skillLevels)}
           onMouseLeave={() => setSkillTip(null)}
           onBlur={() => setSkillTip(null)}
           onClick={event => {
@@ -572,6 +574,7 @@ export function TeamBoard({ date, jobRoleId, userKey, canManage = false }: { dat
               </ul>
             ) : <p>Nenhuma habilidade avaliada.</p>;
           })()}
+          <CollaboratorDocumentChips collaboratorId={skillTip.collaboratorId} date={date} />
         </div>
       ) : null}
       {undo ? (
@@ -585,6 +588,7 @@ export function TeamBoard({ date, jobRoleId, userKey, canManage = false }: { dat
         open
         canManage={canManage}
         onlyAllocationId={cyclesTarget.allocationId}
+        referenceDate={date}
         onClose={() => setCyclesTarget(null)}
         onPlanningMutated={async () => { await Promise.all([missions.refetch(), availability.refetch()]); }}
       /> : null}

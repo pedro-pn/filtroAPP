@@ -19,19 +19,28 @@ function publicItem(row, date, endDate) {
   };
 }
 
+// Estado da última sincronização do RH, exibido junto de qualquer consulta de conformidade.
+export async function readConectaSyncState(database, { companyId = env.conectaRhCompanyId, now = new Date() } = {}) {
+  if (!companyId) return { status: 'NOT_CONFIGURED', lastSuccessfulAt: null, lastAttemptAt: null };
+  const [lastJob, lastSuccess] = await Promise.all([
+    database.jobRun.findFirst({ where: { name: 'conecta-rh' }, orderBy: { startedAt: 'desc' }, select: { status: true, startedAt: true } }),
+    database.jobRun.findFirst({ where: { name: 'conecta-rh', status: 'COMPLETED' }, orderBy: { finishedAt: 'desc' }, select: { finishedAt: true } })
+  ]);
+  const lastSuccessfulAt = lastSuccess?.finishedAt || null;
+  const status = lastJob?.status === 'FAILED' ? 'ERROR'
+    : !lastSuccessfulAt ? 'UNKNOWN' : now.getTime() - lastSuccessfulAt.getTime() > 15 * 60_000 ? 'STALE' : 'OK';
+  return { status, lastSuccessfulAt, lastAttemptAt: lastJob?.startedAt || null };
+}
+
 export async function getConectaComplianceBatch(database, { collaboratorIds, date, endDate = date }, { companyId = env.conectaRhCompanyId, now = new Date() } = {}) {
   const ids = [...new Set(collaboratorIds)];
   const collaborators = await database.collaborator.findMany({ where: { id: { in: ids } }, select: { id: true } });
   if (collaborators.length !== ids.length) throw planningError('Colaborador não encontrado.', { statusCode: 404, code: 'COLLABORATOR_NOT_FOUND' });
-  const [mappings, rows, lastJob, lastSuccess] = companyId ? await Promise.all([
+  const [mappings, rows, sync] = companyId ? await Promise.all([
     database.conectaRhPerson.findMany({ where: { companyId, collaboratorId: { in: ids } }, select: { collaboratorId: true, personId: true } }),
     database.conectaRhAggregate.findMany({ where: { companyId, aggregateType: 'compliance', localId: { in: ids }, status: 'APPLIED' }, orderBy: [{ occurredAt: 'desc' }, { id: 'asc' }] }),
-    database.jobRun.findFirst({ where: { name: 'conecta-rh' }, orderBy: { startedAt: 'desc' }, select: { status: true, startedAt: true } }),
-    database.jobRun.findFirst({ where: { name: 'conecta-rh', status: 'COMPLETED' }, orderBy: { finishedAt: 'desc' }, select: { finishedAt: true } })
-  ]) : [[], [], null, null];
-  const lastSuccessfulAt = lastSuccess?.finishedAt || null;
-  const syncStatus = !companyId ? 'NOT_CONFIGURED' : lastJob?.status === 'FAILED' ? 'ERROR'
-    : !lastSuccessfulAt ? 'UNKNOWN' : now.getTime() - lastSuccessfulAt.getTime() > 15 * 60_000 ? 'STALE' : 'OK';
+    readConectaSyncState(database, { companyId, now })
+  ]) : [[], [], await readConectaSyncState(database, { companyId, now })];
   const byCollaborator = new Map(mappings.map(mapping => [mapping.collaboratorId, mapping.personId]));
   const itemsByCollaborator = new Map(ids.map(id => [id, []]));
   for (const row of rows) {
@@ -39,7 +48,7 @@ export async function getConectaComplianceBatch(database, { collaboratorIds, dat
   }
   return {
     source: 'CONECTA', date, endDate,
-    sync: { status: syncStatus, lastSuccessfulAt, lastAttemptAt: lastJob?.startedAt || null },
+    sync,
     collaborators: ids.map(collaboratorId => {
       const items = itemsByCollaborator.get(collaboratorId);
       return { collaboratorId, state: !companyId ? 'NOT_CONFIGURED' : !byCollaborator.has(collaboratorId) ? 'UNMAPPED' : items.length ? 'AVAILABLE' : 'EMPTY', items };

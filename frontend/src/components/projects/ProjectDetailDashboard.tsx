@@ -51,6 +51,7 @@ import { Card, Button, Badge, Alert, Field, Input, Select, Textarea, Skeleton, E
 import { AppIcon } from '../icons/AppIcon';
 import { ArrowLeft, CalendarDays } from 'lucide-react';
 import { ProjectDetailPeople } from './ProjectDetailPeople';
+import { ProjectAptCollaboratorsButton } from './ProjectAptCollaboratorsDialog';
 import { ProjectDetailTaxes } from './ProjectDetailCosts';
 import { ProjectDetailOverview, ProjectDetailServiceComposition } from './ProjectDetailOverview';
 import { ProjectBillingSnapshot, ProjectFinancialSnapshot, ProjectReportsDetail, ProjectTimeDetail } from './ProjectDetailStory';
@@ -688,6 +689,9 @@ export function ProjectDetailDashboard({
         writeProjectDetailTab(viewUserId, tab);
       }} tabs={[
         { key: 'team', label: 'Equipe', count: collaborators.length, content: <>
+            {!isGroup && projectId && !projectId.startsWith('presentation-') ? <div className="acp-detail-team-actions">
+              <ProjectAptCollaboratorsButton projectId={projectId} projectCode={h.code} />
+            </div> : null}
             <ProjectDetailPeople data={data} isGroup={isGroup} collaborators={collaborators} showingPlannedCollaborators={showingPlannedCollaborators}
               onSelect={(collaborator, source) => setHoursDetail({ collaborator, source })} onSelectRates={setRatesCollaborator} />
         </> },

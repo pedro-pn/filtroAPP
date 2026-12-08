@@ -1,4 +1,5 @@
 import { makeProjectReportRecipientsSchema } from './project-report-recipients.js';
+import { COLLABORATOR_DOCUMENT_CATEGORIES, MAX_COLLABORATOR_DOCUMENT_REQUIREMENTS, normalizeDocumentTypeCode } from '../modules/collaborator-documents.js';
 
 export const PROJECT_WORKFLOW_STAGES = [
   'HANDOVER',
@@ -794,6 +795,23 @@ export function makeProjectWorkflowSchemas(z) {
     requirementId: id,
     archived: z.boolean()
   }).strict();
+  // Documentos de cada colaborador que o cliente exige (tipos do catálogo do Conecta). Não entra na prontidão
+  // da documentação antecipada: serve para filtrar e conferir a equipe, sem bloquear etapas.
+  const collaboratorDocuments = z.object({
+    action: z.literal('collaborator_documents'),
+    version,
+    correctionStage,
+    items: z.array(z.object({
+      typeCode: z.string().trim().min(1, 'Informe o código do documento.').max(80, 'O código deve ter no máximo 80 caracteres.'),
+      title: z.string().trim().min(1, 'Informe o nome do documento.').max(300, 'O nome deve ter no máximo 300 caracteres.'),
+      category: z.enum(COLLABORATOR_DOCUMENT_CATEGORIES).nullable().optional()
+    }).strict()).max(MAX_COLLABORATOR_DOCUMENT_REQUIREMENTS, `Selecione no máximo ${MAX_COLLABORATOR_DOCUMENT_REQUIREMENTS} documentos.`)
+  }).strict().superRefine((value, ctx) => {
+    const codes = value.items.map(item => normalizeDocumentTypeCode(item.typeCode));
+    if (new Set(codes).size !== codes.length) {
+      ctx.addIssue({ code: 'custom', path: ['items'], message: 'Cada documento deve aparecer uma única vez.' });
+    }
+  });
   const issue = z.object({
     action: z.literal('issue'),
     version,
@@ -933,7 +951,7 @@ export function makeProjectWorkflowSchemas(z) {
     convertLegacySummary,
     postJob,
     measurement,
-    patch: z.discriminatedUnion('action', [settings, reportRecipients, checklist, teamMemberCheck, preparationItemCheck, clientAttendance, clientRelease, preJob, qsms, travel, critical, clientContactCheck, analysisContact, analysisSchedule, commercialDates, commercialScheduleConfirm, analysisCriticality, analysisLocation, teamPlan, equipmentPlan, supplyPlan, logisticsPlan, documentationCategory, documentationRequirementCreate, documentationRequirementUpdate, documentationRequirementArchive, issue, accept, stage, remobilize, mobilization, demobilization, postJob, measurement]),
+    patch: z.discriminatedUnion('action', [settings, reportRecipients, checklist, teamMemberCheck, preparationItemCheck, clientAttendance, clientRelease, preJob, qsms, travel, critical, clientContactCheck, analysisContact, analysisSchedule, commercialDates, commercialScheduleConfirm, analysisCriticality, analysisLocation, teamPlan, equipmentPlan, supplyPlan, logisticsPlan, documentationCategory, documentationRequirementCreate, documentationRequirementUpdate, documentationRequirementArchive, collaboratorDocuments, issue, accept, stage, remobilize, mobilization, demobilization, postJob, measurement]),
     list: z.object({
       search: z.string().trim().max(120).optional(),
       page: z.coerce.number().int().min(1).default(1)

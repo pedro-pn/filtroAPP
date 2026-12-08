@@ -230,6 +230,23 @@ export async function selectCommercialAppRevision(projectId: string, externalId:
   return data;
 }
 
+export interface ProjectAptCollaborators {
+  date: string;
+  /** Sem fluxo de gestão no Efetivo, não há documentação exigida cadastrada. */
+  hasWorkflow: boolean;
+  requirements: { typeCode: string; title: string; category: string | null }[];
+  sync: { status: 'NOT_CONFIGURED' | 'ERROR' | 'UNKNOWN' | 'STALE' | 'OK'; lastSuccessfulAt: string | null; lastAttemptAt: string | null } | null;
+  evaluatedCount: number;
+  unmappedCount: number;
+  collaborators: { collaboratorId: string; name: string; role: string | null }[];
+}
+
+/** Colaboradores operacionais ativos com toda a documentação exigida pelo projeto em dia na data. */
+export async function getProjectAptCollaborators(projectId: string, date?: string): Promise<ProjectAptCollaborators> {
+  const { data } = await apiClient.get<ProjectAptCollaborators>(`/acompanhamento/comercial/projetos/${projectId}/colaboradores-aptos`, { params: date ? { date } : undefined });
+  return data;
+}
+
 export async function getProjectPlanningContext(projectId: string, date: string): Promise<OfficialMissionContext | null> {
   const { data } = await apiClient.get<OfficialMissionContext | null>(`/acompanhamento/comercial/projetos/${projectId}/planning-context`, { params: { date } });
   return data;

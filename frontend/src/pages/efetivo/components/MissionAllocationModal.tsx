@@ -30,6 +30,7 @@ import { workflowMissionDefaultCycle } from '../../../../../shared/modules/missi
 import { MissionForecastEndDialog, type ForecastEndConflict } from './MissionForecastEndDialog';
 import { MissionPeriodFields, type MissionPeriodDraft } from './MissionPeriodFields';
 import { MissionTeamSelector } from './MissionTeamSelector';
+import { CollaboratorDocumentsAndSkills } from './CollaboratorDocumentsAndSkills';
 import '../EfetivoTeam.ds.css';
 
 type PeriodDraft = MissionPeriodDraft;
@@ -82,7 +83,7 @@ function InlineCycleEditor({ cycle, min, max, busy, saving, isValid, onSave }: {
 
 type AllocationPayload = { collaboratorId: string; jobRoleId: string; mobilizationDate: string; demobilizationDate?: string; allowMissionOverlap: boolean; allowPreAdmissionCollaborator: boolean; allowInactiveCollaborator: boolean };
 
-export function MissionAllocationModal({ mission, open, canManage, onClose = noEmbeddedClose, onPlanningMutated, embedded = false, readOnly = false, allowCycleChanges = true, mobilizationConfirmed = true, onlyAllocationId }: {
+export function MissionAllocationModal({ mission, open, canManage, onClose = noEmbeddedClose, onPlanningMutated, embedded = false, readOnly = false, allowCycleChanges = true, mobilizationConfirmed = true, onlyAllocationId, referenceDate }: {
   mission: PlanningMission | null;
   open: boolean;
   canManage?: boolean;
@@ -94,10 +95,14 @@ export function MissionAllocationModal({ mission, open, canManage, onClose = noE
   mobilizationConfirmed?: boolean;
   /** Mostra só os ciclos de um colaborador (sem ciclos do projeto nem inclusão de equipe). */
   onlyAllocationId?: string;
+  /** Data da consulta da documentação na aba do colaborador (o quadro usa a data de posição). */
+  referenceDate?: string;
 }) {
   const queryClient = useQueryClient();
   const toast = useToast();
   const [teamPickerOpen, setTeamPickerOpen] = useState(false);
+  // Diálogo de um colaborador: aba de mobilização (ciclos) e aba de documentação e habilidades.
+  const [collaboratorTab, setCollaboratorTab] = useState<'cycles' | 'profile'>('cycles');
   const [pendingEmploymentAction, setPendingEmploymentAction] = useState<{ names: string[]; confirm: () => void } | null>(null);
   const [period, setPeriod] = useState<PeriodDraft>(emptyPeriod());
   const [missionCycleDraft, setMissionCycleDraft] = useState<PeriodDraft>(emptyPeriod());
@@ -399,13 +404,27 @@ export function MissionAllocationModal({ mission, open, canManage, onClose = noE
         </div>
   );
 
+  const collaboratorTabs = (allocation: PlanningMission['allocations'][number]) => {
+    const date = (referenceDate || new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date())).slice(0, 10);
+    const end = bounds.demobilizationDate > date ? bounds.demobilizationDate : date;
+    const tabs = [['cycles', 'Mobilização'], ['profile', 'Documentação e habilidades']] as const;
+    return <>
+      <div className="efetivo-segmented efetivo-collaborator-tabs" role="tablist" aria-label="Informações do colaborador">
+        {tabs.map(([value, label]) => <button type="button" role="tab" key={value} id={`collaborator-tab-${value}`} aria-selected={collaboratorTab === value} aria-controls="collaborator-tab-panel" className={collaboratorTab === value ? 'active' : ''} onClick={() => setCollaboratorTab(value)}>{label}</button>)}
+      </div>
+      <div role="tabpanel" id="collaborator-tab-panel" aria-labelledby={`collaborator-tab-${collaboratorTab}`}>
+        {collaboratorTab === 'cycles' ? content : <CollaboratorDocumentsAndSkills collaboratorId={allocation.collaboratorId} skillLevels={allocation.collaborator?.skillLevels} date={date} endDate={end} projectId={mission.projectId} />}
+      </div>
+    </>;
+  };
+
   return (
     <>
       {embedded ? content : <Modal open={open} onClose={onClose} appearance="design-system" size="lg" fullscreenOnMobile={false}
-        title={single ? 'Ciclos de mobilização · ' + (shownAllocations[0]?.collaborator?.name || 'Colaborador') : 'Equipe · ' + mission.project.code} ariaDescribedBy="mission-allocation-description"
+        title={single ? (shownAllocations[0]?.collaborator?.name || 'Colaborador') + ' · ' + mission.project.code : 'Equipe · ' + mission.project.code} ariaDescribedBy="mission-allocation-description"
         panelClassName="efetivo-dialog efetivo-team-v2 efetivo-team-management-dialog"
         closeOnEscape={!busy} showCloseButton={!busy}
-        footer={<Button workflowAppearance={embedded} variant="secondary" size="sm" disabled={busy} onClick={onClose}>Fechar</Button>}>{content}</Modal>}
+        footer={<Button workflowAppearance={embedded} variant="secondary" size="sm" disabled={busy} onClick={onClose}>Fechar</Button>}>{single && shownAllocations[0] ? collaboratorTabs(shownAllocations[0]) : content}</Modal>}
       {canManageTeam && teamPickerOpen ? <MissionTeamSelector
         mission={mission}
         planId={mission.planId}

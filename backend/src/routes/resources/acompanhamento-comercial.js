@@ -41,6 +41,7 @@ import { deleteWeeklyProgressTarget, listWeeklyProgressTargets, saveWeeklyProgre
 import { loadWeeklyServiceHistory } from '../../lib/acompanhamento/weekly-service-history.js';
 import { loadWeeklyAttendanceHistory } from '../../lib/acompanhamento/weekly-attendance-history.js';
 import { getOfficialMissionContext } from '../../lib/efetivo/planning/official-mission-context.js';
+import { getProjectDocumentationFit } from '../../lib/conecta-rh/document-fit.js';
 import { getMissionGroupDetail } from '../../lib/acompanhamento/project-detail-groups.js';
 import { createMissionGroup, dissolveMissionGroup, listMissionGroups, loadActiveMissionGroups, MissionGroupError, updateMissionGroup } from '../../lib/acompanhamento/mission-groups.js';
 import { isSalaryCategory } from '../../lib/acompanhamento/salary.js';
@@ -975,6 +976,34 @@ defineRoute(router, opsRoute('PUT /projetos/:projectId/sistemas/:id/alias', { ta
   clearProjectDerivedCaches();
   res.json(item);
 }));
+
+// Colaboradores com toda a documentação exigida pelo projeto (cadastrada no planejamento) em dia na data.
+// Mostra só nome e cargo dos aptos; a situação de cada documento fica nas telas do Efetivo.
+defineRoute(router, opsRoute('GET /projetos/:projectId/colaboradores-aptos', { tag: 'acompanhamento-comercial', summary: 'Acompanhamento comercial: Colaboradores com a documentação exigida pelo projeto em dia', responses: { 200: jsonResponseSchema }, errors: [400, 401, 403] }),
+  requireAuth,
+  requireAcompanhamentoAccess,
+  asyncHandler(async (req, res) => {
+    const date = z.string().date().optional().parse(req.query.date)
+      || new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+    res.setHeader('Cache-Control', 'no-store');
+    let fit;
+    try {
+      fit = await getProjectDocumentationFit(prisma, { projectId: req.params.projectId, date, endDate: date });
+    } catch (error) {
+      if (error?.code !== 'PROJECT_WORKFLOW_NOT_FOUND') throw error;
+      return res.json({ date, hasWorkflow: false, requirements: [], sync: null, evaluatedCount: 0, unmappedCount: 0, collaborators: [] });
+    }
+    res.json({
+      date,
+      hasWorkflow: true,
+      requirements: fit.requirements,
+      sync: fit.sync,
+      evaluatedCount: fit.collaborators.length,
+      unmappedCount: fit.collaborators.filter(item => item.state === 'UNMAPPED').length,
+      collaborators: fit.collaborators.filter(item => item.fit === true).map(({ collaboratorId, name, role }) => ({ collaboratorId, name, role }))
+    });
+  })
+);
 
 // Dashboard detalhado de um projeto (aberto ao clicar no card da aba Projetos).
 defineRoute(router, opsRoute('GET /projetos/:projectId/planning-context', { tag: 'acompanhamento-comercial', summary: 'Acompanhamento comercial: Contexto de planejamento do projeto', responses: { 200: jsonResponseSchema }, errors: [400, 401, 403] }),

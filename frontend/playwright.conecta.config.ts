@@ -4,7 +4,7 @@ const port = Number(process.env.CONECTA_E2E_PORT || 4206);
 const baseURL = `http://127.0.0.1:${port}`;
 export default defineConfig({
   testDir: './e2e',
-  testMatch: /conecta-pre-admission\.behavior\.spec\.ts/,
+  testMatch: /(conecta-pre-admission|collaborator-documentation)\.behavior\.spec\.ts/,
   workers: 1,
   retries: 0,
   timeout: 60_000,

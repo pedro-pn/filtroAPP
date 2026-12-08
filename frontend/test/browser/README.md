@@ -316,3 +316,11 @@ Use `?role=reviewer` for an authorized reviewer, `?role=coordinator` or
 `?role=collaborator` to confirm that the attachment button is hidden.
 Backend PDF merging, permissions, deletion and migration coverage lives in
 `backend/test/report-pdf-attachments.test.js` and `backend/test/internal-report-signatures.test.js`.
+
+For the documentation required by a project (Conecta), open `/test/browser/collaborator-documentation.html`.
+It renders the document table shown below a collaborator, the compact list from the team board tooltip,
+the "Documentação e habilidades" tab, the checklist in "Aguardando planejamento", the optional team filter
+and the Acompanhamento "Colaboradores aptos" dialog. The API is simulated with fictitious data.
+`e2e/collaborator-documentation.behavior.spec.ts` (Conecta Playwright config) checks that the filter starts
+off and does not block selection, that each change saves `collaborator_documents`, and the 390 px layout.
+`/test/browser/team-board.html?manage=1` also simulates RH documents for the hover list and the dialog tab.
