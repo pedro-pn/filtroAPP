@@ -1,5 +1,6 @@
 import { apiClient, type ApiClientError } from './client';
 import type { CollaboratorSkillLevels } from '../../../shared/modules/collaborator-skills.js';
+import type { CollaboratorDocumentCategory, CollaboratorDocumentRequirement } from '../../../shared/modules/collaborator-documents.js';
 import type { ProjectReportRecipients } from '../../../shared/schemas/project-report-recipients.js';
 
 export type DateOnly = string;
@@ -567,6 +568,68 @@ export async function getPlanningRhComplianceBatch(requests: RhComplianceRequest
   });
   const responses = await Promise.all(batches.map(params => apiClient.get<RhComplianceBatch>(`${base}/collaborators/rh`, { params })));
   return responses.flatMap(({ data }) => data.collaborators.map(person => ({ ...person, date: data.date, endDate: data.endDate, sync: data.sync })));
+}
+
+// Documentação dos colaboradores exigida pelo projeto (catálogo do Conecta RH).
+export interface CollaboratorDocumentType {
+  typeCode: string;
+  title: string;
+  category: CollaboratorDocumentCategory | null;
+  collaboratorCount: number;
+}
+export type CollaboratorDocumentSituation = 'VALID' | 'EXPIRES_DURING' | 'PENDING' | 'UNKNOWN' | 'EXPIRED' | 'REVOKED' | 'MISSING';
+export interface ProjectDocumentationFitRow {
+  collaboratorId: string;
+  name: string;
+  role: string | null;
+  isActive: boolean;
+  state: 'MAPPED' | 'UNMAPPED' | 'NOT_CONFIGURED';
+  /** null quando o projeto não tem exigência cadastrada. */
+  fit: boolean | null;
+  unmet: Array<{ typeCode: string; title: string; situation: CollaboratorDocumentSituation }>;
+}
+export interface ProjectDocumentationFit {
+  source: 'CONECTA';
+  projectId: string;
+  project: { code: string; name: string };
+  date: DateOnly;
+  endDate: DateOnly;
+  requirements: CollaboratorDocumentRequirement[];
+  sync: RhComplianceSync;
+  collaborators: ProjectDocumentationFitRow[];
+}
+export interface DocumentationProjectOption { projectId: string; code: string; name: string; requirements: CollaboratorDocumentRequirement[] }
+
+export const COLLABORATOR_DOCUMENT_SITUATION_LABELS: Record<CollaboratorDocumentSituation, string> = {
+  VALID: 'Em dia',
+  EXPIRES_DURING: 'Vence no período',
+  PENDING: 'Pendente',
+  UNKNOWN: 'Validade desconhecida',
+  EXPIRED: 'Vencido',
+  REVOKED: 'Revogado',
+  MISSING: 'Não possui'
+};
+
+export async function listCollaboratorDocumentTypes() {
+  return (await apiClient.get<{ configured: boolean; items: CollaboratorDocumentType[] }>(`${base}/documentation/types`)).data;
+}
+
+export async function listDocumentationProjects() {
+  return (await apiClient.get<DocumentationProjectOption[]>(`${base}/documentation/projects`)).data;
+}
+
+export async function getProjectDocumentationFit(params: { projectId: string; date: DateOnly; endDate?: DateOnly; includeInactive?: boolean }) {
+  return (await apiClient.get<ProjectDocumentationFit>(`${base}/documentation/fit`, {
+    params: { projectId: params.projectId, date: params.date, ...(params.endDate ? { endDate: params.endDate } : {}), ...(params.includeInactive ? { includeInactive: 'true' } : {}) }
+  })).data;
+}
+
+/** Resumo curto do que falta para o colaborador atender ao projeto (ex.: "NR-35 vencido · ASO não possui"). */
+export function documentationUnmetSummary(row: Pick<ProjectDocumentationFitRow, 'state' | 'unmet'> | undefined) {
+  if (!row) return 'Sem dados de documentação';
+  if (row.state === 'UNMAPPED') return 'Sem vínculo com o CONECTA';
+  if (row.state === 'NOT_CONFIGURED') return 'Integração de RH não configurada';
+  return row.unmet.map(item => `${item.typeCode} ${COLLABORATOR_DOCUMENT_SITUATION_LABELS[item.situation].toLocaleLowerCase('pt-BR')}`).join(' · ');
 }
 
 export async function getPlanningRhEvidence(collaboratorId: string, item: Pick<RhMissionComplianceItem, 'id' | 'revision'>) {

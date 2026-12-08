@@ -16,3 +16,40 @@
 .conecta-rh .conecta-rh-expiry { color: var(--warning); font-weight: 600; }
 .conecta-rh-evidence { display: grid; gap: .35rem; justify-items: start; }
 .conecta-rh-evidence p[role=alert] { color: var(--danger); }
+
+/* Formato em tabela (cadastro de colaboradores e diálogo do quadro de equipes). */
+.conecta-rh-table-section { display: grid; gap: .6rem; }
+.conecta-rh-table-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
+.conecta-rh-table-head > div { display: grid; gap: .15rem; }
+.conecta-rh-table-head strong { font-size: .875rem; }
+.conecta-rh-table-head span { color: var(--muted); font-size: var(--text-xs); }
+.conecta-rh-grid { display: grid; border: 1px solid var(--line); border-radius: .5rem; background: var(--surface); font-size: .8125rem; overflow: hidden; }
+.conecta-rh-grid__row { display: grid; grid-template-columns: minmax(11rem, 2fr) minmax(6rem, 1fr) minmax(7.5rem, 1.2fr) 6.5rem 7.5rem minmax(8rem, 1.1fr); align-items: center; gap: .75rem; padding: .45rem .75rem; border-bottom: 1px solid var(--line); text-align: start; }
+.conecta-rh-grid__row:last-child { border-bottom: 0; }
+.conecta-rh-grid__head { background: var(--surface-2); color: var(--muted); font-size: var(--text-xs); font-weight: 600; }
+.conecta-rh-grid__row > span { display: grid; gap: .15rem; justify-items: start; min-width: 0; overflow-wrap: anywhere; }
+.conecta-rh-grid__row strong { font-weight: 600; }
+.conecta-rh-grid small { color: var(--muted); font-size: var(--text-xs); }
+.conecta-rh-grid .conecta-rh-required { color: var(--brand); font-weight: 600; }
+.conecta-rh-grid .is-missing strong { color: var(--danger); }
+/* A tabela aparece em larguras diferentes (lista, diálogo, celular): responde ao espaço do próprio painel. */
+.conecta-rh-grid-wrap { container-type: inline-size; }
+@container (max-width: 52rem) {
+  /* Tipo e Emissão saem primeiro; Documento, Situação, Validade e Comprovante continuam lado a lado. */
+  .conecta-rh-grid__row { grid-template-columns: minmax(0, 2fr) minmax(6.5rem, 1fr) 6.5rem minmax(7.5rem, 1fr); }
+  .conecta-rh-grid__row > :nth-child(2), .conecta-rh-grid__row > :nth-child(4) { display: none; }
+}
+@container (max-width: 32rem) {
+  .conecta-rh-grid__head { display: none; }
+  .conecta-rh-grid__row { grid-template-columns: 1fr; gap: .25rem; }
+  .conecta-rh-grid__row > :nth-child(2), .conecta-rh-grid__row > :nth-child(4) { display: flex; }
+  .conecta-rh-grid__row > span[role=cell] { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+  .conecta-rh-grid__row > span[role=cell]::before { content: attr(data-label); color: var(--muted); font-size: var(--text-xs); min-width: 6.5rem; }
+}
+
+/* Linha expandida da lista de colaboradores: anula o formato de cartão das células da lista. */
+.efetivo-page-v2 [data-efetivo-collaborators] .efetivo-table tr.efetivo-collaborator-documents-row > td { display: block; padding: .5rem .75rem .9rem; text-align: start; cursor: default; }
+.efetivo-page-v2 [data-efetivo-collaborators] .efetivo-table tr.efetivo-collaborator-documents-row > td::before { content: none; }
+@media (max-width: 1199.98px) {
+  .efetivo-page-v2 [data-efetivo-collaborators] .efetivo-table tr.efetivo-collaborator-documents-row > td { margin: 0; padding: 0; border: 0; }
+}

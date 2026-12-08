@@ -1565,6 +1565,9 @@ model ProjectWorkflow {
   supplyPlan                         Json                                   @default("[]")
   logisticsPlan                      Json                                   @default("{}")
   travelPlan                         Json                                   @default("{}")
+  // Documentos de cada colaborador exigidos pelo cliente: [{typeCode, title, category}] do catálogo do Conecta RH.
+  // Nulo = ainda não informado. Não entra na prontidão documental; serve ao filtro de equipe e aos "aptos".
+  collaboratorDocumentRequirements   Json?
   preJobNotApplicable                Boolean                                @default(false)
   preJobScheduledDate                DateTime?                              @db.Date
   preJobCompletedDate                DateTime?                              @db.Date

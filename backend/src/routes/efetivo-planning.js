@@ -4,6 +4,7 @@ import { z } from 'zod';
 import asyncHandler from '../lib/async-handler.js';
 import { getConectaCompliance } from '../lib/conecta-rh/service.js';
 import { createEfetivoRhRouter } from './efetivo-rh.js';
+import { createEfetivoDocumentationRouter } from './efetivo-documentation.js';
 import { requireEfetivoManager, requireEfetivoViewer } from '../lib/efetivo/access.js';
 import {
   deleteHoliday,
@@ -179,6 +180,7 @@ defineRoute(router, efetivoRoute('GET /collaborators', { summary: 'Colaboradores
 }));
 
 router.use('/collaborators', createEfetivoRhRouter());
+router.use('/documentation', createEfetivoDocumentationRouter());
 
 defineRoute(router, efetivoRoute('GET /collaborators/:collaboratorId/rh', { summary: 'Situação de documentos e exames (Conecta RH) do colaborador numa data', tag: 'efetivo', responses: { 200: jsonResponseSchema }, errors: [400, 401, 403, 404] }), requireEfetivoViewer, asyncHandler(async (req, res) => {
   const id = idSchema.parse(req.params.collaboratorId);

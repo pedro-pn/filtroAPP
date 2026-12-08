@@ -71,7 +71,30 @@ A seleção da equipe e os cartões da equipe definitiva exibem os documentos, e
 
 Quando `evidence=null`, a tela informa que o RH não publicou comprovante. A ação de abrir aparece quando a referência é publicada. Uma alteração de revisão exige atualizar a consulta; ausência, revogação e indisponibilidade da origem têm mensagens próprias.
 
-Esta consulta apoia a conferência humana dos requisitos do cliente. Os checklists continuam manuais. O vínculo estruturado entre exigências do projeto/cargo e tipos de conformidade, a reabertura automática de confirmações e os alertas por vencimento permanecem como etapa posterior.
+Esta consulta apoia a conferência humana dos requisitos do cliente. Os checklists continuam manuais. A reabertura automática de confirmações e os alertas por vencimento permanecem como etapa posterior.
+
+Onde a documentação aparece:
+
+- **Efetivo › Colaboradores**: clicar na linha abre, logo abaixo do nome, a tabela de documentos (Documento, Tipo, Situação, Emissão, Validade, Comprovante) na data de referência. Clicar de novo fecha.
+- **Efetivo › Quadro de equipes**: o balão de passar o mouse lista, abaixo das habilidades, os códigos dos documentos (NR-35, ASO…) coloridos pela situação na data do quadro. A consulta só é feita ao passar o mouse e fica em cache por 5 minutos. Ao clicar no colaborador, o diálogo de mobilização ganha a aba **Documentação e habilidades**, com a tabela de documentos no período da missão e a matriz completa de habilidades.
+
+### Documentação exigida pelo projeto
+
+Na etapa **Aguardando planejamento** do fluxo de gestão, o card **Documentação exigida dos colaboradores** registra quais documentos o cliente vai exigir de cada colaborador. O catálogo vem dos tipos já publicados pelo CONECTA, agrupados por Documento, Exame, Treinamento e Certificado. O planejador, o líder ou o gestor marcam os itens, e cada alteração gera o evento `collaborator_documents` no histórico do fluxo. O limite é de 60 itens. Códigos repetidos são recusados, e a comparação ignora maiúsculas e espaços.
+
+A lista fica em `ProjectWorkflow.collaboratorDocumentRequirements` (JSON, migration `20261208120000_project_workflow_collaborator_documents`). `null` significa que ainda não foi informada; `[]` significa que nada foi exigido. Ela **não** entra na prontidão da documentação antecipada e não bloqueia etapas nem alocações.
+
+Um colaborador está **apto** quando todos os tipos exigidos têm um item válido em todo o período consultado. Um item válido na data inicial que vence antes do fim conta como "vence no período" e não atende. A regra pura fica em `backend/src/lib/conecta-rh/document-fit-rules.js`. Colaborador sem vínculo com o CONECTA é tratado como sem documentos, então nunca aparece como apto; o diálogo de aptos do Acompanhamento informa quantos estão nessa situação.
+
+- `GET /api/efetivo/planning/documentation/types`: catálogo de tipos publicados, com a quantidade de colaboradores que possuem cada um.
+- `GET /api/efetivo/planning/documentation/projects`: projetos em andamento com documentação exigida cadastrada.
+- `GET /api/efetivo/planning/documentation/fit?projectId=...&date=YYYY-MM-DD&endDate=YYYY-MM-DD&includeInactive=true|false`: avaliação de cada colaborador operacional visível no Efetivo, com os itens que faltam (`unmet`).
+- `GET /api/acompanhamento/comercial/projetos/:projectId/colaboradores-aptos?date=YYYY-MM-DD`: colaboradores ativos aptos na data (padrão: hoje), para o botão **Colaboradores aptos** da aba Equipe do dashboard do projeto. Grupos e cópias de apresentação não exibem o botão.
+
+Os filtros que usam a lista são opcionais e começam desligados. Eles só organizam a lista e não impedem selecionar outras pessoas:
+
+- **Efetivo › Colaboradores**: seletor "Documentação em dia para o projeto".
+- **Seleção da equipe da missão**: chave "Somente com a documentação do projeto em dia", exibida só quando o projeto tem documentação exigida. Cada cartão mostra se a documentação da obra está em dia ou o que falta.
 
 ## Preparação e homologação
 
