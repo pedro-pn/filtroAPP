@@ -582,7 +582,7 @@ test('recibo v1 de anotação com pausa sem tempo continua reconhecido (chave ca
 
 // --- Pausa sem horário nem duração: no envio vira só um aviso, sem abrir o diálogo ---
 
-test('pausa sem horário nem duração é só aviso; com algum tempo, desatualizada ou para remover, abre o diálogo', () => {
+test('pausa sem horário nem duração é só aviso; com algum tempo ou para remover, abre o diálogo', () => {
   assert.equal(standbySuggestionWithoutTime(suggestStandby(report('Equipe parada aguardando liberação. Depois parados aguardando material.'))), true);
   assert.equal(standbySuggestionWithoutTime(suggestStandbyFromAnalysis(report('Atividades paralisadas preventivamente.'),
     [pause({ trecho: 'Atividades paralisadas preventivamente', tempoIncerto: true, responsabilidade: 'cliente' })])), true);
@@ -590,16 +590,67 @@ test('pausa sem horário nem duração é só aviso; com algum tempo, desatualiz
   assert.equal(standbySuggestionWithoutTime(suggestStandby(report('Equipe parada das 08:00 às 10:00 aguardando liberação.'))), false);
   assert.equal(standbySuggestionWithoutTime(suggestStandby(report('Equipe parada das 08:00 às 10:00 aguardando liberação. Depois parados aguardando material.'))), false);
   assert.equal(standbySuggestionWithoutTime(suggestStandby(report('Parada das 08:00 às 09:00. Depois parados por 30 minutos.'))), false);
-  // Standby aplicado por uma sugestão anterior: a anotação sem tempo ou sem pausa ainda pede revisão no diálogo.
+  // Standby aplicado por uma sugestão anterior: anotação sem pausa ainda propõe remover no diálogo.
   const input = report('Equipe parada das 08:00 às 10:00 aguardando liberação.');
   const applied = suggestStandby(input);
   const fields = reviewedStandbyFields(applied, applied.duration, applied.reason, 0, 'client');
-  const stale = suggestStandby({ ...input, ...fields, dailyDescription: 'Equipe parada aguardando liberação.' });
-  assert.equal(stale.stale, true);
-  assert.equal(standbySuggestionWithoutTime(stale), false);
   const clear = suggestStandby({ ...input, ...fields, dailyDescription: 'Serviço executado normalmente.' });
   assert.equal(clear.clears, true);
   assert.equal(standbySuggestionWithoutTime(clear), false);
+  // Revisão que confirmou "sem standby" (o período era só o almoço) e anotação trocada por pausa sem tempo: só aviso.
+  const lunch = report('Equipe parada das 12:00 às 13:00 aguardando liberação.');
+  const onlyBreak = suggestStandby(lunch);
+  const confirmed = reviewedStandbyFields(onlyBreak, '00:00', '', 60);
+  assert.equal(confirmed.standby, false);
+  const untimed = suggestStandby({ ...lunch, ...confirmed, dailyDescription: 'Equipe parada aguardando liberação.' });
+  assert.equal(untimed.stale, true);
+  assert.equal(standbySuggestionWithoutTime(untimed), true);
+});
+
+// --- Standby já cadastrado: pausa sem tempo escrito nas anotações não reabre nada ---
+
+test('standby cadastrado à mão e anotação "a equipe ficou em standby" sem horário: nada a sugerir', () => {
+  const text = 'A equipe ficou em standby aguardando liberação da PT.';
+  const manual = report(text, { standby: true, standbyDuration: '03:00', standbyMotivo: 'Aguardando liberação da PT.' });
+  assert.equal(suggestStandby(manual), null);
+  // A IA pode ler a frase como o dia inteiro ou como tempo incerto: o cadastro continua valendo.
+  assert.equal(suggestStandbyFromAnalysis(manual, [pause({ trecho: text, diaInteiro: true, responsabilidade: 'cliente' })]), null);
+  assert.equal(suggestStandbyFromAnalysis(manual, [pause({ trecho: text, tempoIncerto: true, responsabilidade: 'cliente' })]), null);
+  // Também com o motivo em branco ou só a pausa por nossa conta cadastrada.
+  assert.equal(suggestStandbyFromAnalysis({ ...manual, standbyMotivo: '' }, [pause({ trecho: text, diaInteiro: true })]), null);
+  const internal = report(text, { internalStandby: true, internalStandbyDuration: '01:00', internalStandbyMotivo: 'Falha na bomba.' });
+  assert.equal(suggestStandby(internal), null);
+  // Sem standby cadastrado, a mesma anotação continua virando aviso (sem tempo) ou sugestão do dia inteiro.
+  assert.equal(standbySuggestionWithoutTime(suggestStandby(report(text))), true);
+  assert.equal(suggestStandbyFromAnalysis(report(text), [pause({ trecho: text, diaInteiro: true })]).totalMinutes, 600);
+  // Horário escrito acima do cadastrado continua pedindo conferência.
+  assert.equal(suggestStandby({ ...manual, dailyDescription: 'Equipe em standby das 08:00 às 12:00 aguardando PT.' }).totalMinutes, 240);
+});
+
+test('standby aplicado pela revisão e anotação reescrita sem horário: não reabre a revisão', () => {
+  const input = report('Equipe parada das 08:00 às 10:00 aguardando liberação.');
+  const applied = suggestStandby(input);
+  const saved = { ...input, ...reviewedStandbyFields(applied, applied.duration, applied.reason, 0, 'client') };
+  const rewritten = { ...saved, dailyDescription: 'A equipe ficou em standby aguardando liberação.' };
+  assert.equal(suggestStandby(rewritten), null);
+  assert.equal(suggestStandbyFromAnalysis(rewritten, [pause({ trecho: 'A equipe ficou em standby aguardando liberação', diaInteiro: true })]), null);
+});
+
+test('pausa sem tempo acrescentada depois da revisão não reabre; mudar o horário revisado reabre', () => {
+  const timed = 'Equipe parada das 08:00 às 10:00 aguardando liberação.';
+  const input = report(timed);
+  const applied = suggestStandby(input);
+  const saved = { ...input, ...reviewedStandbyFields(applied, applied.duration, applied.reason, 0, 'client') };
+  const added = `${timed} À tarde a equipe ficou em standby aguardando material.`;
+  assert.equal(suggestStandby({ ...saved, dailyDescription: added }), null);
+  assert.equal(suggestStandbyFromAnalysis({ ...saved, dailyDescription: added }, [
+    pause({ trecho: 'Equipe parada das 08:00 às 10:00 aguardando liberação', inicio: '08:00', fim: '10:00', responsabilidade: 'cliente' }),
+    pause({ trecho: 'À tarde a equipe ficou em standby aguardando material', tempoIncerto: true })
+  ]), null);
+  const changed = suggestStandby({ ...saved, dailyDescription: `Equipe parada das 08:00 às 11:00 aguardando liberação. À tarde a equipe ficou em standby aguardando material.` });
+  assert.equal(changed.stale, true);
+  assert.equal(changed.totalMinutes, 180);
+  assert.equal(changed.partial, true);
 });
 
 // --- Revisão feita continua valendo enquanto as anotações e a jornada forem as revisadas ---

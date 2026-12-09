@@ -445,6 +445,20 @@ function analysisKey(input: StandbyReportInput, occurrences: Occurrence[], total
   return sourceFingerprint(JSON.stringify([2, items, totalMinutes, breaks, ...scheduleKey(input)]));
 }
 
+/**
+ * Pausa com tempo escrito na anotação: horário ou duração. "A equipe ficou em standby" ou "parados o dia todo" dizem
+ * que houve pausa, mas não quanto tempo; continuações não têm tempo próprio.
+ */
+function hasWrittenTime(item: Occurrence) {
+  return !item.continuation && item.minutes !== null && !item.fullDay;
+}
+
+/** Chave da versão 2 considerando só as pausas com tempo escrito (ver hasWrittenTime). */
+function writtenTimeKey(input: StandbyReportInput, written: Occurrence[]) {
+  const { totalMinutes, breaks } = aggregateOccurrences(input, written);
+  return analysisKey(input, written, totalMinutes, breaks);
+}
+
 /** Chave da versão 2 pela identificação local (palavras-chave), para conferir recibos sem a impressão do texto. */
 function localAnalysisKey(input: StandbyReportInput) {
   const occurrences = localOccurrences(input);
@@ -491,6 +505,11 @@ function buildStandbySuggestion(input: StandbyReportInput, occurrences: Occurren
   const registeredInternal = input.internalStandby ? parseDurationToMinutes(input.internalStandbyDuration) : 0;
   const clientComplete = !input.standby || Boolean(input.standbyMotivo.trim());
   const internalComplete = !input.internalStandby || Boolean(input.internalStandbyMotivo.trim());
+  const covered = registered + registeredInternal;
+  // Standby já cadastrado vale sobre pausas sem tempo escrito: sem horário nem duração nas anotações, não há o que
+  // conferir contra o cadastro, venha ele do colaborador ou de uma revisão anterior.
+  const written = occurrences.filter(hasWrittenTime);
+  if (covered > 0 && occurrences.length && !written.length) return null;
   const receipt = readStandbyReviewReceipt(input.standbySuggestionReview);
   // O standby atual é exatamente o que uma revisão anterior aplicou (não foi alterado à mão depois).
   const fromReview = receipt !== null && receipt.standby === input.standby && receipt.totalMinutes === registered
@@ -498,13 +517,16 @@ function buildStandbySuggestion(input: StandbyReportInput, occurrences: Occurren
   const reviewedKey = receipt?.version === 1 ? legacyStandbyKey(input) : key;
   // A IA pode extrair as pausas do mesmo texto de outro jeito a cada análise. Por isso a revisão continua valendo
   // enquanto as anotações e a jornada forem as revisadas. Recibos anteriores à impressão do texto aceitam também a
-  // leitura local, que é determinística.
-  const reviewCurrent = fromReview && (receipt.sourceKey === reviewedKey || (receipt.textKey
-    ? receipt.textKey === textKey
-    : method === 'ai' && receipt.version === 2 && receipt.sourceKey === localAnalysisKey(input)));
+  // leitura local, que é determinística. Com standby cadastrado, uma pausa sem tempo acrescentada depois da revisão
+  // também não a desfaz: valem os horários e durações revisados.
+  const reviewCurrent = fromReview && (receipt.sourceKey === reviewedKey
+    || (covered > 0 && receipt.version === 2 && written.length < occurrences.filter(item => !item.continuation).length
+      && receipt.sourceKey === writtenTimeKey(input, written))
+    || (receipt.textKey
+      ? receipt.textKey === textKey
+      : method === 'ai' && receipt.version === 2 && receipt.sourceKey === localAnalysisKey(input)));
   if (reviewCurrent && clientComplete && internalComplete) return null;
   const stale = fromReview && !reviewCurrent;
-  const covered = registered + registeredInternal;
 
   if (!occurrences.length) {
     if (!stale || covered <= 0) return null;
@@ -546,10 +568,11 @@ function buildStandbySuggestion(input: StandbyReportInput, occurrences: Occurren
 
 /**
  * Pausa sem horário nem duração em nenhum trecho: não há tempo para calcular nem intervalo para descontar. No envio,
- * vira só um aviso (o diálogo não abre). Remover standby e standby desatualizado continuam passando pelo diálogo.
+ * vira só um aviso (o diálogo não abre), no celular e no computador. Com standby já cadastrado, essa pausa nem chega a
+ * virar sugestão. Remover standby continua passando pelo diálogo.
  */
 export function standbySuggestionWithoutTime(suggestion: StandbySuggestion) {
-  return !suggestion.clears && !suggestion.stale && suggestion.evidence.every(item => item.minutes === null);
+  return !suggestion.clears && suggestion.evidence.every(item => item.minutes === null);
 }
 
 /** Local and deterministic: stored annotations are reanalysed independently for every editor. */
