@@ -174,9 +174,17 @@ o desconto do intervalo e limite da jornada.
   total só fica vazio quando nenhuma pausa tem tempo. Recibos v1 continuam conferidos pela regra antiga.
 - **Pausa sem horário nem duração (2026-12-07):** quando nenhum trecho tem tempo, enviar/salvar não abre a revisão:
   aparece um balão sugerindo a pausa e o envio segue sem preencher o standby (o aviso no formulário continua com
-  "Revisar sugestão", e o revisor reencontra a sugestão se o standby ficar vazio). Standby desatualizado e a
-  sugestão de remover o standby continuam abrindo a revisão (`standbySuggestionWithoutTime`). No celular, a revisão é
-  um diálogo centralizado e compacto, não mais em tela cheia.
+  "Revisar sugestão", e o revisor reencontra a sugestão se o standby ficar vazio). A sugestão de remover o standby
+  continua abrindo a revisão (`standbySuggestionWithoutTime`). No celular, a revisão é um diálogo centralizado e
+  compacto, não mais em tela cheia.
+- **Standby já cadastrado (2026-12-09):** com standby (do cliente ou por nossa conta) já preenchido, pausa sem horário
+  nem duração escritos nas anotações ("a equipe ficou em standby", "parados o dia todo") não gera aviso, balão nem
+  revisão, no envio ou fora dele: o cadastro vale, tenha vindo do colaborador ou de uma revisão anterior. Isso vale
+  também quando a IA lê a frase como o dia inteiro, e quando a pausa sem tempo é acrescentada depois da revisão (os
+  horários e durações revisados continuam valendo; mudar um deles reabre). Horário ou duração escritos acima do
+  cadastrado continuam pedindo conferência. Se uma revisão confirmou "sem standby" e a anotação passou a citar só
+  pausa sem tempo, vale o balão. O diálogo compacto (espaçamento e textos de apoio menores, até 85% da altura da tela) vale também
+  no computador.
 - **Quando chama:** 2 s depois que as anotações ou a jornada param de mudar, e na hora de enviar/salvar (no máximo 20 s
   de espera; depois disso, ou com erro, vale a identificação local por palavras-chave). Mesmo conteúdo = mesmo
   resultado: cache de 30 min no backend (qualquer usuário) e cache da sessão no navegador.

@@ -80,60 +80,62 @@
   }
 }
 
-/* Celular: o diálogo fica centralizado e compacto em vez de ocupar a tela inteira; o corpo rola por dentro. */
+/* Diálogo compacto, no celular e no computador: espaçamento menor, textos de apoio menores e altura de no máximo
+   85% da tela, sempre com a página visível em volta (fica claro que é um aviso sobre o relatório). O corpo rola por
+   dentro. */
+.standby-suggestion-dialog {
+  max-height: min(85dvh, calc(100dvh - var(--space-6)));
+}
+
+.standby-suggestion-dialog :is(.fv-modal__header, .fv-modal__footer) {
+  padding-block: var(--space-3);
+}
+
+.standby-suggestion-dialog .fv-modal__title {
+  font-size: var(--text-md);
+  line-height: var(--leading-md);
+}
+
+.standby-suggestion-dialog .fv-modal__body {
+  padding: var(--space-3) var(--space-4);
+}
+
+.standby-suggestion-dialog .standby-suggestion__editor {
+  gap: var(--space-3);
+  font-size: var(--text-base);
+}
+
+.standby-suggestion-dialog :is(.standby-break-question, .standby-responsibility-question) {
+  gap: var(--space-2);
+  padding: var(--space-3);
+}
+
+.standby-suggestion-dialog .standby-suggestion__evidence li + li {
+  margin-top: var(--space-1);
+}
+
+/* Textos de apoio menores; perguntas, opções e campos mantêm o tamanho de leitura. */
+.standby-suggestion-dialog :is(.standby-suggestion__editor, .standby-break-question, .standby-responsibility-question) > p {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+
+.standby-suggestion-dialog .standby-responsibility-question .standby-break-question__option span {
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+
+.standby-suggestion-dialog .standby-suggestion__editor > p.standby-suggestion__note {
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+}
+
+/* Celular: centralizado em vez de ocupar a tela inteira (o padrão do Modal no celular). */
 @media (max-width: 767.98px) {
   .fv-modal-backdrop.standby-suggestion-backdrop {
     align-items: center;
     padding: var(--space-3);
-  }
-
-  /* Mesmo com muito conteúdo, sobra a página visível em volta: fica claro que é um aviso sobre o relatório. */
-  .standby-suggestion-dialog {
-    max-height: min(85dvh, calc(100dvh - var(--space-6)));
-  }
-
-  .standby-suggestion-dialog :is(.fv-modal__header, .fv-modal__footer) {
-    padding-block: var(--space-3);
-  }
-
-  .standby-suggestion-dialog .fv-modal__title {
-    font-size: var(--text-md);
-    line-height: var(--leading-md);
-  }
-
-  .standby-suggestion-dialog .fv-modal__body {
-    padding: var(--space-3) var(--space-4);
-  }
-
-  .standby-suggestion-dialog .standby-suggestion__editor {
-    gap: var(--space-3);
-    font-size: var(--text-base);
-  }
-
-  .standby-suggestion-dialog :is(.standby-break-question, .standby-responsibility-question) {
-    gap: var(--space-2);
-    padding: var(--space-3);
-  }
-
-  .standby-suggestion-dialog .standby-suggestion__evidence li + li {
-    margin-top: var(--space-1);
-  }
-
-  /* Textos de apoio menores; perguntas, opções e campos mantêm o tamanho de leitura. */
-  .standby-suggestion-dialog :is(.standby-suggestion__editor, .standby-break-question, .standby-responsibility-question) > p {
-    color: var(--muted);
-    font-size: var(--text-sm);
-    line-height: var(--leading-sm);
-  }
-
-  .standby-suggestion-dialog .standby-responsibility-question .standby-break-question__option span {
-    font-size: var(--text-sm);
-    line-height: var(--leading-sm);
-  }
-
-  .standby-suggestion-dialog .standby-suggestion__editor > p.standby-suggestion__note {
-    font-size: var(--text-xs);
-    line-height: var(--leading-xs);
   }
 }
 

@@ -312,7 +312,7 @@ Contas ADMIN têm acesso completo, inclusive à Conferência.
 #### Recursos de IA no RDO (OpenAI)
 
 - **Adequar para relatório:** gestor e coordenador reescrevem Atividades do dia, Observações, Motivo da hora extra, Motivo do standby e textos do Data Book; o texto só vai para o campo depois de revisado e aplicado
-- **Sugestão de standby:** as anotações são analisadas para achar pausas; antes de enviar ou salvar, a revisão soma os tempos e pergunta se a pausa foi por conta do cliente, por nossa conta ou parte de cada. Pausa sem horário nem duração não abre a revisão no envio: só um balão sugere a pausa. Só a parte do cliente vira standby no RDO; a pausa por nossa conta é controle interno (estatísticas e Acompanhamento), fora do PDF e do portal
+- **Sugestão de standby:** as anotações são analisadas para achar pausas; antes de enviar ou salvar, a revisão soma os tempos e pergunta se a pausa foi por conta do cliente, por nossa conta ou parte de cada. Pausa sem horário nem duração não abre a revisão no envio: só um balão sugere a pausa, e nem isso se o standby já estiver preenchido. Só a parte do cliente vira standby no RDO; a pausa por nossa conta é controle interno (estatísticas e Acompanhamento), fora do PDF e do portal
 - Sem `OPENAI_API_KEY`, o botão não aparece e a sugestão de standby usa a identificação local por palavras-chave. Limites e tetos: [docs/ADEQUAR_ANOTACOES.md](docs/ADEQUAR_ANOTACOES.md)
 
 ### Acompanhamento de Projetos

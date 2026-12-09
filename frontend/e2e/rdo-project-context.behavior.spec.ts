@@ -509,6 +509,53 @@ test('sugestão de standby no celular: diálogo compacto e pausa sem horário s�
     .toMatchObject({ dailyDescription: untimed, specialConditions: { standby: false } });
 });
 
+test('sugestão de standby no computador: mesmo diálogo compacto do celular', async ({ page }) => {
+  await mockApp(page, { ...report, dailyDescription: 'Equipe parada das 14:00 às 16:00 aguardando liberação da PT.' });
+  await page.goto('/rdo/gestor/relatorio/report-1');
+  await page.locator('.standby-suggestion').getByRole('button', { name: 'Revisar sugestão', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Revisar sugestão de standby', exact: true });
+  await expect(dialog.getByLabel('Tempo total das pausas', { exact: true })).toHaveValue('02:00');
+  const viewport = page.viewportSize()!;
+  const box = await dialog.boundingBox();
+  expect(box).not.toBeNull();
+  expect(box!.height).toBeLessThanOrEqual(viewport.height * 0.85 + 1);
+  // Textos de apoio menores que os campos e o título no tamanho compacto (o mesmo do celular).
+  const sizes = await dialog.evaluate((panel) => {
+    const size = (selector: string) => parseFloat(getComputedStyle(panel.querySelector(selector)!).fontSize);
+    return { title: size('.fv-modal__title'), editor: size('.standby-suggestion__editor'), note: size('.standby-suggestion__note') };
+  });
+  expect(sizes.note).toBeLessThan(sizes.editor);
+  expect(sizes.title).toBeLessThanOrEqual(18);
+});
+
+test('standby já cadastrado: anotação de standby sem horário não abre a revisão no envio', async ({ page }) => {
+  const untimed = 'A equipe ficou em standby aguardando liberação da PT.';
+  const requests = await mockApp(page, {
+    ...report,
+    dailyDescription: untimed,
+    specialConditions: { workLocation: 'Canteiro', standby: true, standbyDetails: { total: '03:00', motivo: 'Aguardando liberação da PT' } }
+  });
+  let analyzed = 0;
+  // A IA lê a frase como o dia inteiro: sem horário escrito, o standby cadastrado continua valendo.
+  await page.route('**/api/rdo/standby-analise**', async (route) => {
+    const request = route.request();
+    if (request.method() === 'GET') return route.fulfill({ json: { disponivel: true } });
+    analyzed += 1;
+    const source = request.postDataJSON().fontes[0];
+    await route.fulfill({ json: { pausas: [{ fonte: source.indice, trecho: source.texto, inicio: null, fim: null,
+      duracaoMinutos: null, diaInteiro: true, resumoDoTotal: false, tempoIncerto: false, responsabilidade: 'cliente' }] } });
+  });
+  await page.goto('/rdo/gestor/relatorio/report-1');
+  await expect.poll(() => analyzed).toBeGreaterThan(0);
+  await expect(page.locator('.standby-suggestion')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Salvar', exact: true }).click();
+  await expect
+    .poll(() => requests.find((request) => request.path === '/api/rdo/reports/report-1')?.body)
+    .toMatchObject({ dailyDescription: untimed, specialConditions: { standby: true, standbyDetails: { total: '03:00', motivo: 'Aguardando liberação da PT' } } });
+  await expect(page.getByRole('dialog', { name: 'Revisar sugestão de standby', exact: true })).toHaveCount(0);
+  await expect(page.getByText(/Possível pausa nas anotações/)).toHaveCount(0);
+});
+
 test('etapa Serviços oferece continuar os serviços em andamento ou iniciar outro', async ({ page }) => {
   const previous = { ...report, id: 'report-0', reportDate: '2026-10-01', sequenceNumber: 7,
     createdAt: '2026-10-01T12:00:00Z', status: 'APPROVED',
