@@ -24,6 +24,11 @@ export function loadDriver(): Promise<CreateDriver> {
 }
 
 export function driver(config?: Config): Driver {
+  return createLazyDriver(loadDriver, config);
+}
+
+/** O mesmo que driver(), com o carregador separado para os testes. */
+export function createLazyDriver(load: () => Promise<CreateDriver>, config?: Config): Driver {
   let instance: DriverInstance | undefined;
   let pending = false;
   let pendingStep: number | undefined;
@@ -50,7 +55,7 @@ export function driver(config?: Config): Driver {
         document.body.classList.add(ACTIVE_CLASS);
         reserved = true;
       }
-      loadDriver().then(
+      load().then(
         create => {
           if (!pending) return;
           pending = false;
