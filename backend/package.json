@@ -50,7 +50,7 @@
     "contract:view": "node scripts/view-internal-openapi.js"
   },
   "dependencies": {
-    "@napi-rs/canvas": "^1.1.0",
+    "@napi-rs/canvas": "^1.2.1",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
     "@tesseract.js-data/por": "^1.0.0",
