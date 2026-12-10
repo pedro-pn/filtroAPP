@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 
 import { reportWorkLocation } from '../../../shared/modules/rdo-project-context.js';
+import { rdoMainShiftLabels } from '../../../shared/modules/rdo-night-only.js';
 import prisma from './prisma.js';
 import { formatCnpj } from './cnpj.js';
 import { buildMonthlyAllocationReportEmailTemplate } from './email-templates.js';
@@ -167,6 +168,8 @@ function reportAllocationEntries(report) {
   const clientName = stringValue(project.clientName);
   const projectCnpj = formatCnpj(project.clientCnpj);
   const collaboratorById = new Map();
+  // Somente turno noturno: a equipe principal do RDO trabalhou à noite.
+  const mainShift = rdoMainShiftLabels(report.specialConditions).shift;
 
   for (const link of report.collaborators || []) {
     const collaborator = link.collaborator || {};
@@ -175,7 +178,7 @@ function reportAllocationEntries(report) {
       collaboratorId: stringValue(link.collaboratorId || collaborator.id),
       collaboratorName: stringValue(collaborator.name),
       collaboratorRole: stringValue(link.roleNameSnapshot || collaborator.jobRole?.name),
-      shift: 'Diurno',
+      shift: mainShift,
       projectId: report.projectId,
       projectCode: project.code || '',
       projectName,

@@ -589,6 +589,7 @@ export function GestorPage() {
       arrivalTime: asString(payload.arrivalTime),
       departureTime: asString(payload.departureTime),
       lunchBreak: asString(payload.lunchBreak, '01:00:00'),
+      somenteNoturno: asBoolean(payload.somenteNoturno),
       collaboratorIds: asStringArray(payload.collaboratorIds),
       nightCollaboratorIds: asStringArray(payload.nightCollaboratorIds),
       standby: asBoolean(payload.standby),

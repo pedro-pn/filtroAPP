@@ -24,6 +24,8 @@ export interface RdoStoreState {
   arrivalTime: string;
   departureTime: string;
   lunchBreak: string;
+  // Somente turno noturno: chegada, saída, intervalo (de janta), equipe e DDS acima são do turno noturno.
+  somenteNoturno: boolean;
   collaboratorIds: string[];
   nightCollaboratorIds: string[];
   standby: boolean;
@@ -53,7 +55,7 @@ export interface RdoStoreState {
   dailyDescription: string;
   generalUploads: unknown[];
   services: RdoServiceDraft[];
-  setHeaderField: <K extends keyof Pick<RdoStoreState, 'serviceOnly' | 'projectId' | 'reportDate' | 'workLocation' | 'arrivalTime' | 'departureTime' | 'lunchBreak' | 'standby' | 'noturno' | 'standbyDuration' | 'standbyMotivo' | 'internalStandby' | 'internalStandbyDuration' | 'internalStandbyMotivo' | 'noturnoStart' | 'noturnoEnd' | 'noturnoInterval' | 'ddsDay' | 'ddsDayStart' | 'ddsDayEnd' | 'ddsNight' | 'ddsNightStart' | 'ddsNightEnd' | 'overtimeReason' | 'workforceJustification' | 'dailyDescription'>>(field: K, value: RdoStoreState[K]) => void;
+  setHeaderField: <K extends keyof Pick<RdoStoreState, 'serviceOnly' | 'projectId' | 'reportDate' | 'workLocation' | 'arrivalTime' | 'departureTime' | 'lunchBreak' | 'somenteNoturno' | 'standby' | 'noturno' | 'standbyDuration' | 'standbyMotivo' | 'internalStandby' | 'internalStandbyDuration' | 'internalStandbyMotivo' | 'noturnoStart' | 'noturnoEnd' | 'noturnoInterval' | 'ddsDay' | 'ddsDayStart' | 'ddsDayEnd' | 'ddsNight' | 'ddsNightStart' | 'ddsNightEnd' | 'overtimeReason' | 'workforceJustification' | 'dailyDescription'>>(field: K, value: RdoStoreState[K]) => void;
   setCollaborators: (ids: string[]) => void;
   setNightCollaborators: (ids: string[]) => void;
   setSafetyRefusal: (safetyRefusal: SafetyRefusalForm) => void;
@@ -78,6 +80,7 @@ const initialState = {
   arrivalTime: '',
   departureTime: '',
   lunchBreak: '',
+  somenteNoturno: false,
   collaboratorIds: [],
   nightCollaboratorIds: [],
   standby: false,

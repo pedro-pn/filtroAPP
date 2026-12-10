@@ -291,3 +291,22 @@ test('Data Book por proposta: FDS, certificados e fotos seguem somente os serviÃ
   assert.equal(extra.dados.projeto.contrato, '502 REV 0');
   assert.equal(validar(extra.dados), true, JSON.stringify(validar.errors));
 });
+
+test('RDO somente turno noturno: jornada, horas extras e DDS do dia saem como noturnos', async () => {
+  const client = clienteFalso();
+  const buscarRelatorios = client.report.findMany;
+  client.report.findMany = async args => (await buscarRelatorios(args)).map(r => (r.id === 'r2'
+    ? { ...r, arrivalTime: '19:00', departureTime: '07:00', daytimeOvertimeMinutes: 0, nighttimeOvertimeMinutes: 90,
+        specialConditions: { ...r.specialConditions, somenteNoturno: true, noturno: true, noturnoDetails: { inicio: '08:00', termino: '12:00', colaboradores: ['c9'] } } }
+    : r));
+  const { dados: noturnos } = await montarDadosDatabook('p1', '2026-10-02', '2026-10-06', { client });
+  assert.equal(validar(noturnos), true, JSON.stringify(validar.errors, null, 1));
+  const dia = noturnos.dias[0];
+  assert.equal(dia.turno, 'noturno');
+  assert.equal(dia.jornada, '19:00 â€“ 07:00');
+  assert.equal(dia.horas_extras, '01:30');
+  assert.equal(dia.jornada_noturna, undefined);
+  assert.equal(dia.efetivo_noturno, undefined);
+  assert.deepEqual(dia.dds, { inicio: '07:00', fim: '07:15', tema: 'Uso de EPI' });
+  assert.equal(noturnos.dias[1].turno, undefined);
+});

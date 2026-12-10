@@ -8,6 +8,7 @@ import { formatCnpj } from './cnpj.js';
 import { fetchWithTimeout } from './http/outbound.js';
 import { buildReportCollaboratorRows } from './report-collaborators.js';
 import { reportWorkLocation } from '../../../shared/modules/rdo-project-context.js';
+import { isNightOnlyRdo } from '../../../shared/modules/rdo-night-only.js';
 import { formatDateOnly } from '../../../shared/modules/date-only.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -485,10 +486,19 @@ export async function buildReportPdf(report, prisma) {
 
   function drawWorktimeSection() {
     const special = report.specialConditions || {};
-    const night = special.noturnoDetails || {};
     const overtime = special.overtimeSummary || {};
     const overtimeRejected = special.overtimeAccepted === false;
     const widths = [132, 143, 132, 132];
+    const mainCount = report.daytimeCount || (report.collaborators || []).length || 0;
+    // Somente turno noturno: os horários e a equipe do relatório vão para a coluna do turno noturno.
+    const nightOnly = isNightOnlyRdo(special);
+    const day = nightOnly
+      ? { inicio: '', termino: '', intervalo: '', count: 0 }
+      : { inicio: report.arrivalTime, termino: report.departureTime, intervalo: report.lunchBreak, count: mainCount };
+    const nightDetails = special.noturnoDetails || {};
+    const night = nightOnly
+      ? { inicio: report.arrivalTime, termino: report.departureTime, intervalo: report.lunchBreak, count: mainCount }
+      : { ...nightDetails, count: (nightDetails.colaboradores || []).length || 0 };
 
     sectionBand('Jornada de trabalho');
     tableRow([
@@ -499,17 +509,17 @@ export async function buildReportPdf(report, prisma) {
     ], widths, y, 22, { fill: COLORS.light });
     y -= 22;
     tableRow([
-      { text: `Entrada: ${report.arrivalTime || '—'}` },
-      { text: `Intervalo de almoço: ${report.lunchBreak || '—'}` },
+      { text: `Entrada: ${day.inicio || '—'}` },
+      { text: `Intervalo de almoço: ${day.intervalo || '—'}` },
       { text: `Entrada: ${night.inicio || '—'}` },
       { text: `Intervalo do jantar: ${night.intervalo || '—'}` }
     ], widths, y, 28, { fill: COLORS.white });
     y -= 28;
     tableRow([
-      { text: `Saída: ${report.departureTime || '—'}` },
-      { text: `Nº colaboradores: ${report.daytimeCount || (report.collaborators || []).length || 0}` },
+      { text: `Saída: ${day.termino || '—'}` },
+      { text: `Nº colaboradores: ${day.count}` },
       { text: `Saída: ${night.termino || '—'}` },
-      { text: `Nº colaboradores: ${(night.colaboradores || []).length || 0}` }
+      { text: `Nº colaboradores: ${night.count}` }
     ], widths, y, 28, { fill: COLORS.white });
     y -= 28;
     tableRow([

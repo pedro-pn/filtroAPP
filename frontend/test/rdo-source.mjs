@@ -12,6 +12,10 @@ const sourceBundles = {
   'src/pages/ReportDetailPage.tsx': [
     'src/pages/ReportDetailPage.tsx',
     'src/components/reports/ReportDetailActions.tsx'
+  ],
+  'src/pages/collaborator/NewReportPage.tsx': [
+    'src/pages/collaborator/NewReportPage.tsx',
+    'src/components/reports/NewReportScheduleCard.tsx'
   ]
 };
 

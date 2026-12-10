@@ -8,6 +8,7 @@ import { dataPt, montarServico, tipoDataBook } from './servicos.js';
 import { quebrarAtividades, rascunharTextos, revisarTextoLivre, tituloServico } from './textos.js';
 import { sugerirCertificados, sugerirFds, etapasProdutoDosRlqs } from './anexos.js';
 import { corrigirRelatoriosDatabook } from './correcoes.js';
+import { isNightOnlyRdo } from '../../../../shared/modules/rdo-night-only.js';
 
 export const EMPRESA = 'Filtrovali Serviços de Filtragem de Óleos Industriais e Limpeza de Tubulações Ltda';
 export const TIPOS_TECNICOS = ['RLQ', 'RCPU', 'RTP', 'RLM'];
@@ -176,12 +177,12 @@ function montarDadosTecnicos(dias, derivados) {
   const efetivo = efetivos.length
     ? (Math.min(...efetivos) === Math.max(...efetivos) ? `${efetivos[0]} colaboradores` : `${Math.min(...efetivos)} a ${Math.max(...efetivos)} colaboradores`)
     : '';
-  const jornada = maisFrequente(dias.map(d => d.jornada));
+  const jornada = maisFrequente(dias.map(d => (d.jornada ? `${d.turno === 'noturno' ? 'Turno noturno' : 'Turno diurno'} ${d.jornada}` : '')));
   return [
     ['Equipamento', distintos('equipamento')], ['Sistema', distintos('sistema')], ['Material', distintos('material')],
     ['Método de limpeza', distintos('metodo')], ['Tipo de inspeção', distintos('inspecao')],
     ['Unidades', unidades], ['Contador de partículas', contadores],
-    ['Jornada', jornada ? `Turno diurno ${jornada}` : ''], ['Efetivo', efetivo]
+    ['Jornada', jornada], ['Efetivo', efetivo]
   ].filter(([, v]) => v);
 }
 
@@ -193,15 +194,18 @@ function montarDia(data, rdosDoDia, servicosDoDia, fotos) {
   if (principal) {
     const sc = principal.specialConditions || {};
     const recusada = sc.overtimeAccepted === false;
+    // Somente turno noturno: a jornada, o efetivo, as horas extras e o DDS do RDO são da noite.
+    const somenteNoturno = isNightOnlyRdo(sc);
+    if (somenteNoturno) dia.turno = 'noturno';
     dia.jornada = [principal.arrivalTime, principal.departureTime].filter(Boolean).join(' – ');
     dia.efetivo = principal.daytimeCount || (principal.collaborators || []).length || 0;
-    const he = recusada ? '' : minutosHHMM(principal.daytimeOvertimeMinutes);
+    const he = recusada ? '' : minutosHHMM(somenteNoturno ? principal.nighttimeOvertimeMinutes : principal.daytimeOvertimeMinutes);
     if (he) dia.horas_extras = he;
     if (!recusada && principal.overtimeReason) dia.comentario = revisarTextoLivre(principal.overtimeReason);
     if (sc.standbyDetails?.total) dia.stand_by = { tempo: sc.standbyDetails.total, motivo: revisarTextoLivre(sc.standbyDetails.motivo || '') };
     const dds = sc.dds || {};
     if (dds.diurno?.enabled) dia.dds = { inicio: dds.diurno.inicio || '', fim: dds.diurno.termino || '', tema: temas(dds.diurno) };
-    if (sc.noturno) {
+    if (sc.noturno && !somenteNoturno) {
       const n = sc.noturnoDetails || {};
       const jn = [n.inicio, n.termino].filter(Boolean).join(' – ');
       if (jn) dia.jornada_noturna = jn;

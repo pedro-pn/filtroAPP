@@ -11,7 +11,8 @@ export function ReportWorkforceNotices({
   invalid,
   onApplyMissionSuggestion,
   onDismissMissionSuggestion,
-  onJustificationChange
+  onJustificationChange,
+  teamLabel = 'Equipe diurna'
 }: {
   planningContext: OfficialMissionContext | null;
   prefilledFromLastReport: boolean;
@@ -23,6 +24,7 @@ export function ReportWorkforceNotices({
   onApplyMissionSuggestion: () => void;
   onDismissMissionSuggestion: () => void;
   onJustificationChange: (value: string) => void;
+  teamLabel?: string;
 }) {
   const suggestedCollaborators = (planningContext?.collaborators || [])
     .filter(collaborator => missionSuggestionCollaboratorIds.includes(collaborator.id));
@@ -30,7 +32,7 @@ export function ReportWorkforceNotices({
   return (
     <>
       <div className="section-title">
-        Equipe diurna
+        {teamLabel}
         {prefilledFromLastReport ? <Badge tone="info">último RDO</Badge> : null}
       </div>
       {planningContext?.needsReplanning ? (

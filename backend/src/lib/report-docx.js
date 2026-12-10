@@ -14,6 +14,7 @@ import { readStoredImageAsset } from './stored-image.js';
 import { loadRdoProgressRows, rdoServiceName } from './reports/rdo-progress-table.js';
 import { reportWorkLocation } from '../../../shared/modules/rdo-project-context.js';
 import { readSafetyRefusals } from '../../../shared/modules/rdo-safety-refusal.js';
+import { isNightOnlyRdo } from '../../../shared/modules/rdo-night-only.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -457,7 +458,8 @@ function cloneBefore(node, clones) {
 // Os temas são snapshots {id, name} gravados no relatório; sem DDS ativo, a tabela inteira é removida.
 export function buildDdsDocxFields(special) {
   const dds = (special && special.dds) || {};
-  const hasNight = !!(special && special.noturno);
+  const nightOnly = isNightOnlyRdo(special);
+  const hasNight = !nightOnly && !!(special && special.noturno);
   const themeNames = block => (Array.isArray(block.temas) ? block.temas : [])
     .map(theme => (typeof theme === 'string' ? theme : theme && theme.name))
     .filter(Boolean)
@@ -469,8 +471,11 @@ export function buildDdsDocxFields(special) {
   });
   const day = dds.diurno || {};
   const nightDds = dds.noturno || {};
-  const dayFields = fields(day, !!day.enabled);
-  const nightFields = fields(nightDds, hasNight && !!nightDds.enabled);
+  const mainFields = fields(day, !!day.enabled);
+  const empty = fields({}, false);
+  // Somente turno noturno: o DDS do turno principal (gravado em dds.diurno) é o DDS da noite.
+  const dayFields = nightOnly ? empty : mainFields;
+  const nightFields = nightOnly ? mainFields : fields(nightDds, hasNight && !!nightDds.enabled);
   return {
     ddsdaystart: dayFields.start,
     ddsdayend: dayFields.end,
@@ -483,7 +488,7 @@ export function buildDdsDocxFields(special) {
 
 export function hasEnabledDds(special) {
   const dds = (special && special.dds) || {};
-  return !!dds.diurno?.enabled || (!!special?.noturno && !!dds.noturno?.enabled);
+  return !!dds.diurno?.enabled || (!isNightOnlyRdo(special) && !!special?.noturno && !!dds.noturno?.enabled);
 }
 
 function applyDdsTable(doc, special) {
@@ -526,11 +531,19 @@ function expandSafetyRefusals(doc, special) {
   removeNode(templateRow);
 }
 
-function buildDocxData(report) {
+export function buildDocxData(report) {
   const special = report.specialConditions || {};
-  const night = special.noturnoDetails || {};
+  const nightOnly = isNightOnlyRdo(special);
+  const mainCollaboratorsCount = String(report.daytimeCount || (report.collaborators || []).length || 0);
+  // Somente turno noturno: os horários e a equipe do relatório vão para as colunas do turno noturno.
+  const night = nightOnly
+    ? { inicio: report.arrivalTime, termino: report.departureTime, intervalo: report.lunchBreak }
+    : (special.noturnoDetails || {});
+  const nightCollaboratorsCount = nightOnly
+    ? emptyWhenZero(mainCollaboratorsCount)
+    : emptyWhenZero(String((night.colaboradores || []).length || 0));
   const standby = special.standbyDetails || {};
-  const hasNight = !!special.noturno;
+  const hasNight = nightOnly || !!special.noturno;
   const overtimeRejected = special.overtimeAccepted === false;
   const primaryService = (report.services || [])[0] || null;
   const primaryFields = (primaryService && primaryService.extraData) || {};
@@ -544,15 +557,15 @@ function buildDocxData(report) {
     proposal: report.project.contractCode || '',
     rdo: reportNumber(report),
     date: formatDatePt(report.reportDate),
-    daystarttime: report.arrivalTime || '',
-    dayexittime: report.departureTime || '',
-    lunchinterval: report.lunchBreak || '',
-    daycollaboratorscount: String(report.daytimeCount || (report.collaborators || []).length || 0),
+    daystarttime: nightOnly ? '' : report.arrivalTime || '',
+    dayexittime: nightOnly ? '' : report.departureTime || '',
+    lunchinterval: nightOnly ? '' : report.lunchBreak || '',
+    daycollaboratorscount: nightOnly ? '' : mainCollaboratorsCount,
     nightstarttime: hasNight ? (night.inicio || '') : '',
     nightexittime: hasNight ? (night.termino || '') : '',
     dinnerinterval: hasNight ? (night.intervalo || '') : '',
-    nightcollaboratoscount: hasNight ? emptyWhenZero(String((night.colaboradores || []).length || 0)) : '',
-    nightcollaboratorscount: hasNight ? emptyWhenZero(String((night.colaboradores || []).length || 0)) : '',
+    nightcollaboratoscount: hasNight ? nightCollaboratorsCount : '',
+    nightcollaboratorscount: hasNight ? nightCollaboratorsCount : '',
     dayovertime: overtimeRejected ? '' : maybeMinutes(report.daytimeOvertimeMinutes || 0),
     nightovertime: overtimeRejected ? '' : maybeMinutes(report.nighttimeOvertimeMinutes || 0),
     standby: standby.total || '',

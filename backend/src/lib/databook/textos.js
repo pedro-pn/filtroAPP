@@ -113,7 +113,7 @@ export function rascunharTextos({ projeto, dias, escopoTotal, unidade, acumulado
 
   const destaques = [];
   const comDds = comRdo.filter(d => d.dds);
-  if (comRdo.length) destaques.push(`DDS realizados em ${comDds.length} de ${comRdo.length} dia(s) com RDO${comRdo.some(d => d.dds_noturno) ? ', incluindo o turno noturno' : ''}.`);
+  if (comRdo.length) destaques.push(`DDS realizados em ${comDds.length} de ${comRdo.length} dia(s) com RDO${comRdo.some(d => d.dds_noturno || (d.turno === 'noturno' && d.dds)) ? ', incluindo o turno noturno' : ''}.`);
   let houveAcidente = false;
   for (const d of dias) {
     for (const a of d.atividades || []) {

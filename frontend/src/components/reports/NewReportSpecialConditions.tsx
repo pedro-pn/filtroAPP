@@ -17,6 +17,8 @@ interface NewReportSpecialConditionsProps {
   internalStandby: boolean;
   internalStandbyDuration: string;
   internalStandbyMotivo: string;
+  /** Somente turno noturno: o turno principal já é o noturno, então não há turno noturno extra. */
+  somenteNoturno?: boolean;
   noturno: boolean;
   noturnoStart: string;
   noturnoEnd: string;
@@ -47,6 +49,7 @@ export function NewReportSpecialConditions({
   internalStandby,
   internalStandbyDuration,
   internalStandbyMotivo,
+  somenteNoturno = false,
   noturno,
   noturnoStart,
   noturnoEnd,
@@ -272,10 +275,12 @@ export function NewReportSpecialConditions({
           </div>
         </div>
       ) : null}
-      <div className="rdo-condition-switch">
-        <Switch label="Houve turno noturno?" checked={noturno} onChange={event => setHeaderField('noturno', event.target.checked)} />
-      </div>
-      {noturno ? (
+      {somenteNoturno ? null : (
+        <div className="rdo-condition-switch">
+          <Switch label="Houve turno noturno?" checked={noturno} onChange={event => setHeaderField('noturno', event.target.checked)} />
+        </div>
+      )}
+      {noturno && !somenteNoturno ? (
         <div className="collapse-section noturno-section">
           <div className="fg-r2 night-time-grid">
             <Field id="rdo-night-start" className={fieldState('header:noturnoStart')} label="Início" required optionalText={null} data-invalid-target="header:noturnoStart">
@@ -313,7 +318,7 @@ function NewReportSafetyRefusal({ collaborators, invalidTarget }: { collaborator
   const value = useRdoStore(state => state.safetyRefusal);
   const setSafetyRefusal = useRdoStore(state => state.setSafetyRefusal);
   const dayIds = useRdoStore(state => state.collaboratorIds);
-  const noturno = useRdoStore(state => state.noturno);
+  const noturno = useRdoStore(state => state.noturno && !state.somenteNoturno);
   const nightIds = useRdoStore(state => state.nightCollaboratorIds);
   return <SafetyRefusalFields value={value} collaborators={collaborators} teamIds={noturno ? [...dayIds, ...nightIds] : dayIds}
     invalidTarget={invalidTarget} onChange={setSafetyRefusal} />;

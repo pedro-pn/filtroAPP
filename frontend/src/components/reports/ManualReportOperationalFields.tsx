@@ -3,6 +3,7 @@ import { useId, useState, type ReactNode } from 'react';
 import { AdequarAnotacaoButton } from '../anotacoes/AdequarAnotacaoButton';
 import { RemoveIconButton } from '../ui/RemoveIconButton';
 import { Switch } from '../ui/ds';
+import { RdoNightOnlySwitch } from './RdoNightOnlySwitch';
 import './ReportCollaboratorTags.css';
 import type { Collaborator } from '../../types/domain';
 
@@ -17,6 +18,8 @@ export interface ManualReportOperationalFieldsValue {
   arrivalTime: string;
   departureTime: string;
   lunchBreak: string;
+  // Somente turno noturno (só na edição de RDO): os horários e a equipe acima são do turno noturno.
+  somenteNoturno?: boolean;
   collaboratorIds: string[];
   noturno: boolean;
   noturnoStart: string;
@@ -49,6 +52,8 @@ interface ManualReportOperationalFieldsProps {
   embedded?: boolean;
   showTimes?: boolean;
   showNightShift?: boolean;
+  /** Pergunta "Somente turno noturno?" no fim dos horários (edição de RDO). */
+  showNightOnly?: boolean;
   showStandby?: boolean;
   showInternalStandby?: boolean;
   showDds?: boolean;
@@ -85,6 +90,7 @@ export function ManualReportOperationalFields({
   embedded = false,
   showTimes = true,
   showNightShift = false,
+  showNightOnly = false,
   showStandby = false,
   showInternalStandby = false,
   showDds = false,
@@ -92,10 +98,12 @@ export function ManualReportOperationalFields({
   ddsAlert = null,
   specialConditionsExtra = null,
   summaryLabel = 'Dados operacionais (opcional)',
-  teamLabel = 'Equipe diurna',
+  teamLabel,
   onChange
 }: ManualReportOperationalFieldsProps) {
   const idPrefix = useId();
+  const nightOnly = showNightOnly && Boolean(value.somenteNoturno);
+  const resolvedTeamLabel = teamLabel ?? (nightOnly ? 'Equipe noturna' : 'Equipe diurna');
   const fieldId = (key: string) => `${idPrefix}-${key}`;
   const [customThemeInputs, setCustomThemeInputs] = useState<Record<string, string>>({});
 
@@ -309,7 +317,7 @@ export function ManualReportOperationalFields({
             </div>
           </div>
           <div className="field-group manual-operational-lunch">
-            <label htmlFor={fieldId('lunchBreak')}>Intervalo de almoço</label>
+            <label htmlFor={fieldId('lunchBreak')}>{nightOnly ? 'Intervalo de janta' : 'Intervalo de almoço'}</label>
             <input
               id={fieldId('lunchBreak')}
               type="time"
@@ -319,15 +327,20 @@ export function ManualReportOperationalFields({
               onChange={event => onChange({ lunchBreak: event.target.value })}
             />
           </div>
+          {showNightOnly ? (
+            // O turno principal já é o noturno: desliga o turno noturno extra (os campos dele ficam guardados).
+            <RdoNightOnlySwitch className="manual-operational-night-only" checked={nightOnly} disabled={disabled}
+              onChange={checked => onChange(checked ? { somenteNoturno: true, noturno: false } : { somenteNoturno: false })} />
+          ) : null}
         </section>
       ) : null}
 
       <section className="manual-operational-section">
-        <div className="section-title">{teamLabel}</div>
+        <div className="section-title">{resolvedTeamLabel}</div>
         {renderPicker(value.collaboratorIds, 'collaboratorIds')}
       </section>
 
-      {showNightShift || showStandby || showInternalStandby || showDds ? (
+      {(showNightShift && !nightOnly) || showStandby || showInternalStandby || showDds ? (
         <section className="manual-operational-section">
           <div className="section-title">Condições especiais</div>
 
@@ -417,7 +430,7 @@ export function ManualReportOperationalFields({
             </>
           ) : null}
 
-          {showNightShift ? (
+          {showNightShift && !nightOnly ? (
             <>
               <div className="rdo-condition-switch">
                 <Switch

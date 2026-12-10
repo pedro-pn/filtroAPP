@@ -266,7 +266,8 @@ class DatabookBuilder:
         av = self.avisos
         for dia in self.d["dias"]:
             dt = dia["data"]
-            for turno, dds in (("", dia.get("dds")), (" noturno", dia.get("dds_noturno"))):
+            principal = " noturno" if dia.get("turno") == "noturno" else ""
+            for turno, dds in ((principal, dia.get("dds")), (" noturno", dia.get("dds_noturno"))):
                 if dds and dds.get("inicio") and dds.get("fim") and dds["fim"] < dds["inicio"] and not turno:
                     av.append(f"{dt}: DDS termina ({dds['fim']}) antes de começar ({dds['inicio']}).")
                 if dds and dds.get("fim") and dds.get("inicio") and dds["fim"] >= "12:00" and dds["inicio"] < "08:00":
@@ -813,8 +814,9 @@ class DatabookBuilder:
             av = f"{num(q)} {un} no dia · {num(acc)}/{num(total)} acumulado ({acc / total * 100:.0f}%)"
             if x.get("rdo"):
                 dds = x.get("dds") or {}
-                jr = [("Jornada (diurno)", x.get("jornada", "")), ("Efetivo", f"{x.get('efetivo', len(D['equipe']))} colaboradores"),
-                      ("Horas extras (diurno)", x.get("horas_extras") or "—"),
+                turno = "noturno" if x.get("turno") == "noturno" else "diurno"
+                jr = [(f"Jornada ({turno})", x.get("jornada", "")), ("Efetivo", f"{x.get('efetivo', len(D['equipe']))} colaboradores"),
+                      (f"Horas extras ({turno})", x.get("horas_extras") or "—"),
                       ("DDS", f"{dds.get('inicio', '')} – {dds.get('fim', '')}" if dds else "—"),
                       ("Tema do DDS", dds.get("tema", "")), ("Avanço", av)]
                 if x.get("stand_by"):
@@ -882,7 +884,9 @@ class DatabookBuilder:
             if not x.get("rdo"):
                 continue
             if x.get("dds"):
-                rows.append([x["data"], f"RDO nº {x['rdo']}", f"{x['dds'].get('inicio', '')} – {x['dds'].get('fim', '')}", x["dds"].get("tema", "")])
+                tema = x["dds"].get("tema", "")
+                rows.append([x["data"], f"RDO nº {x['rdo']}", f"{x['dds'].get('inicio', '')} – {x['dds'].get('fim', '')}",
+                             f"<i>Turno noturno:</i> {tema}" if x.get("turno") == "noturno" else tema])
             if x.get("dds_noturno"):
                 dn = x["dds_noturno"]
                 rows.append([x["data"], f"RDO nº {x['rdo']}", f"{dn.get('inicio', '')} – {dn.get('fim', '')}",

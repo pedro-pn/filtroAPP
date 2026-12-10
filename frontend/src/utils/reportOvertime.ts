@@ -76,6 +76,7 @@ export function calculateReportOvertimeSummary({
   nightArrivalTime,
   nightDepartureTime,
   nightBreak,
+  nightOnly = false,
   isHoliday
 }: {
   policy: ReportWorkdayPolicy | null | undefined;
@@ -87,6 +88,8 @@ export function calculateReportOvertimeSummary({
   nightArrivalTime: string;
   nightDepartureTime: string;
   nightBreak: string;
+  /** Somente turno noturno: chegada, saída e intervalo são do turno noturno e não há turno extra. */
+  nightOnly?: boolean;
   isHoliday: boolean;
 }): ReportOvertimeSummary {
   const expectedMinutes = getExpectedReportMinutes(
@@ -94,14 +97,18 @@ export function calculateReportOvertimeSummary({
     reportDate,
     isHoliday
   );
-  const daytimeWorkedMinutes = calculateWorkedMinutes(
+  const mainShiftMinutes = calculateWorkedMinutes(
     arrivalTime,
     departureTime,
     lunchBreak
   );
-  const nighttimeWorkedMinutes = nightEnabled
-    ? calculateWorkedMinutes(nightArrivalTime, nightDepartureTime, nightBreak)
-    : 0;
+  // Mesma regra do servidor (backend/src/lib/overtime.js).
+  const daytimeWorkedMinutes = nightOnly ? 0 : mainShiftMinutes;
+  const nighttimeWorkedMinutes = nightOnly
+    ? mainShiftMinutes
+    : nightEnabled
+      ? calculateWorkedMinutes(nightArrivalTime, nightDepartureTime, nightBreak)
+      : 0;
   const overtime = (worked: number) =>
     expectedMinutes === 0
       ? worked
