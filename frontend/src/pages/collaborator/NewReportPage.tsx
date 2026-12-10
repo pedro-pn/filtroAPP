@@ -15,6 +15,7 @@ import { listDdsThemes } from '../../api/ddsThemes';
 import { listReports } from '../../api/reports';
 import { DraftSaveStatus, type DraftSaveStatusValue } from '../../components/reports/DraftSaveStatus';
 import { NewReportSpecialConditions } from '../../components/reports/NewReportSpecialConditions';
+import { NewReportScheduleCard } from '../../components/reports/NewReportScheduleCard';
 import { useConfirmDialog } from '../../components/ui/useConfirmDialog';
 import { RemoveIconButton } from '../../components/ui/RemoveIconButton';
 import { HelpTip } from '../../components/ui/HelpTip';
@@ -63,6 +64,7 @@ import { requiresSystemType, systemTypeValue } from '../../utils/cleaningMeasure
 import { isPressureHoseEquipment, isPressureHoseUnits, pressureHoseQuantity } from '../../utils/pressureHoseMeasurement';
 import { dateInputValue, formatDateOnlyPtBr, todayDateOnly } from '../../utils/dateOnly';
 import { canCreateServiceOnlyRdoReports, canReviewRdoReports } from '../../../../shared/modules/rdo-permissions.js';
+import { RDO_NIGHT_ONLY_KEY, rdoMainShiftLabels } from '../../../../shared/modules/rdo-night-only.js';
 import { sortProjects } from '../../utils/projectSort';
 import { autosaveDraftTargetId, createDraftSaveQueue } from '../../utils/draftAutosave';
 import { ApiClientError } from '../../api/client';
@@ -80,7 +82,6 @@ const TEXT = {
   atLeastOneCollaborator: 'Selecione ao menos um colaborador do turno diurno.',
   back: 'Voltar',
   dailyDescription: 'Descrição geral',
-  departure: 'Saída',
   end: 'Fim',
   errorCreate: 'Não foi possível criar o relatório.',
   finalization: 'Finalização',
@@ -103,7 +104,6 @@ const TEXT = {
   submit: 'Enviar relatório ✓',
   specialConditions: 'Condições especiais',
   identification: 'Identificação',
-  schedules: 'Horários',
   serviceOnly: 'Somente serviço',
   serviceOnlyHint: 'Cria relatórios de serviço sem gerar um RDO de obra. Ao enviar, os relatórios são aprovados e liberados diretamente para o cliente.'
 };
@@ -196,10 +196,11 @@ function SiteRdoFormPage() {
     arrivalTime,
     departureTime,
     lunchBreak,
+    somenteNoturno,
     collaboratorIds,
     nightCollaboratorIds,
     standby,
-    noturno,
+    noturno: noturnoMarcado,
     standbyDuration,
     standbyMotivo,
     standbySuggestionReview,
@@ -236,6 +237,10 @@ function SiteRdoFormPage() {
     reset
   } = useRdoStore();
 
+  // Somente turno noturno: os horários e a equipe principais já são da noite, sem turno noturno extra.
+  // O valor marcado continua no store (e no rascunho) para voltar se o toggle for desmarcado.
+  const noturno = noturnoMarcado && !somenteNoturno;
+  const mainShift = rdoMainShiftLabels(somenteNoturno);
   const showToast = useToast();
   const { confirm, confirmDialog } = useConfirmDialog();
   const [step, setStep] = useState(0);
@@ -253,7 +258,7 @@ function SiteRdoFormPage() {
   const canReview = canReviewRdoReports(user);
   const effectiveServiceOnly = canCreateServiceOnly && serviceOnly;
   const standbyReview = useStandbySuggestion({
-    input: { dailyDescription, services, arrivalTime, departureTime, lunchBreak, noturno, noturnoStart, noturnoEnd, noturnoInterval, standby, standbyDuration, standbyMotivo, internalStandby, internalStandbyDuration, internalStandbyMotivo, standbySuggestionReview },
+    input: { dailyDescription, services, arrivalTime, departureTime, lunchBreak, somenteNoturno, noturno, noturnoStart, noturnoEnd, noturnoInterval, standby, standbyDuration, standbyMotivo, internalStandby, internalStandbyDuration, internalStandbyMotivo, standbySuggestionReview },
     scope: `new:${projectId}:${reportDate}`,
     enabled: !effectiveServiceOnly,
     disabled: isSubmitting,
@@ -286,14 +291,14 @@ function SiteRdoFormPage() {
   const units = bootstrapQuery.data?.units || [];
   const manometers = bootstrapQuery.data?.manometers || [];
   const serviceCollaboratorOptions = useMemo(() => {
-    const ids = Array.from(new Set([...collaboratorIds, ...nightCollaboratorIds]));
+    const ids = Array.from(new Set([...collaboratorIds, ...(somenteNoturno ? [] : nightCollaboratorIds)]));
     return ids
       .map((id) => {
         const collaborator = collaborators.find((item) => item.id === id);
         return collaborator ? { id: collaborator.id, name: collaborator.name } : null;
       })
       .filter((item): item is { id: string; name: string } => Boolean(item));
-  }, [collaboratorIds, nightCollaboratorIds, collaborators]);
+  }, [collaboratorIds, nightCollaboratorIds, collaborators, somenteNoturno]);
   const serviceCollaboratorOptionIds = useMemo(() => serviceCollaboratorOptions.map((item) => item.id), [serviceCollaboratorOptions]);
   const previousServiceCollaboratorOptionIdsRef = useRef<string[]>([]);
 
@@ -487,14 +492,15 @@ function SiteRdoFormPage() {
         nightArrivalTime: noturnoStart,
         nightDepartureTime: noturnoEnd,
         nightBreak: noturnoInterval,
+        nightOnly: somenteNoturno,
         isHoliday: serverHoliday
       }),
-    [arrivalTime, departureTime, lunchBreak, noturno, noturnoEnd, noturnoInterval, noturnoStart, reportDate, selectedProject, serverHoliday]
+    [arrivalTime, departureTime, lunchBreak, noturno, noturnoEnd, noturnoInterval, noturnoStart, reportDate, selectedProject, serverHoliday, somenteNoturno]
   );
 
   const overtimeLines = [
-    `Turno diurno: trabalhado ${formatMinutes(overtimeSummary.daytimeWorkedMinutes)} | extra ${formatMinutes(overtimeSummary.daytimeOvertimeMinutes)}`,
-    ...(noturno || overtimeSummary.nighttimeWorkedMinutes
+    ...(somenteNoturno ? [] : [`Turno diurno: trabalhado ${formatMinutes(overtimeSummary.daytimeWorkedMinutes)} | extra ${formatMinutes(overtimeSummary.daytimeOvertimeMinutes)}`]),
+    ...(somenteNoturno || noturno || overtimeSummary.nighttimeWorkedMinutes
       ? [`Turno noturno: trabalhado ${formatMinutes(overtimeSummary.nighttimeWorkedMinutes)} | extra ${formatMinutes(overtimeSummary.nighttimeOvertimeMinutes)}`]
       : []),
     overtimeSummary.expectedMinutes
@@ -655,7 +661,7 @@ function SiteRdoFormPage() {
     }
     if (!arrivalTime) return failRequired('Chegada', 'header:arrivalTime', 0);
     if (!departureTime) return failRequired('Saída', 'header:departureTime', 0);
-    if (!lunchBreak) return failRequired('Intervalo de almoço', 'header:lunchBreak', 0);
+    if (!lunchBreak) return failRequired(mainShift.breakLabel, 'header:lunchBreak', 0);
     if (!collaboratorIds.length) return failRequired('Colaboradores', 'header:collaborators', 0);
     if (
       !rdoWorkforceJustificationSchema.safeParse({
@@ -813,7 +819,7 @@ function SiteRdoFormPage() {
       });
       parts.push(label.charAt(0).toUpperCase() + label.slice(1));
     }
-    if (arrivalTime && departureTime) parts.push(`${arrivalTime} às ${departureTime}`);
+    if (arrivalTime && departureTime) parts.push(`${arrivalTime} às ${departureTime}${somenteNoturno ? ' (noturno)' : ''}`);
     if (collaboratorIds.length) {
       parts.push(`${collaboratorIds.length} colaborador${collaboratorIds.length !== 1 ? 'es' : ''}`);
     }
@@ -833,10 +839,11 @@ function SiteRdoFormPage() {
       arrivalTime,
       departureTime,
       lunchBreak,
+      somenteNoturno,
       collaboratorIds,
       nightCollaboratorIds,
       standby,
-      noturno,
+      noturno: noturnoMarcado,
       standbyDuration,
       standbyMotivo,
       standbySuggestionReview,
@@ -858,7 +865,7 @@ function SiteRdoFormPage() {
       generalUploads,
       services
     };
-  }, [projectId, effectiveServiceOnly, reportDate, effectiveWorkLocation, arrivalTime, departureTime, lunchBreak, collaboratorIds, nightCollaboratorIds, standby, noturno, standbyDuration, standbyMotivo, standbySuggestionReview, internalStandby, internalStandbyDuration, internalStandbyMotivo, safetyRefusal, noturnoStart, noturnoEnd, noturnoInterval, ddsDay, ddsDayStart, ddsDayEnd, ddsDayThemes, ddsNight, ddsNightStart, ddsNightEnd, ddsNightThemes, overtimeReason, workforceJustification, dailyDescription, generalUploads, services]);
+  }, [projectId, effectiveServiceOnly, reportDate, effectiveWorkLocation, arrivalTime, departureTime, lunchBreak, somenteNoturno, collaboratorIds, nightCollaboratorIds, standby, noturnoMarcado, standbyDuration, standbyMotivo, standbySuggestionReview, internalStandby, internalStandbyDuration, internalStandbyMotivo, safetyRefusal, noturnoStart, noturnoEnd, noturnoInterval, ddsDay, ddsDayStart, ddsDayEnd, ddsDayThemes, ddsNight, ddsNightStart, ddsNightEnd, ddsNightThemes, overtimeReason, workforceJustification, dailyDescription, generalUploads, services]);
 
   const draftProjectDateKey = useCallback((draft: { projectId?: string | null; reportDate?: string | null; payload?: Record<string, unknown> }) => {
     const payload = draft.payload || {};
@@ -1063,6 +1070,7 @@ function SiteRdoFormPage() {
           dailyDescription: dailyDescription || null,
           specialConditions: {
             workLocation: effectiveWorkLocation,
+            ...(somenteNoturno ? { [RDO_NIGHT_ONLY_KEY]: true } : {}),
             standby: submissionStandby.standby,
             standbySuggestionReview: submissionStandby.standbySuggestionReview,
             standbyDetails: {
@@ -1077,7 +1085,7 @@ function SiteRdoFormPage() {
               inicio: noturnoStart,
               termino: noturnoEnd,
               intervalo: noturnoInterval,
-              collaboratorIds: nightCollaboratorIds
+              collaboratorIds: somenteNoturno ? [] : nightCollaboratorIds
             },
             dds: {
               diurno: {
@@ -1257,50 +1265,15 @@ function SiteRdoFormPage() {
 
         {!effectiveServiceOnly ? (
         <>
-        <Card className="rdo-form-card rdo-form-card--schedule" title={TEXT.schedules}>
-          <div className="fg-r2">
-            <div className={fieldState('header:arrivalTime')} data-invalid-target="header:arrivalTime">
-              <label htmlFor="rdo-arrival">Chegada <span style={{ color: 'var(--rd)' }}>*</span></label>
-              <Input
-                id="rdo-arrival"
-                type="time"
-                value={arrivalTime}
-                invalid={invalidTarget === 'header:arrivalTime'}
-                onChange={event => setHeaderField('arrivalTime', event.target.value)}
-                required
-              />
-            </div>
-            <div className={fieldState('header:departureTime')} data-invalid-target="header:departureTime">
-              <label htmlFor="rdo-departure">{TEXT.departure} <span style={{ color: 'var(--rd)' }}>*</span></label>
-              <Input
-                id="rdo-departure"
-                type="time"
-                value={departureTime}
-                invalid={invalidTarget === 'header:departureTime'}
-                onChange={event => setHeaderField('departureTime', event.target.value)}
-                required
-              />
-            </div>
-          </div>
-          <div className={fieldState('header:lunchBreak')} data-invalid-target="header:lunchBreak">
-            <label htmlFor="rdo-lunch">Intervalo de almoço <span style={{ color: 'var(--rd)' }}>*</span></label>
-            <Input
-              id="rdo-lunch"
-              type="time"
-              step={1}
-              value={lunchBreak}
-              invalid={invalidTarget === 'header:lunchBreak'}
-              onChange={event => setHeaderField('lunchBreak', event.target.value)}
-              required
-            />
-          </div>
-        </Card>
+        <NewReportScheduleCard arrivalTime={arrivalTime} departureTime={departureTime} lunchBreak={lunchBreak} somenteNoturno={somenteNoturno}
+          invalidTarget={invalidTarget} fieldState={fieldState} setHeaderField={setHeaderField} />
         </>
         ) : null}
 
-        {/* Card 3: Equipe diurna */}
+        {/* Card 3: Equipe (diurna, ou noturna quando "somente turno noturno") */}
         <Card className="rdo-form-card rdo-form-card--team">
           <ReportWorkforceNotices
+            teamLabel={mainShift.team}
             planningContext={planningContext}
             prefilledFromLastReport={collaboratorsPrefilled}
             missionSuggestionCollaboratorIds={missionSuggestionCollaboratorIds}
@@ -1341,6 +1314,7 @@ function SiteRdoFormPage() {
           internalStandby={internalStandby}
           internalStandbyDuration={internalStandbyDuration}
           internalStandbyMotivo={internalStandbyMotivo}
+          somenteNoturno={somenteNoturno}
           noturno={noturno}
           noturnoStart={noturnoStart}
           noturnoEnd={noturnoEnd}

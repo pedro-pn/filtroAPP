@@ -93,8 +93,9 @@ Legenda: ✅ existe direto · 🔁 existe com transformação · ✏️ não exi
 | `dia_semana` | 🔁 calculado | |
 | `rdo` | ✅ `sequenceNumber` (RDO) | Dias com 2 RDOs: ⚠️ o schema aceita só um. Proposta: o de menor nº em `rdo` e os demais no campo novo `rdos_extras` |
 | `resumo` | ✏️/🔁 | Não existe. Rascunho: títulos dos serviços + tags, ou "Mobilização…" a partir da 1ª frase de `dailyDescription` |
+| `turno` | 🔁 `specialConditions.somenteNoturno` | `"noturno"` quando o RDO teve somente turno noturno: `jornada`, `efetivo`, `horas_extras` e `dds` do dia são da noite e saem rotulados "(noturno)". Ausente = diurno |
 | `jornada` | 🔁 `arrivalTime – departureTime` | Turno noturno (`noturnoDetails`): proposta de campo opcional `jornada_noturna` |
-| `horas_extras` | 🔁 `daytimeOvertimeMinutes` → HH:MM | Vazio se `overtimeAccepted === false` |
+| `horas_extras` | 🔁 `daytimeOvertimeMinutes` → HH:MM (`nighttimeOvertimeMinutes` quando `turno` = `"noturno"`) | Vazio se `overtimeAccepted === false` |
 | `comentario` | ✅ `overtimeReason` | |
 | `efetivo` | ✅ `daytimeCount` | |
 | `stand_by` | ✅ `standbyDetails.total` / `.motivo` | |
@@ -239,4 +240,6 @@ Resumo (Seção 2): "Testes de pressão: N realizados, N aprovados".
 6. Python 3 + venv na imagem do backend; geração como job no `worker`, chamando `python -m databook`.
 7. Botão "Gerar Data Book" no gestor (Projetos e Arquivados) **e no coordenador**.
 8. Acrescentados ao schema: `jornada_noturna`, `efetivo_noturno`, `horas_extras_noturno`, `dds_noturno`, `rdos_extras`.
+   Depois, `turno` (RDO com somente turno noturno, `specialConditions.somenteNoturno`): o bloco extra noturno fica
+   vazio e a jornada principal do dia sai como noturna (também na linha "Jornada" dos dados técnicos).
 9. Entre RLM/RLF/RLI, **somente RLM** entra no Data Book (bloco genérico, sem seção técnica).

@@ -332,6 +332,14 @@
             "type": "string",
             "description": "Uma linha: aparece na faixa do dia e na rastreabilidade"
           },
+          "turno": {
+            "type": "string",
+            "enum": [
+              "diurno",
+              "noturno"
+            ],
+            "description": "Turno de jornada/efetivo/horas_extras/dds. Ausente = diurno; 'noturno' quando o RDO teve somente turno noturno"
+          },
           "jornada": {
             "type": "string",
             "examples": [

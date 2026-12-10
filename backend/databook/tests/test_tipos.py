@@ -95,3 +95,27 @@ class TiposTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TurnoNoturnoTest(unittest.TestCase):
+    """RDO com somente turno noturno: a jornada principal do dia sai rotulada como noturna."""
+
+    def _texto(self, dados):
+        with tempfile.TemporaryDirectory() as tmp:
+            saida = os.path.join(tmp, "out.pdf")
+            gerar_databook(dados, saida, base_dir=EXEMPLO)
+            return "\n".join(p.extract_text() or "" for p in PdfReader(saida).pages)
+
+    def test_dia_somente_noturno_rotula_jornada_e_horas_extras(self):
+        base = self._texto(completo())
+        d = completo()
+        dia = next(x for x in d["dias"] if x.get("rdo"))
+        dia.update({"turno": "noturno", "jornada": "19:00 – 07:00", "horas_extras": "01:30"})
+        for chave in ("jornada_noturna", "efetivo_noturno", "horas_extras_noturno", "dds_noturno"):
+            dia.pop(chave, None)
+        texto = self._texto(d)
+        # Os rótulos saem em caixa alta no PDF: um dia deixa de ser diurno e passa a ser noturno.
+        self.assertEqual(texto.count("JORNADA (DIURNO)"), base.count("JORNADA (DIURNO)") - 1)
+        self.assertEqual(texto.count("HORAS EXTRAS (DIURNO)"), base.count("HORAS EXTRAS (DIURNO)") - 1)
+        self.assertEqual(texto.count("HORAS EXTRAS (NOTURNO)"), base.count("HORAS EXTRAS (NOTURNO)") + 1)
+        self.assertIn("19:00 – 07:00", texto)

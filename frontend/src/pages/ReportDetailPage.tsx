@@ -75,11 +75,13 @@ import { requiresSystemType, systemTypeValue } from '../utils/cleaningMeasuremen
 import { isPressureHoseUnits, pressureHoseQuantity } from '../utils/pressureHoseMeasurement';
 import { buildContinuedServiceData, formServiceOngoingKeys, isPendingServiceFromLaterDay, pendingProjectServicesForDate, serviceEquipmentLabel } from '../utils/ongoingServices';
 import { canReviewRdoReports } from '../../../shared/modules/rdo-permissions.js';
+import { isNightOnlyRdo, RDO_NIGHT_ONLY_KEY } from '../../../shared/modules/rdo-night-only.js';
 import { canEditMissionReports } from '../../../shared/modules/mission-report-access.js';
 import type { AuthUser } from '../types/auth';
 import { firstMissingRequiredServiceTime } from '../utils/reportServiceTimes';
 import { asUploadedFiles } from './reportDetailUploads';
 import { reportEditorOperationalMode } from './reportEditorOperationalMode';
+import { reportEditorOperationalFields, reportEditorOperationalPatch } from './reportEditorOperationalFields';
 import { REPORT_DETAIL_TEXT as TEXT } from './reportDetailText';
 import { hubModulesForUser } from './hubModules';
 import './collaborator/NewReportPage.css';
@@ -89,7 +91,7 @@ import { ReportDateWarning } from '../components/reports/ReportDateWarning';
 import { reportDateDescribedBy } from '../utils/reportDateWarning';
 import { readStandbyReviewReceipt, type StandbyReviewReceipt } from '../utils/standbyReceipt';
 import { revealSafetyRefusalTarget, safetyRefusalFormIssue, safetyRefusalFromSpecialConditions, safetyRefusalSpecialConditions, type SafetyRefusalForm } from '../utils/safetyRefusal';
-import { INTERNAL_STANDBY_INCOMPLETE, internalStandbyFromSpecialConditions, internalStandbyIncomplete, internalStandbySpecialConditions, pickInternalStandby, type InternalStandbyForm } from '../utils/internalStandby';
+import { INTERNAL_STANDBY_INCOMPLETE, internalStandbyFromSpecialConditions, internalStandbyIncomplete, internalStandbySpecialConditions, type InternalStandbyForm } from '../utils/internalStandby';
 
 const serviceTypeModalOptions = [
   { type: 'limpeza', icon: DS_ICONS.serviceChemical, name: 'Limpeza química' },
@@ -116,6 +118,8 @@ interface RdoFormState extends InternalStandbyForm {
   arrivalTime: string;
   departureTime: string;
   lunchBreak: string;
+  // Somente turno noturno: chegada, saída, intervalo (de janta), equipe e DDS principais são da noite.
+  somenteNoturno: boolean;
   serviceEquipment: string;
   serviceSystem: string;
   collaboratorIds: string[];
@@ -297,6 +301,7 @@ function reportToForm(report: ReportSummary): RdoFormState {
   const nightCollaboratorIds = Array.isArray(noturnoDetails.collaboratorIds)
     ? noturnoDetails.collaboratorIds.filter((id): id is string => typeof id === 'string')
     : [];
+  const somenteNoturno = isNightOnlyRdo(specialConditions);
 
   return {
     projectId: report.projectId,
@@ -306,6 +311,7 @@ function reportToForm(report: ReportSummary): RdoFormState {
     arrivalTime: report.arrivalTime || '',
     departureTime: report.departureTime || '',
     lunchBreak: report.lunchBreak || '',
+    somenteNoturno,
     serviceEquipment: reportServiceField(report, ['Equipamento', 'Equipamento(s)']),
     serviceSystem: reportServiceField(report, ['Sistema']),
     collaboratorIds: (report.collaborators || []).map(link => link.collaboratorId).filter(Boolean),
@@ -316,7 +322,7 @@ function reportToForm(report: ReportSummary): RdoFormState {
     standbySuggestionReview: readStandbyReviewReceipt(specialConditions.standbySuggestionReview),
     ...internalStandbyFromSpecialConditions(specialConditions),
     safetyRefusal: safetyRefusalFromSpecialConditions(specialConditions),
-    noturno: Boolean(specialConditions.noturno || noturnoDetails.enabled || nightCollaboratorIds.length),
+    noturno: !somenteNoturno && Boolean(specialConditions.noturno || noturnoDetails.enabled || nightCollaboratorIds.length),
     noturnoStart: getString(noturnoDetails.inicio),
     noturnoEnd: getString(noturnoDetails.termino),
     noturnoInterval: getString(noturnoDetails.intervalo) || getString(noturnoDetails.jantaIntervalo) || '01:00:00',
@@ -371,6 +377,9 @@ function buildPayload(
   const effectiveArrivalTime = serviceReportMode ? getString(firstService?.data.startTime) || form.arrivalTime || '00:00' : form.arrivalTime;
   const effectiveDepartureTime = serviceReportMode ? getString(firstService?.data.endTime) || form.departureTime || '00:00' : form.departureTime;
   const effectiveLunchBreak = serviceReportMode ? '00:00:00' : form.lunchBreak;
+  // Somente turno noturno: não há turno noturno extra (o servidor também zera esse bloco).
+  const nightOnly = form.somenteNoturno && !serviceReportMode && !manualReport;
+  const noturno = form.noturno && !nightOnly;
   const overtimeAccepted = options.acceptOvertime !== false;
   const manualServiceData = manualServiceDataFromForm(report, form);
   const services = form.services.map(service => {
@@ -414,7 +423,8 @@ function buildPayload(
           workLocation: reportWorkLocation(resources.project || report.project, form.workLocation),
           standby: form.standby,
           standbySuggestionReview: form.standbySuggestionReview,
-          noturno: form.noturno,
+          [RDO_NIGHT_ONLY_KEY]: nightOnly,
+          noturno,
           standbyDetails: {
             total: form.standbyDuration,
             motivo: form.standbyMotivo
@@ -424,12 +434,12 @@ function buildPayload(
           generalUploads: form.generalUploads,
           overtimeAccepted,
           noturnoDetails: {
-            enabled: form.noturno,
+            enabled: noturno,
             inicio: form.noturnoStart,
             termino: form.noturnoEnd,
             intervalo: form.noturnoInterval || getString(asRecord(asRecord(report.specialConditions).noturnoDetails).intervalo) || '01:00:00',
-            collaboratorIds: manualReport ? [] : form.nightCollaboratorIds,
-            colaboradores: (manualReport ? [] : form.nightCollaboratorIds)
+            collaboratorIds: manualReport || nightOnly ? [] : form.nightCollaboratorIds,
+            colaboradores: (manualReport || nightOnly ? [] : form.nightCollaboratorIds)
               .map(id => resources.collaborators?.find(collaborator => collaborator.id === id)?.name || id)
           },
           // Sempre sobrescrito por inteiro: o spread de specialConditions acima não pode ressuscitar um bloco antigo.
@@ -441,7 +451,7 @@ function buildPayload(
               temas: form.ddsDayThemes
             },
             noturno: {
-              enabled: form.noturno && form.ddsNight,
+              enabled: noturno && form.ddsNight,
               inicio: form.ddsNightStart,
               termino: form.ddsNightEnd,
               temas: form.ddsNightThemes
@@ -540,6 +550,7 @@ function ManagerRdoEditor({ report }: { report: ReportSummary }) {
         nightArrivalTime: form.noturnoStart,
         nightDepartureTime: form.noturnoEnd,
         nightBreak: form.noturnoInterval,
+        nightOnly: form.somenteNoturno,
         isHoliday: Boolean(holidayQuery.data?.holidays?.some(holiday => holiday.date === form.reportDate))
       })
     : null;
@@ -629,41 +640,14 @@ function ManagerRdoEditor({ report }: { report: ReportSummary }) {
       ddsNightThemes: replace(current.ddsNightThemes)
     }));
   }
-  const manualOperationalFormValue: ManualReportOperationalFieldsValue = {
-    arrivalTime: form.arrivalTime,
-    departureTime: form.departureTime,
-    lunchBreak: form.lunchBreak || '01:00:00',
-    collaboratorIds: form.collaboratorIds,
-    noturno: form.noturno,
-    noturnoStart: form.noturnoStart,
-    noturnoEnd: form.noturnoEnd,
-    noturnoInterval: form.noturnoInterval || '01:00:00',
-    noturnoCollaboratorIds: form.nightCollaboratorIds,
-    standby: form.standby,
-    standbyDuration: form.standbyDuration,
-    standbyMotivo: form.standbyMotivo,
-    ...pickInternalStandby(form),
-    ddsDay: form.ddsDay,
-    ddsDayStart: form.ddsDayStart,
-    ddsDayEnd: form.ddsDayEnd,
-    ddsDayThemes: form.ddsDayThemes,
-    ddsNight: form.ddsNight,
-    ddsNightStart: form.ddsNightStart,
-    ddsNightEnd: form.ddsNightEnd,
-    ddsNightThemes: form.ddsNightThemes
-  };
+  const manualOperationalFormValue = reportEditorOperationalFields(form);
 
   function setField<K extends keyof RdoFormState>(field: K, value: RdoFormState[K]) {
     setForm(current => ({ ...current, [field]: value }));
   }
 
   function updateManualOperationalFields(patch: Partial<ManualReportOperationalFieldsValue>) {
-    const { noturnoCollaboratorIds, ...rest } = patch;
-    setForm(current => ({
-      ...current,
-      ...rest,
-      ...(noturnoCollaboratorIds !== undefined ? { nightCollaboratorIds: noturnoCollaboratorIds } : {})
-    }));
+    setForm(current => ({ ...current, ...reportEditorOperationalPatch(patch) }));
   }
 
   async function handleManualInlineSave(options: { navigateAfter?: boolean; showSuccess?: boolean } = {}) {
@@ -1087,6 +1071,7 @@ function ManagerRdoEditor({ report }: { report: ReportSummary }) {
             embedded
             showTimes={operationalMode === 'full'}
             showNightShift={operationalMode === 'full'}
+            showNightOnly={operationalMode === 'full' && report.reportType === 'RDO' && !manualReport}
             showStandby={operationalMode === 'full' && report.reportType === 'RDO'}
             showInternalStandby={operationalMode === 'full' && report.reportType === 'RDO' && !manualReport}
             showDds={operationalMode === 'full' && showDdsFields}
@@ -1779,11 +1764,12 @@ function ReportSummaryView({ report }: { report: ReportSummary }) {
 
   const generalUploads = asUploadedFiles(specialConditions.generalUploads);
   const isStandby = Boolean(specialConditions.standby);
-  const isNoturno = Boolean(noturnoDetails.enabled || nightCollaboratorIds.length);
+  const nightOnly = isNightOnlyRdo(specialConditions);
+  const isNoturno = !nightOnly && Boolean(noturnoDetails.enabled || nightCollaboratorIds.length);
 
   const dds = asRecord(specialConditions.dds);
   const ddsBlocks = [
-    { label: 'DDS diurno', data: asRecord(dds.diurno) },
+    { label: nightOnly ? 'DDS noturno' : 'DDS diurno', data: asRecord(dds.diurno) },
     { label: 'DDS noturno', data: asRecord(dds.noturno) }
   ]
     .filter(block => Boolean(block.data.enabled))
@@ -1821,6 +1807,7 @@ function ReportSummaryView({ report }: { report: ReportSummary }) {
           </div> : null}
           {isStandby ? <div><span className="detail-label">Standby</span><span className="detail-value">Sim</span></div> : null}
           {isNoturno ? <div><span className="detail-label">Turno noturno</span><span className="detail-value">Sim</span></div> : null}
+          {nightOnly ? <div><span className="detail-label">Turno</span><span className="detail-value">Somente noturno</span></div> : null}
         </div>
         <SignatureProgress report={report} />
       </Card>

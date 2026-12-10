@@ -255,6 +255,12 @@
   border-block-end: var(--border-width) solid var(--line);
 }
 
+/* "Somente turno noturno?" fecha o card de Horários, separado dos campos de horário. */
+.rdo-form-page .rdo-schedule-night-only {
+  padding-block-start: var(--space-3);
+  border-block-start: var(--border-width) solid var(--line);
+}
+
 .rdo-form-page .collapse-section {
   display: grid;
   min-width: 0;

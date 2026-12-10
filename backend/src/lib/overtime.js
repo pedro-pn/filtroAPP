@@ -1,4 +1,5 @@
 import { isCorporateHoliday, resolveCorporateCalendar } from './calendar/corporate-calendar.js';
+import { isNightOnlyRdo } from '../../../shared/modules/rdo-night-only.js';
 
 function parseHm(value) {
   if (!value || typeof value !== 'string') return null;
@@ -80,10 +81,15 @@ function calculateTurnOvertime(workedMinutes, expectedMinutes) {
 export function calculateReportOvertime(project, payload, corporateCalendar = null) {
   const special = payload.specialConditions || {};
   const night = special.noturnoDetails || {};
-  const daytimeWorkedMinutes = calculateWorkedMinutes(payload.arrivalTime, payload.departureTime, payload.lunchBreak);
-  const nighttimeWorkedMinutes = (special.noturno || night.enabled)
-    ? calculateWorkedMinutes(night.inicio, night.termino, night.intervalo || night.jantaIntervalo || '')
-    : 0;
+  const mainShiftMinutes = calculateWorkedMinutes(payload.arrivalTime, payload.departureTime, payload.lunchBreak);
+  // Somente turno noturno: os horários principais são do turno noturno e não há turno extra.
+  const nightOnly = isNightOnlyRdo(special);
+  const daytimeWorkedMinutes = nightOnly ? 0 : mainShiftMinutes;
+  const nighttimeWorkedMinutes = nightOnly
+    ? mainShiftMinutes
+    : (special.noturno || night.enabled)
+      ? calculateWorkedMinutes(night.inicio, night.termino, night.intervalo || night.jantaIntervalo || '')
+      : 0;
   const expectedMinutes = getExpectedMinutes(project, payload.reportDate, corporateCalendar);
   const daytimeOvertimeMinutes = calculateTurnOvertime(daytimeWorkedMinutes, expectedMinutes);
   const nighttimeOvertimeMinutes = calculateTurnOvertime(nighttimeWorkedMinutes, expectedMinutes);

@@ -750,3 +750,73 @@ test('edição dos locais mantém foco e seleção do texto e salva os valores',
       additionalWorkLocations: ['Base Canteiro', 'Navio']
     });
 });
+
+test('somente turno noturno: troca intervalo e equipe para a noite, esconde o turno noturno extra e envia a marcação', async ({ page }) => {
+  const requests = await mockApp(page);
+  await page.goto('/rdo/relatorio/novo?tipo=obra');
+  await fillHeader(page);
+  await page.locator('#rdo-arrival').fill('19:00');
+  await page.locator('#rdo-departure').fill('04:00');
+  await page.locator('#rdo-work-location').selectOption('Canteiro');
+  const nightOnly = page.getByRole('checkbox', { name: /Somente turno noturno\?/ });
+  const extraNight = page.getByRole('checkbox', { name: 'Houve turno noturno?' });
+  await expect(page.locator('label[for="rdo-lunch"]')).toContainText('Intervalo de almoço');
+  await expect(page.getByText('Equipe diurna', { exact: true })).toBeVisible();
+  await extraNight.check();
+  await expect(page.locator('#rdo-night-start-control')).toBeVisible();
+
+  await nightOnly.check();
+  await expect(page.locator('label[for="rdo-lunch"]')).toContainText('Intervalo de janta');
+  await expect(page.getByText('Equipe noturna', { exact: true })).toBeVisible();
+  await expect(page.getByText('Equipe diurna', { exact: true })).toHaveCount(0);
+  await expect(extraNight).toHaveCount(0);
+  await expect(page.locator('#rdo-night-start-control')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Próximo', exact: true }).click();
+  await page
+    .getByRole('dialog', { name: 'Qual serviço foi executado hoje?' })
+    .getByRole('button', { name: 'Não houve serviço hoje', exact: true })
+    .click();
+  await expect(page.getByText('Etapa 3 de 3 · Finalização')).toBeVisible();
+  await expect(page.getByText(/Turno noturno: trabalhado 08:00/)).toBeVisible();
+  await expect(page.getByText(/Turno diurno: trabalhado/)).toHaveCount(0);
+  await page.getByRole('button', { name: 'Enviar relatório', exact: true }).click();
+  await expect
+    .poll(() => requests.find((request) => request.path === '/api/rdo/reports')?.body)
+    .toMatchObject({
+      arrivalTime: '19:00',
+      departureTime: '04:00',
+      collaboratorIds: ['colab-1'],
+      specialConditions: {
+        somenteNoturno: true,
+        noturnoDetails: { enabled: false, collaboratorIds: [] },
+        dds: { noturno: { enabled: false } },
+        overtimeSummary: { daytimeWorkedMinutes: 0, nighttimeWorkedMinutes: 480 }
+      }
+    });
+});
+
+test('editor de RDO somente noturno mostra a marcação e salva ao desmarcar', async ({ page }) => {
+  const savedReport = {
+    ...report,
+    arrivalTime: '19:00',
+    departureTime: '04:00',
+    specialConditions: { workLocation: 'Canteiro', somenteNoturno: true }
+  };
+  const requests = await mockApp(page, savedReport);
+  await page.goto('/rdo/gestor/relatorio/report-1');
+  const nightOnly = page.getByRole('checkbox', { name: /Somente turno noturno\?/ });
+  await expect(nightOnly).toBeChecked();
+  await expect(page.getByText('Intervalo de janta', { exact: true })).toBeVisible();
+  await expect(page.getByText('Equipe noturna', { exact: true })).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: 'Houve turno noturno?' })).toHaveCount(0);
+
+  await nightOnly.uncheck();
+  await expect(page.getByText('Intervalo de almoço', { exact: true })).toBeVisible();
+  await expect(page.getByText('Equipe diurna', { exact: true })).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: 'Houve turno noturno?' })).toBeVisible();
+  await page.getByRole('button', { name: 'Salvar', exact: true }).click();
+  await expect
+    .poll(() => requests.find((request) => request.path === '/api/rdo/reports/report-1')?.body)
+    .toMatchObject({ specialConditions: { somenteNoturno: false } });
+});

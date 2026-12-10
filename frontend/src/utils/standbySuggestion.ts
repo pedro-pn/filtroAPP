@@ -35,6 +35,8 @@ export interface StandbyReportInput extends StandbyFields {
   arrivalTime: string;
   departureTime: string;
   lunchBreak: string;
+  /** Somente turno noturno: chegada, saída e intervalo acima são do turno noturno. */
+  somenteNoturno?: boolean;
   noturno: boolean;
   noturnoStart: string;
   noturnoEnd: string;
@@ -90,7 +92,7 @@ interface AnalysisShift { entrada: string | null; saida: string | null; interval
 
 export interface StandbyAnalysisRequest {
   fontes: { indice: number; nome: string; texto: string }[];
-  jornada: { diurna: AnalysisShift; noturna: AnalysisShift | null };
+  jornada: { diurna: AnalysisShift | null; noturna: AnalysisShift | null };
 }
 
 type Interval = [number, number];
@@ -198,7 +200,7 @@ function workedMinutes(input: StandbyReportInput) {
 
 function possibleBreaks(input: StandbyReportInput, intervals: Interval[]): StandbyBreak[] {
   const shifts = [
-    { id: 'day' as const, label: 'Intervalo de almoço', duration: input.lunchBreak, start: input.arrivalTime, end: input.departureTime },
+    { id: 'day' as const, label: input.somenteNoturno ? 'Intervalo de janta' : 'Intervalo de almoço', duration: input.lunchBreak, start: input.arrivalTime, end: input.departureTime },
     ...(input.noturno ? [{ id: 'night' as const, label: 'Intervalo noturno', duration: input.noturnoInterval, start: input.noturnoStart, end: input.noturnoEnd }] : [])
   ];
   return shifts.flatMap(shift => {
@@ -295,10 +297,12 @@ export function standbyAnalysisRequest(input: StandbyReportInput): StandbyAnalys
     .map((item, indice) => ({ indice, nome: item.source, texto: item.text.trim() }))
     .filter(item => item.texto);
   if (!fontes.length) return null;
+  const principal = { entrada: clockText(input.arrivalTime), saida: clockText(input.departureTime), intervalo: durationText(input.lunchBreak) };
+  if (input.somenteNoturno) return { fontes, jornada: { diurna: null, noturna: principal } };
   return {
     fontes,
     jornada: {
-      diurna: { entrada: clockText(input.arrivalTime), saida: clockText(input.departureTime), intervalo: durationText(input.lunchBreak) },
+      diurna: principal,
       noturna: input.noturno
         ? { entrada: clockText(input.noturnoStart), saida: clockText(input.noturnoEnd), intervalo: durationText(input.noturnoInterval) }
         : null
@@ -432,7 +436,9 @@ function aggregateOccurrences(input: StandbyReportInput, allOccurrences: Occurre
 
 function scheduleKey(input: StandbyReportInput) {
   return [clockMinutes(input.arrivalTime), clockMinutes(input.departureTime), parseDurationToMinutes(input.lunchBreak), input.noturno,
-    ...(input.noturno ? [clockMinutes(input.noturnoStart), clockMinutes(input.noturnoEnd), parseDurationToMinutes(input.noturnoInterval)] : [])];
+    ...(input.noturno ? [clockMinutes(input.noturnoStart), clockMinutes(input.noturnoEnd), parseDurationToMinutes(input.noturnoInterval)] : []),
+    // Só entra na chave quando marcado: recibos de RDOs com turno diurno continuam válidos.
+    ...(input.somenteNoturno ? ['somente-noturno'] : [])];
 }
 
 /**

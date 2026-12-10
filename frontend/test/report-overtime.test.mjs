@@ -83,3 +83,25 @@ test('prévia noturna também respeita a jornada de domingo no feriado', () => {
   assert.equal(result.nighttimeOvertimeMinutes, 60);
   assert.equal(result.totalOvertimeMinutes, 60);
 });
+
+test('somente turno noturno: as horas principais contam como turno noturno e ignoram o turno extra', () => {
+  const result = calculateReportOvertimeSummary({
+    ...shift,
+    policy: { ...policy, workdayHours: '09:00' },
+    reportDate: '2026-12-08',
+    arrivalTime: '19:00',
+    departureTime: '07:00',
+    lunchBreak: '01:00:00',
+    nightEnabled: true,
+    nightArrivalTime: '08:00',
+    nightDepartureTime: '12:00',
+    nightBreak: '00:00:00',
+    nightOnly: true,
+    isHoliday: false
+  });
+  assert.equal(result.daytimeWorkedMinutes, 0);
+  assert.equal(result.daytimeOvertimeMinutes, 0);
+  assert.equal(result.nighttimeWorkedMinutes, 660);
+  assert.equal(result.nighttimeOvertimeMinutes, 120);
+  assert.equal(result.totalOvertimeMinutes, 120);
+});

@@ -134,6 +134,7 @@ import { ensureApprovedRdoSignatureRounds } from '../../lib/reports/approved-rdo
 import { registerReportPdfAttachmentRoutes } from './report-pdf-attachment-routes.js';
 import { createReportPdfAttachmentAppender, withReportPdfAttachmentCount } from '../../lib/reports/pdf-attachments.js';
 import { canCreateServiceOnlyRdoReports, canReviewRdoReports } from '../../../../shared/modules/rdo-permissions.js';
+import { normalizeNightOnlySpecialConditions } from '../../../../shared/modules/rdo-night-only.js';
 import { isValidReportDate, REPORT_DATE_ERROR } from '../../../../shared/modules/report-date.js';
 import { assertReviewerReachesReport, requireRdoReviewer } from '../../lib/reports/review-access.js';
 import { defineRoute } from '../../lib/api-contract/registry.js';
@@ -6214,7 +6215,7 @@ defineRoute(router, rdoRoute('POST /', { summary: 'Criar um RDO', responses: { 2
     const specialConditions = await normalizeSafetyRefusals(tx, stripAuthoritativeExecutionContext(
       await enrichNightCollaboratorsInSpecialConditions(
         tx,
-        normalizeStoredReportUploadUrls(data.specialConditions || {})
+        normalizeNightOnlySpecialConditions(normalizeStoredReportUploadUrls(data.specialConditions || {}))
       )
     ), { reportType: data.reportType, collaboratorIds });
     const workforceContext = await resolveActualWorkforceContext(tx, {
@@ -6440,7 +6441,7 @@ defineRoute(router, rdoRoute('PUT /:id', { summary: 'Editar um relatório', resp
     const specialConditions = await normalizeSafetyRefusals(tx, stripAuthoritativeExecutionContext(
       await enrichNightCollaboratorsInSpecialConditions(
         tx,
-        normalizeStoredReportUploadUrls(data.specialConditions || {})
+        normalizeNightOnlySpecialConditions(normalizeStoredReportUploadUrls(data.specialConditions || {}))
       )
     ), { reportType: data.reportType, collaboratorIds });
     const workforceContext = await resolveActualWorkforceContext(tx, {

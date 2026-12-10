@@ -16,6 +16,7 @@ import { XLSX_MIME_TYPE, buildStatisticsXlsx } from '../../lib/reports/statistic
 import { z } from 'zod';
 import { defineRoute } from '../../lib/api-contract/registry.js';
 import { rdoRoute, recipientSchema, jsonObjectSchema, FILE, EMPTY } from '../../lib/api-contract/domains/rdo.js';
+import { isNightOnlyRdo } from '../../../../shared/modules/rdo-night-only.js';
 
 const router = Router();
 const requireRdoStats = requireModuleRole('rdo:manager', 'rdo:coordinator');
@@ -311,9 +312,14 @@ function summarize(reports) {
     summary.daytimeOvertimeMinutes += r.daytimeOvertimeMinutes || 0;
     summary.nighttimeOvertimeMinutes += r.nighttimeOvertimeMinutes || 0;
 
-    daytimeColTotal += r.daytimeCount || 0;
+    // Somente turno noturno: a equipe principal do RDO trabalhou à noite.
     const noturnoIds = sc.noturnoDetails?.collaboratorIds;
-    nighttimeColTotal += Array.isArray(noturnoIds) ? noturnoIds.length : 0;
+    if (isNightOnlyRdo(sc)) {
+      nighttimeColTotal += r.daytimeCount || 0;
+    } else {
+      daytimeColTotal += r.daytimeCount || 0;
+      nighttimeColTotal += Array.isArray(noturnoIds) ? noturnoIds.length : 0;
+    }
   }
 
   if (operationalReportCount > 0) {
@@ -366,8 +372,8 @@ export function buildDailyReport(r) {
     standby: isStandby,
     standbyMinutes: isStandby ? parseMinutes(sc.standbyDetails?.total) : 0,
     internalStandbyMinutes: sc.internalStandby === true ? parseMinutes(sc.internalStandbyDetails?.total) : 0,
-    daytimeCollaborators: manualUpload ? 0 : r.daytimeCount || 0,
-    nighttimeCollaborators: !manualUpload && Array.isArray(noturnoIds) ? noturnoIds.length : 0,
+    daytimeCollaborators: manualUpload || isNightOnlyRdo(sc) ? 0 : r.daytimeCount || 0,
+    nighttimeCollaborators: manualUpload ? 0 : isNightOnlyRdo(sc) ? r.daytimeCount || 0 : Array.isArray(noturnoIds) ? noturnoIds.length : 0,
     services: servicesByType
   };
 }

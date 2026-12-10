@@ -690,3 +690,15 @@ test('recibo novo guarda a impressão do texto: mesma anotação não reabre; mu
   assert.equal(suggestStandbyFromAnalysis({ ...saved, departureTime: '07:00' }, [energia]).stale, true);
   assert.equal(readStandbyReviewReceipt({ ...fields.standbySuggestionReview, textKey: 'não é hex' }), null);
 });
+
+test('somente turno noturno: intervalo vira de janta e a jornada vai para a IA como noturna', () => {
+  const night = { arrivalTime: '19:00', departureTime: '07:00', lunchBreak: '01:00', somenteNoturno: true };
+  const result = suggestStandby(report('Equipe parada entre 22h e 01h aguardando liberação.', night));
+  assert.equal(result.duration, '03:00');
+  assert.deepEqual(result.breaks, [{ id: 'day', label: 'Intervalo de janta', minutes: 60, maxOverlapMinutes: 60 }]);
+  assert.notEqual(result.key, suggestStandby(report('Equipe parada entre 22h e 01h aguardando liberação.', { ...night, somenteNoturno: false })).key);
+  assert.deepEqual(standbyAnalysisRequest(report('Parados por 1 hora.', night)).jornada, {
+    diurna: null,
+    noturna: { entrada: '19:00', saida: '07:00', intervalo: '01:00' }
+  });
+});

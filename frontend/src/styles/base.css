@@ -5885,6 +5885,12 @@ a.upload-list-name {
   border-block-end: var(--border-width) solid var(--line);
 }
 
+.manual-operational-section .manual-operational-night-only {
+  margin-block-start: var(--space-3);
+  padding-block-start: var(--space-3);
+  border-block-start: var(--border-width) solid var(--line);
+}
+
 @media (max-width: 760px) {
   .manual-report-file-fields,
   .manual-report-file-fields.with-service {

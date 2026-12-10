@@ -1,4 +1,5 @@
 import { isCollaboratorVisible, workforceVisibilityError } from './collaborators/workforce-policy.js';
+import { rdoMainShiftLabels } from '../../../shared/modules/rdo-night-only.js';
 function asRecord(value) {
   return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
 }
@@ -54,6 +55,8 @@ export function resolveCollaboratorsByShift(report, collaborators = []) {
       .filter(link => link?.collaboratorId)
       .map(link => [link.collaboratorId, link])
   );
+  // Somente turno noturno: a equipe principal do relatório é a do turno noturno.
+  const mainShift = rdoMainShiftLabels(report?.specialConditions).shift;
   const daytimeIds = new Set(collaboratorLinks.map(link => link?.collaboratorId).filter(Boolean));
   const nighttimeIds = new Set(
     (asRecord(asRecord(report?.specialConditions).noturnoDetails).collaboratorIds || []).filter(Boolean)
@@ -67,14 +70,16 @@ export function resolveCollaboratorsByShift(report, collaborators = []) {
       || stringValue(link?.collaborator?.jobRole?.name)
       || stringValue(collaborator?.jobRole?.name);
     if (!inDay && !inNight) {
-      return [{ id: collaborator.id, name: collaborator.name, role, shift: 'Diurno' }];
+      return [{ id: collaborator.id, name: collaborator.name, role, shift: mainShift }];
     }
+    if (mainShift === 'Noturno') return [{ id: collaborator.id, name: collaborator.name, role, shift: 'Noturno' }];
     const shift = inDay && inNight ? 'Diurno e Noturno' : (inNight ? 'Noturno' : 'Diurno');
     return [{ id: collaborator.id, name: collaborator.name, role, shift }];
   });
 }
 
 export function buildReportCollaboratorRows(report) {
+  const mainShift = rdoMainShiftLabels(report?.specialConditions).shift;
   const rows = new Map();
   const keyByName = new Map();
 
@@ -136,12 +141,12 @@ export function buildReportCollaboratorRows(report) {
     };
     if (entry.id) resolvedIds.add(entry.id);
     if (entry.name) resolvedNames.add(entry.name);
-    upsert(entry, stringValue(resolved.shift) || 'Diurno');
+    upsert(entry, stringValue(resolved.shift) || mainShift);
   });
 
   collaboratorLinks.forEach(entry => {
     if (resolvedIds.has(entry.id) || resolvedNames.has(entry.name)) return;
-    upsert(entry, 'Diurno');
+    upsert(entry, mainShift);
   });
 
   const nightDetails = resolvedCollaborators.length
