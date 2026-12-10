@@ -1,6 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { driver, type Driver } from 'driver.js';
-import 'driver.js/dist/driver.css';
+import { driver, type Driver } from '../../utils/driverTour';
 
 import { markSignatureBatchNoveltySeen, shouldShowSignatureBatchNovelty } from './utils/batchNovelty';
 

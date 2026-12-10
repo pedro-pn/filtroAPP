@@ -1,8 +1,7 @@
 import { BrandLoading } from '../../components/brand/BrandLoading';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
-import { driver } from 'driver.js';
-import type { DriveStep } from 'driver.js';
+import { driver, type DriveStep } from '../../utils/driverTour';
 import { useQuery } from '@tanstack/react-query';
 
 import { downloadReportPdf, downloadReportsBatch, listClientReportTypeTabs, type ReleasedServiceReportNotification } from '../../api/reports';

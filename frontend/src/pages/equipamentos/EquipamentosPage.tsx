@@ -1,8 +1,7 @@
 import { BrandLoading } from '../../components/brand/BrandLoading';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { driver } from 'driver.js';
-import type { DriveStep } from 'driver.js';
+import { driver, type DriveStep } from '../../utils/driverTour';
 
 import type { CompanyEquipment, EquipmentCategory, EquipmentCategoryPayload, EquipmentPayload, ImageUpload, OperationStepPayload } from '../../api/equipamentos';
 import { useAuth } from '../../auth/AuthContext';

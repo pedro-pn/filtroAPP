@@ -1,8 +1,6 @@
 import { useCallback, useEffect } from 'react';
 import type { MutableRefObject } from 'react';
-import { driver } from 'driver.js';
-import type { DriveStep } from 'driver.js';
-import 'driver.js/dist/driver.css';
+import { driver, type DriveStep } from '../../utils/driverTour';
 
 import { releaseEfetivoGuide, reserveEfetivoGuide } from '../../utils/efetivoGuideCoordinator';
 import type { EfetivoPlanningSection } from '../../utils/planningNavigation';

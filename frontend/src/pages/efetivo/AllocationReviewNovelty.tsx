@@ -1,6 +1,5 @@
 import { useEffect } from 'react';
-import { driver, type DriveStep } from 'driver.js';
-import 'driver.js/dist/driver.css';
+import { driver, type DriveStep } from '../../utils/driverTour';
 
 import { markAllocationReviewNoveltySeen, shouldShowAllocationReviewNovelty } from '../../utils/allocationReviewNovelty';
 import { releaseEfetivoGuide, reserveEfetivoGuide } from '../../utils/efetivoGuideCoordinator';

@@ -20,7 +20,16 @@ export default tseslint.config(
     rules: {
       'react-hooks/rules-of-hooks': 'error',
       'react-hooks/exhaustive-deps': 'warn',
-      'react-refresh/only-export-components': ['warn', { allowConstantExport: true }]
+      'react-refresh/only-export-components': ['warn', { allowConstantExport: true }],
+      // O driver.js (~17 KB gzip) só carrega quando um tour abre: import estático o põe de volta no bundle das páginas.
+      '@typescript-eslint/no-restricted-imports': ['error', {
+        paths: [{ name: 'driver.js', allowTypeImports: true, message: "Use driver de 'src/utils/driverTour' (carrega o driver.js sob demanda)." }],
+        patterns: [{ group: ['driver.js/*'], message: "O CSS do driver.js vem com o tour, por 'src/utils/driverTour'." }]
+      }]
     }
+  },
+  {
+    files: ['src/utils/driverTour.ts'],
+    rules: { '@typescript-eslint/no-restricted-imports': 'off' }
   }
 );

@@ -1,7 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { driver } from 'driver.js';
-import 'driver.js/dist/driver.css';
+import { driver } from '../../utils/driverTour';
 import { ApiClientError } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
 import { confirmUnloading, getRomaneioLogistics, importRomaneioCte } from '../../api/logistica';
