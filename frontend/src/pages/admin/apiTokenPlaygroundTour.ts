@@ -1,6 +1,4 @@
-import { driver } from 'driver.js';
-import type { DriveStep } from 'driver.js';
-import 'driver.js/dist/driver.css';
+import { driver, type DriveStep } from '../../utils/driverTour';
 
 import type { AuthUser } from '../../types/auth';
 import { isApiTokenPlaygroundNoveltyActive } from './apiTokenPlaygroundNovelty';

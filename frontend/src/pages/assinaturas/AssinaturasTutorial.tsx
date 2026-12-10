@@ -1,7 +1,5 @@
 import { useCallback, useEffect, useRef, type MutableRefObject } from 'react';
-import { driver } from 'driver.js';
-import type { DriveStep } from 'driver.js';
-import 'driver.js/dist/driver.css';
+import { driver, type DriveStep } from '../../utils/driverTour';
 
 const STORAGE_KEY_PREFIX = 'filtrovali:assinaturas-tutorial:v1:';
 

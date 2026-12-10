@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
 import type { MutableRefObject } from 'react';
-import { driver } from 'driver.js';
-import type { DriveStep } from 'driver.js';
-import 'driver.js/dist/driver.css';
+import { driver, type DriveStep } from '../utils/driverTour';
 
 import {
   markAcompanhamentoGroupingNoveltySeen,

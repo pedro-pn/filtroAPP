@@ -1,6 +1,5 @@
 import { useEffect } from 'react';
-import { driver } from 'driver.js';
-import 'driver.js/dist/driver.css';
+import { driver } from '../../utils/driverTour';
 
 import { releaseEfetivoGuide, reserveEfetivoGuide } from '../../utils/efetivoGuideCoordinator';
 import { markEfetivoPlanningNoveltySeen, shouldShowEfetivoPlanningNovelty } from '../../utils/efetivoPlanningNovelty';

@@ -10,8 +10,7 @@ import {
   type FormEvent,
   type ReactNode
 } from 'react';
-import { driver } from 'driver.js';
-import 'driver.js/dist/driver.css';
+import { driver } from '../../utils/driverTour';
 
 import { useAuth } from '../../auth/AuthContext';
 import {

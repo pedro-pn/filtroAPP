@@ -1,5 +1,4 @@
-import { driver, type DriveStep } from 'driver.js';
-import 'driver.js/dist/driver.css';
+import { driver, type DriveStep } from '../../utils/driverTour';
 
 export const API_WRITE_SIMULATION_LAUNCHED_AT = '2026-10-29T00:00:00-03:00';
 export const API_WRITE_SIMULATION_EXPIRES_AT = '2026-11-08T00:00:00-03:00';
