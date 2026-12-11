@@ -46,21 +46,23 @@ export function buildBatchUnitCostMap(purchaseMovements = []) {
   return out;
 }
 
+// Valor que o movimento soma ao custo do projeto (devolução abate). null = não entra no custo.
+function stockMovementCost(movement, unitCostByBatch) {
+  if (!movement?.projectId || !PROJECT_STOCK_REASONS.includes(movement.reason)) return null;
+  if (movement.excludeFromProjectCost) return null;
+  const quantity = toNum(movement.quantity);
+  if (!quantity || quantity <= 0) return null;
+  const unitCost = toNum(movement.unitCost) ?? toNum(unitCostByBatch.get(movement.batchId)) ?? 0;
+  const sign = movement.type === 'SAIDA' ? 1 : movement.type === 'ENTRADA' ? -1 : 0;
+  return sign === 0 ? null : sign * quantity * unitCost;
+}
+
 export function aggregateStockConsumptionMovements(movements = [], unitCostByBatch = new Map()) {
   const rawByProject = new Map();
 
   for (const movement of movements) {
-    if (!movement?.projectId || !PROJECT_STOCK_REASONS.includes(movement.reason)) continue;
-    if (movement.excludeFromProjectCost) continue;
-    const quantity = toNum(movement.quantity);
-    if (!quantity || quantity <= 0) continue;
-    const ownUnitCost = toNum(movement.unitCost);
-    const batchUnitCost = toNum(unitCostByBatch.get(movement.batchId));
-    const unitCost = ownUnitCost ?? batchUnitCost ?? 0;
-    const sign = movement.type === 'SAIDA' ? 1 : movement.type === 'ENTRADA' ? -1 : 0;
-    if (sign === 0) continue;
-
-    const amount = sign * quantity * unitCost;
+    const amount = stockMovementCost(movement, unitCostByBatch);
+    if (amount === null) continue;
     const category = stockCategoryLabel(movement.item?.type);
     const project = rawByProject.get(movement.projectId) || { total: 0, categories: new Map() };
     project.total += amount;
@@ -89,6 +91,20 @@ export async function getStockConsumptionCostByProject(projectIds = null, client
 }
 
 async function loadStockConsumptionCostByProject(projectIds, client, division) {
+  const { movements, unitCostByBatch } = await loadStockConsumptionMovements(projectIds, client, division);
+  return aggregateStockConsumptionMovements(movements, unitCostByBatch);
+}
+
+// Mesmos movimentos do custo consolidado, com a data de cada um.
+export async function getStockConsumptionCostEntries(projectId, division = null, client = prisma) {
+  const { movements, unitCostByBatch } = await loadStockConsumptionMovements([projectId], client, division);
+  return movements.flatMap(movement => {
+    const amount = stockMovementCost(movement, unitCostByBatch);
+    return amount === null ? [] : [{ date: movement.date, amount }];
+  });
+}
+
+async function loadStockConsumptionMovements(projectIds, client, division) {
   const movements = await client.stockMovement.findMany({
     where: {
       projectId: Array.isArray(projectIds) ? { in: projectIds } : { not: null },
@@ -97,6 +113,7 @@ async function loadStockConsumptionCostByProject(projectIds, client, division) {
     },
     select: {
       projectId: true,
+      date: true,
       batchId: true,
       type: true,
       reason: true,
@@ -106,7 +123,7 @@ async function loadStockConsumptionCostByProject(projectIds, client, division) {
       itemId: true
     }
   });
-  if (movements.length === 0) return new Map();
+  if (movements.length === 0) return { movements, unitCostByBatch: new Map() };
   const items = await client.stockItem.findMany({
     where: { id: { in: [...new Set(movements.map(row => row.itemId))] } },
     select: { id: true, type: true }
@@ -131,7 +148,8 @@ async function loadStockConsumptionCostByProject(projectIds, client, division) {
     })
     : [];
 
-  return aggregateStockConsumptionMovements(movements.map(row => ({ ...row,
-    item: itemsById.get(row.itemId) ?? null
-  })), buildBatchUnitCostMap(purchaseMovements));
+  return {
+    movements: movements.map(row => ({ ...row, item: itemsById.get(row.itemId) ?? null })),
+    unitCostByBatch: buildBatchUnitCostMap(purchaseMovements)
+  };
 }

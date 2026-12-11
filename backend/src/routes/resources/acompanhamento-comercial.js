@@ -55,6 +55,7 @@ import { clearProjectDerivedCaches } from '../../lib/resource-list-cache.js';
 import { createSystemReconciliationRouter } from './system-reconciliation.js';
 import { projectFinancialsForUser, requireProjectFinancials } from '../../lib/acompanhamento/financial-access.js';
 import { getTrackingDivisions, setTrackingDivision, setTrackingDivisions } from '../../lib/acompanhamento/tracking-divisions.js';
+import { getMissionGroupCostHistory, getProjectCostHistory } from '../../lib/acompanhamento/cost-history.js';
 import { getPresentationCopy, isPresentationCopyId, listPresentationCopies, presentationPayload } from '../../lib/acompanhamento/presentation-copies.js';
 import {
   CommercialAppBridgeError, receiveCommercialAppProposal,
@@ -70,7 +71,7 @@ import { opsRoute, FILE, jsonResponseSchema, libValidatedBodySchema } from '../.
 const router = Router();
 const detailReadQuerySchema = z.object({
   progress: progressReadModeSchema.default('full'),
-  fields: z.literal('progress').optional()
+  fields: z.enum(['progress', 'cost-history']).optional()
 });
 const projectDetailReadQuerySchema = detailReadQuerySchema.extend({ division: z.string().max(500).optional() });
 
@@ -627,12 +628,14 @@ defineRoute(router, opsRoute('GET /grupos-missoes/:groupId/detalhe', { tag: 'aco
       const includeAdminOnlyCategories = req.auth?.user?.accountType === 'ADMIN';
       return await sendAcompanhamentoResponse(req, res, ['mission-detail', req.params.groupId, query.data,
         includeCollaboratorCosts, includeAdminOnlyCategories, canViewProjectFinancials(req.auth.user)],
-        async () => projectFinancialsForUser(await getMissionGroupDetail(req.params.groupId, {
-          progressMode: query.data.progress,
-          projection: query.data.fields === 'progress' ? 'progress' : 'detail',
-          includeCollaboratorCosts,
-          includeAdminOnlyCategories
-        }), req.auth.user));
+        async () => query.data.fields === 'cost-history'
+          ? getMissionGroupCostHistory(req.params.groupId, { includeAdminOnlyCategories })
+          : projectFinancialsForUser(await getMissionGroupDetail(req.params.groupId, {
+            progressMode: query.data.progress,
+            projection: query.data.fields === 'progress' ? 'progress' : 'detail',
+            includeCollaboratorCosts,
+            includeAdminOnlyCategories
+          }), req.auth.user));
     } catch (error) {
       return missionGroupErrorResponse(error, res);
     }
@@ -1059,13 +1062,15 @@ defineRoute(router, opsRoute('GET /projetos/:projectId/detalhe', { tag: 'acompan
       const includeAdminOnlyCategories = req.auth?.user?.accountType === 'ADMIN';
       return await sendAcompanhamentoResponse(req, res, ['project-detail', req.params.projectId, query.data,
         includeCollaboratorCosts, includeAdminOnlyCategories, canViewProjectFinancials(req.auth.user)],
-        async () => projectFinancialsForUser(await getProjectDetail(req.params.projectId, {
-          progressMode: query.data.progress,
-          projection: query.data.fields === 'progress' ? 'progress' : 'detail',
-          includeCollaboratorCosts,
-          includeAdminOnlyCategories,
-          division
-        }), req.auth.user));
+        async () => query.data.fields === 'cost-history'
+          ? getProjectCostHistory(req.params.projectId, { includeAdminOnlyCategories, division })
+          : projectFinancialsForUser(await getProjectDetail(req.params.projectId, {
+            progressMode: query.data.progress,
+            projection: query.data.fields === 'progress' ? 'progress' : 'detail',
+            includeCollaboratorCosts,
+            includeAdminOnlyCategories,
+            division
+          }), req.auth.user));
     } catch (error) {
       res.status(error.status || 404).json({ error: error.message });
     }

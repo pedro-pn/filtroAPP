@@ -375,7 +375,7 @@ export function divisionLaborAllocation(labor, projectId, division) {
   return { total, byCollaboratorId };
 }
 
-function purchaseDivisionWhere(division) {
+export function purchaseDivisionWhere(division) {
   if (!division) return {};
   return { OR: [
     divisionDateWhere('dataEmissao', division),
