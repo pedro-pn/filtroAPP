@@ -3,7 +3,7 @@ import { todayDateOnly } from '../../utils/dateOnly';
 import { ProjectScopeDialog } from './ProjectScopeDialog';
 import { ProjectCostHistory } from './ProjectCostHistory';
 import { SortableTable } from '../ui/SortableTable';
-import { useRef, useState, type FormEvent } from 'react';
+import { lazy, Suspense, useRef, useState, type FormEvent } from 'react';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Controller, useForm } from 'react-hook-form';
 
@@ -64,6 +64,9 @@ import { ProjectScopeDailyTable } from './ProjectScopeDailyTable';
 import { brl, fmtDate, fmtDateTime, hasMoney, manualCostFormDefaultValues, manualCostFormResolver, manualCostFormValuesToPayload, formatBrlCurrencyInput, mutationErrorMessage, QUALITY_IMPACT_LABELS, QUALITY_STATUS_LABELS, QUALITY_DISPOSITION_LABELS, type ManualCostFormValues } from './projectDetailModel';
 import { ProjectDetailSection } from './ProjectDetailSection';
 import './ProjectDetailDashboard.ds.css';
+
+// Tabelas do detalhamento só carregam quando o diálogo abre.
+const ProjectCostEntriesDialog = lazy(() => import('./ProjectCostEntriesDialog'));
 import type { AuthUser } from '../../types/auth';
 
 const equipmentNameCollator = new Intl.Collator('pt-BR', { sensitivity: 'base', numeric: true });
@@ -121,6 +124,7 @@ export function ProjectDetailDashboard({
   const [additionalContribution, setAdditionalContribution] = useState<{ projectId: string; proposalCode: string; source?: 'ACCESS_IMPORT' | 'COMERCIAL_APP' } | null>(null);
   const [standbyHistoryNoveltyActive, setStandbyHistoryNoveltyActive] = useState(true);
   const [standbyHistoryOpen, setStandbyHistoryOpen] = useState(false);
+  const [costEntriesOpen, setCostEntriesOpen] = useState(false);
   const [hoursDetail, setHoursDetail] = useState<{
     collaborator: ProjectDetailCollaborator;
     source: 'POINT' | 'REPORT';
@@ -540,7 +544,10 @@ export function ProjectDetailDashboard({
           : null}
         details={{
           cost: <>
-            <ProjectFinancialSnapshot data={data} status={meeting.cost.status} onViewAdditionalContribution={proposal => {
+            <ProjectFinancialSnapshot data={data} status={meeting.cost.status} costEntriesAction={!data.presentation && (isGroup || projectId) ? (
+              <Button type="button" size="sm" variant="secondary" aria-haspopup="dialog" data-acp-cost-entries-open
+                onClick={() => setCostEntriesOpen(true)}>Ver custos detalhados</Button>
+            ) : undefined} onViewAdditionalContribution={proposal => {
               const ownerProjectId = proposal.projectId ?? projectId;
               if (ownerProjectId && proposal.codProp != null) setAdditionalContribution({
                 projectId: ownerProjectId, proposalCode: String(proposal.codProp), source: proposal.source
@@ -962,6 +969,12 @@ export function ProjectDetailDashboard({
         division={data.division}
         onClose={() => setStandbyHistoryOpen(false)}
       />
+
+      {costEntriesOpen && !data.presentation ? <Suspense fallback={null}>
+        <ProjectCostEntriesDialog open onClose={() => setCostEntriesOpen(false)}
+          projectId={isGroup ? undefined : projectId} groupId={groupId} divisionKey={isGroup ? '' : activeDivisionKey}
+          missionLabel={`${isGroup ? 'Missões' : 'Missão'} ${h.code} · ${h.clientName}`} />
+      </Suspense> : null}
 
       {canManageDivisions && trackingDivisionsOpen && projectId && trackingDivisions ? <ProjectTrackingDivisionsPanel
         projectId={projectId} data={trackingDivisions} selectedDivisionKey={trackingDivisionToEdit} onClose={() => setTrackingDivisionsOpen(false)} /> : null}

@@ -1,14 +1,14 @@
 /*
- * Sincroniza dados do Omie para o banco do app (projetos, categorias, compras e receitas).
+ * Sincroniza dados do Omie para o banco do app (projetos, categorias, compras, fornecedores e receitas).
  *
  * Uso (com credenciais no ambiente):
  *   OMIE_APP_KEY=... OMIE_APP_SECRET=... npm run omie:sync
- *   ... node scripts/omie-sync.js projetos | categorias | compras | receitas | faturamentos
+ *   ... node scripts/omie-sync.js projetos | categorias | compras | fornecedores | receitas | faturamentos
  */
 
 import { omieConfigured } from '../src/lib/omie/client.js';
 import { syncOmieInvoices } from '../src/lib/omie/invoices.js';
-import { syncOmieAll, syncOmieCategories, syncOmiePurchases, syncOmieProjects, syncOmieReceivables } from '../src/lib/omie/sync.js';
+import { syncOmieAll, syncOmieCategories, syncOmiePurchases, syncOmieProjects, syncOmieReceivables, syncOmieSuppliers } from '../src/lib/omie/sync.js';
 import prisma from '../src/lib/prisma.js';
 
 async function main() {
@@ -21,6 +21,7 @@ async function main() {
   if (only === 'projetos') console.log('projetos:', await syncOmieProjects());
   else if (only === 'categorias') console.log('categorias:', await syncOmieCategories());
   else if (only === 'compras') console.log('compras:', await syncOmiePurchases({ sinceDays }));
+  else if (only === 'fornecedores') console.log('fornecedores:', await syncOmieSuppliers({ force: true }));
   else if (only === 'receitas') console.log('receitas:', await syncOmieReceivables({ sinceDays }));
   else if (only === 'faturamentos') console.log('faturamentos:', await syncOmieInvoices());
   else console.log('tudo:', JSON.stringify(await syncOmieAll(), null, 2));

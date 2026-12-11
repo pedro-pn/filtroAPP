@@ -56,6 +56,7 @@ import { createSystemReconciliationRouter } from './system-reconciliation.js';
 import { projectFinancialsForUser, requireProjectFinancials } from '../../lib/acompanhamento/financial-access.js';
 import { getTrackingDivisions, setTrackingDivision, setTrackingDivisions } from '../../lib/acompanhamento/tracking-divisions.js';
 import { getMissionGroupCostHistory, getProjectCostHistory } from '../../lib/acompanhamento/cost-history.js';
+import { getMissionGroupCostEntries, getProjectCostEntries } from '../../lib/acompanhamento/cost-entries.js';
 import { getPresentationCopy, isPresentationCopyId, listPresentationCopies, presentationPayload } from '../../lib/acompanhamento/presentation-copies.js';
 import {
   CommercialAppBridgeError, receiveCommercialAppProposal,
@@ -71,7 +72,7 @@ import { opsRoute, FILE, jsonResponseSchema, libValidatedBodySchema } from '../.
 const router = Router();
 const detailReadQuerySchema = z.object({
   progress: progressReadModeSchema.default('full'),
-  fields: z.enum(['progress', 'cost-history']).optional()
+  fields: z.enum(['progress', 'cost-history', 'cost-entries']).optional()
 });
 const projectDetailReadQuerySchema = detailReadQuerySchema.extend({ division: z.string().max(500).optional() });
 
@@ -630,6 +631,8 @@ defineRoute(router, opsRoute('GET /grupos-missoes/:groupId/detalhe', { tag: 'aco
         includeCollaboratorCosts, includeAdminOnlyCategories, canViewProjectFinancials(req.auth.user)],
         async () => query.data.fields === 'cost-history'
           ? getMissionGroupCostHistory(req.params.groupId, { includeAdminOnlyCategories })
+          : query.data.fields === 'cost-entries'
+            ? getMissionGroupCostEntries(req.params.groupId, { includeAdminOnlyCategories })
           : projectFinancialsForUser(await getMissionGroupDetail(req.params.groupId, {
             progressMode: query.data.progress,
             projection: query.data.fields === 'progress' ? 'progress' : 'detail',
@@ -1064,6 +1067,8 @@ defineRoute(router, opsRoute('GET /projetos/:projectId/detalhe', { tag: 'acompan
         includeCollaboratorCosts, includeAdminOnlyCategories, canViewProjectFinancials(req.auth.user)],
         async () => query.data.fields === 'cost-history'
           ? getProjectCostHistory(req.params.projectId, { includeAdminOnlyCategories, division })
+          : query.data.fields === 'cost-entries'
+            ? getProjectCostEntries(req.params.projectId, { includeAdminOnlyCategories, division })
           : projectFinancialsForUser(await getProjectDetail(req.params.projectId, {
             progressMode: query.data.progress,
             projection: query.data.fields === 'progress' ? 'progress' : 'detail',

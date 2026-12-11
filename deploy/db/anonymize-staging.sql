@@ -256,7 +256,10 @@ INSERT INTO _anon_plan (tbl, col, strategy, expr) VALUES
 
   -- Integrações financeiras: o payload bruto do Omie traz nomes e dados de fornecedores/clientes.
   ('OmiePurchase', 'rawPayload', 'set', '''{}'''),
-  ('OmieReceivable', 'rawPayload', 'set', '''{}''');
+  ('OmieReceivable', 'rawPayload', 'set', '''{}'''),
+  -- Fornecedor pessoa física é uma pessoa: o nome vira o código. Empresa (CNPJ) continua.
+  ('OmieSupplier', 'razaoSocial', 'set', 'CASE WHEN "pessoaFisica" THEN ''Fornecedor '' || "codigo" ELSE {col} END'),
+  ('OmieSupplier', 'nomeFantasia', 'set', 'CASE WHEN "pessoaFisica" THEN NULL ELSE {col} END');
 
 -- Colunas com nome "suspeito" que podem ficar como estão. Toda linha precisa de motivo.
 CREATE TEMP TABLE _anon_allow (
