@@ -285,6 +285,8 @@ por artefatos sintéticos e executa um scrub complementar antes de subir backend
   entre colaborador e Ponto continuam, mas o valor original não pode ser recuperado;
 - **Conecta RH** (`ConectaRhAggregate.data`, que traz CPF e salários) e o `rawPayload` do Omie
   viram `{}`;
+- **fornecedores do Omie** (`OmieSupplier`): o nome de pessoa física vira "Fornecedor <código>";
+  empresas (CNPJ) ficam como estão;
 - **pesquisa de satisfação**: e-mails e texto livre das respostas removidos; as notas ficam;
 - **links públicos por token** (anexos, certificados, estoque, qualidade, catálogo) e
   verificadores de credenciais de API são trocados, para que nenhum link ou token de

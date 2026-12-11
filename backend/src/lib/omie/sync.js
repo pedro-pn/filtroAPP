@@ -12,9 +12,11 @@ import env from '../../config/env.js';
 import { omieCall, omieConfigured } from './client.js';
 import { syncOmieInvoices } from './invoices.js';
 import { syncOmiePurchases } from './purchases.js';
+import { syncOmieSuppliers } from './suppliers.js';
 import prisma from '../prisma.js';
 
 export { syncOmiePurchases } from './purchases.js';
+export { syncOmieSuppliers } from './suppliers.js';
 
 const PAGE_SIZE = 500;
 
@@ -362,9 +364,14 @@ export async function syncOmieAll({ triggeredBy = 'SCRIPT', sinceDays = null } =
   const projects = await syncOmieProjects({ triggeredBy });
   const categories = await syncOmieCategories({ triggeredBy });
   const purchases = await syncOmiePurchases({ triggeredBy, sinceDays });
+  // Só dá nome aos fornecedores do detalhamento de custos: falha aqui não impede o resto do ciclo.
+  const suppliers = await syncOmieSuppliers({ triggeredBy }).catch(error => {
+    console.warn(`[omie-sync] fornecedores não atualizados: ${error.message}`);
+    return { error: error.message };
+  });
   const receivables = await syncOmieReceivables({ triggeredBy, sinceDays });
   const invoices = await syncOmieInvoices({ triggeredBy });
-  return { projects, categories, purchases, receivables, invoices };
+  return { projects, categories, purchases, suppliers, receivables, invoices };
 }
 
 // === Job agendado (in-process, padrão do app) ===

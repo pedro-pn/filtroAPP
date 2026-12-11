@@ -4577,6 +4577,18 @@ model OmieCategory {
   @@index([adminOnly])
 }
 
+// Nome dos fornecedores citados nas compras (contas a pagar): o título do Omie só traz o código.
+// Só pessoa jurídica guarda documento (CNPJ); o CPF de pessoa física não é copiado.
+model OmieSupplier {
+  id           String   @id @default(cuid())
+  codigo       String   @unique // codigo_cliente_omie (= OmiePurchase.fornecedorCodigo)
+  razaoSocial  String?
+  nomeFantasia String?
+  cnpj         String? // só dígitos
+  pessoaFisica Boolean  @default(false)
+  syncedAt     DateTime @default(now())
+}
+
 // Título a pagar do Omie = gasto realizado vinculado a um projeto.
 model OmiePurchase {
   id                    String    @id @default(cuid())

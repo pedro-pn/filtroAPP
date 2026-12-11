@@ -1209,6 +1209,65 @@ export async function getMissionGroupCostHistory(groupId: string): Promise<Proje
   })).data;
 }
 
+/** Título de contas a pagar do Omie que compõe o custo do projeto. */
+export interface ProjectOmieCostEntry {
+  id: string;
+  projectId: string | null;
+  projectCode: string | null;
+  supplierCode: string | null;
+  supplierName: string;
+  supplierLegalName: string | null;
+  supplierCnpj: string | null;
+  /** false quando o nome do fornecedor ainda não foi sincronizado do Omie. */
+  supplierNamed: boolean;
+  category: string;
+  document: string | null;
+  fiscalDocument: string | null;
+  installment: string | null;
+  issueDate: string | null;
+  dueDate: string | null;
+  status: string | null;
+  paid: boolean;
+  amount: number;
+}
+
+/** Movimento de estoque (químicos/filtros) que compõe o custo; devolução vem negativa. */
+export interface ProjectStockCostEntry {
+  id: string;
+  projectId: string;
+  projectCode: string | null;
+  date: string | null;
+  category: string;
+  itemCode: string | null;
+  itemName: string | null;
+  unitLabel: string | null;
+  reason: 'USO_EM_PROJETO' | 'DEVOLUCAO_OBRA' | 'ESTORNO';
+  quantity: number;
+  unitCost: number;
+  amount: number;
+  supplier: string | null;
+  nfNumber: string | null;
+}
+
+export interface ProjectCostEntries {
+  total: number;
+  omie: { total: number; paid: number; pending: number; entries: ProjectOmieCostEntry[] };
+  stock: { total: number; entries: ProjectStockCostEntry[] };
+  manual: { total: number; entries: ManualProjectCost[] };
+}
+
+export async function getProjectCostEntries(projectId: string, divisionKey: string): Promise<ProjectCostEntries> {
+  return (await apiClient.get<ProjectCostEntries>(`/acompanhamento/comercial/projetos/${projectId}/detalhe`, {
+    params: { ...(divisionKey ? { division: divisionKey } : {}), fields: 'cost-entries' }
+  })).data;
+}
+
+export async function getMissionGroupCostEntries(groupId: string): Promise<ProjectCostEntries> {
+  return (await apiClient.get<ProjectCostEntries>(`/acompanhamento/comercial/grupos-missoes/${groupId}/detalhe`, {
+    params: { fields: 'cost-entries' }
+  })).data;
+}
+
 export async function getProjectDetail(projectId: string, divisionKey?: string, progress?: ProjectProgressReadMode): Promise<ProjectDetail> {
   const { data } = await apiClient.get<ProjectDetail>(`/acompanhamento/comercial/projetos/${projectId}/detalhe`, {
     params: { ...(divisionKey ? { division: divisionKey } : {}), ...(progress ? { progress } : {}) }

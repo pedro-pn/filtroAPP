@@ -128,8 +128,10 @@ export function ProjectReportsDetail({ data, reportsAction }: { data: ProjectDet
   </div>;
 }
 
-export function ProjectFinancialSnapshot({ data, children, onViewAdditionalContribution, status }: {
+export function ProjectFinancialSnapshot({ data, children, onViewAdditionalContribution, status, costEntriesAction }: {
   data: ProjectDetail; children?: ReactNode;
+  /** Abre o detalhamento de cada custo importado (fornecedores, itens e lançamentos). */
+  costEntriesAction?: ReactNode;
   onViewAdditionalContribution?: (proposal: BudgetBreakdownSlice) => void;
   /** Selo calculado pelo resumo de reunião (gasto comparado ao avanço); sem ele, compara só com o previsto. */
   status?: { tone: 'success' | 'warning' | 'danger' | 'neutral'; label: string };
@@ -166,6 +168,7 @@ export function ProjectFinancialSnapshot({ data, children, onViewAdditionalContr
         <div className="acp-story-cost-stack" aria-label="Distribuição dos custos informados">{segments.filter(segment => segment.value > 0).map(segment =>
           <span key={segment.label} className={`is-${segment.className}`} style={{ width: `${segmentTotal > 0 ? segment.value / segmentTotal * 100 : 0}%` }} title={`${segment.label}: ${brl(segment.value)}`} />)}</div>
         <div className="acp-story-cost-legend">{segments.map(segment => <div key={segment.label}><span className={`is-${segment.className}`} />{segment.label}<strong>{brl(segment.value)}</strong></div>)}</div>
+        {costEntriesAction ? <div className="acp-story-cost-actions">{costEntriesAction}</div> : null}
       </ProjectDetailSection>
       {!presentation ? <ProposalContributionDetails original={data.budgetBreakdown?.original} additionals={data.budgetBreakdown?.additionals}
         onViewAdditionalContribution={onViewAdditionalContribution} /> : null}

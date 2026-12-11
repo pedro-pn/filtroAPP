@@ -142,7 +142,7 @@ export const API_DATA_DOMAINS = Object.freeze([
   }),
   domain({
     code: 'omie', label: 'Integração Omie',
-    models: [...modelEntries(['OmieProject', 'OmieCategory'], 'PLANNED'), ...modelEntries(['OmiePurchase', 'OmieReceivable', 'OmieInvoice'], 'SENSITIVE')],
+    models: [...modelEntries(['OmieProject', 'OmieCategory'], 'PLANNED'), ...modelEntries(['OmiePurchase', 'OmieReceivable', 'OmieInvoice', 'OmieSupplier'], 'SENSITIVE')],
     candidateScopes: ['omie.projetos.read', 'omie.categorias.read', 'omie.compras.read', 'omie.recebiveis.read'], candidateAvailability: 'SENSITIVE', endpointFamilies: ['/omie/projetos', '/omie/categorias', '/omie/compras', '/omie/recebiveis'],
     excludedFields: ['credencial Omie', 'payload bruto', 'logs técnicos', 'dados bancários/fiscais excessivos', 'contatos']
   }),

@@ -12,6 +12,7 @@ test('PostgreSQL: projetos usam químicos do Omie até a primeira saída em roma
   const { default: prisma } = await import('../src/lib/prisma.js');
   const { listCommercialDashboard } = await import('../src/lib/acompanhamento/access-import.js');
   const { getProjectDetail } = await import('../src/lib/acompanhamento/project-detail.js');
+  const { getProjectCostEntries } = await import('../src/lib/acompanhamento/cost-entries.js');
   const { listProjectCards } = await import('../src/lib/acompanhamento/project-cards.js');
   const { clearProjectDerivedCaches } = await import('../src/lib/resource-list-cache.js');
   const { createAutomaticRomaneioStockMovementsInTransaction } = await import('../src/lib/estoque/stock-movements.js');
@@ -30,6 +31,7 @@ test('PostgreSQL: projetos usam químicos do Omie até a primeira saída em roma
       await prisma.project.delete({ where: { id: fixtureProject.id } });
     }
     await prisma.omieCategory.deleteMany({ where: { codigo: categoryCode } });
+    await prisma.omieSupplier.deleteMany({ where: { codigo: `supplier-${suffix}` } });
     if (proposal) await prisma.commercialProposal.delete({ where: { id: proposal.id } });
     if (user) await prisma.user.delete({ where: { id: user.id } });
     await prisma.$disconnect();
@@ -59,17 +61,20 @@ test('PostgreSQL: projetos usam químicos do Omie até a primeira saída em roma
     quantity: 100, unitCost: 12.5, date: new Date('2026-10-01'), createdById: user.id
   } });
   await prisma.omieCategory.create({ data: { codigo: categoryCode, descricao: 'PRODUTOS QUÍMICOS' } });
+  await prisma.omieSupplier.create({ data: {
+    codigo: `supplier-${suffix}`, razaoSocial: 'Hotel Exemplo Ltda', nomeFantasia: 'Hotel Exemplo', cnpj: '11222333000181'
+  } });
   const purchases = [
     { categoriaCodigo: categoryCode, categoriaDescricao: null, valor: 1250, statusTitulo: 'PAGO' },
     { categoriaCodigo: `legacy-${suffix}`, categoriaDescricao: 'Compra de produtos quimicos', valor: 500, statusTitulo: 'ABERTO' },
     { categoriaCodigo: null, categoriaDescricao: 'Químicos', valor: 200, statusTitulo: 'PAGO' },
-    { categoriaCodigo: `hotel-${suffix}`, categoriaDescricao: 'Hospedagem', valor: 20, statusTitulo: 'PAGO' },
+    { categoriaCodigo: `hotel-${suffix}`, categoriaDescricao: 'Hospedagem', valor: 20, statusTitulo: 'PAGO', fornecedorCodigo: `supplier-${suffix}` },
     { categoriaCodigo: `hotel-${suffix}`, categoriaDescricao: 'Hospedagem', valor: 30, statusTitulo: 'ABERTO' },
     { categoriaCodigo: null, categoriaDescricao: null, valor: 5, statusTitulo: 'PAGO' },
     { categoriaCodigo: `service-${suffix}`, categoriaDescricao: 'Limpeza química', valor: 45, statusTitulo: 'ABERTO' }
   ];
   await prisma.omiePurchase.createMany({ data: purchases.map((purchase, index) => ({
-    ...purchase, projectId: project.id, omieId: `${suffix}-${index}`, rawPayload: {}
+    ...purchase, projectId: project.id, omieId: `${suffix}-${index}`, rawPayload: index === 3 ? { numero_parcela: '001/002' } : {}
   })) });
   await prisma.omiePurchase.create({ data: {
     projectId: fallbackProject.id, omieId: `${suffix}-fallback`, categoriaCodigo: categoryCode,
@@ -97,6 +102,21 @@ test('PostgreSQL: projetos usam químicos do Omie até a primeira saída em roma
     assert.equal(detail.consumo.estoque, expectedStockCost);
     assert.equal(detail.consumo.gasto, expectedOmie + expectedStockCost);
     assert.equal(detail.maioresGastos.find(cost => cost.categoria === 'Produtos químicos (estoque)')?.total ?? 0, expectedStockCost);
+    // O detalhamento do diálogo fecha com o card em cada cenário.
+    const entries = await getProjectCostEntries(project.id);
+    const sum = list => Math.round(list.reduce((total, entry) => total + entry.amount, 0) * 100) / 100;
+    assert.equal(entries.omie.total, expectedOmie);
+    assert.equal(sum(entries.omie.entries), expectedOmie);
+    assert.equal(entries.omie.paid, expectedPaid);
+    assert.equal(entries.omie.pending, expectedPending);
+    assert.equal(entries.stock.total, expectedStockCost);
+    assert.equal(sum(entries.stock.entries), expectedStockCost);
+    assert.equal(entries.total, detail.consumo.gasto);
+    const hotel = entries.omie.entries.find(entry => entry.supplierCode === `supplier-${suffix}`);
+    assert.equal(hotel.supplierName, 'Hotel Exemplo');
+    assert.equal(hotel.supplierLegalName, 'Hotel Exemplo Ltda');
+    assert.equal(hotel.installment, '001/002');
+    assert.equal(entries.omie.entries.some(entry => entry.category === 'Químicos'), useOmieChemicals);
     const cards = await listProjectCards();
     const card = cards.find(row => row.projectId === project.id);
     assert.equal(cards.find(row => row.projectId === fallbackProject.id).realizedCost, 333);
