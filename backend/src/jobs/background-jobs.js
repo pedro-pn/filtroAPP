@@ -7,6 +7,7 @@ import { startCalibrationReminderJob } from '../lib/calibration-reminders.js';
 import { startDataRetentionJob } from '../lib/data-retention.js';
 import { startDatabookJob } from '../lib/databook/jobs.js';
 import { startProjectWorkflowEmailAlertJob } from '../lib/efetivo/project-workflow/email-alerts.js';
+import { startProjectWorkflowStageNotificationJob } from '../lib/efetivo/project-workflow/stage-notifications.js';
 import { startOmieSyncJob } from '../lib/omie/sync.js';
 import { startOperationalAlertJob } from '../lib/operations/alerts.js';
 import { startCommercialProposalSyncJob } from '../lib/projects/commercial-proposal-sync.js';
@@ -29,6 +30,7 @@ export function startBackgroundJobs({ keepAlive = false } = {}) {
   startSignatureReminderJob();
   startCalibrationReminderJob();
   startProjectWorkflowEmailAlertJob();
+  startProjectWorkflowStageNotificationJob();
   startMonthlyAllocationReportJob();
   startLegacyZapSignReconciliationJob();
   startOmieSyncJob();

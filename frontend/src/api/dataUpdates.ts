@@ -40,6 +40,8 @@ export function dataUpdatesForRequest(method = 'get', url = ''): string[] {
 
   let prefixes: string[] = [];
   if (/^\/notifications(?:\/|$)/.test(path)) return ['notifications'];
+  // Cadastro dos avisos de avanço de etapa (e o link público do e-mail): não altera projetos nem o Kanban.
+  if (/^\/efetivo\/(project-workflow\/stage-notifications|notificacoes-evolucao)(?:\/|$)/.test(path)) return ['project-workflow-stage-notifications'];
   if (/^\/rdo\/projects(?:\/|$)/.test(path)) prefixes = projects;
   else if (/^\/rdo\/collaborators(?:\/|$)/.test(path)) prefixes = collaborators;
   else if (/^\/rdo\/(reports|public-signatures)(?:\/|$)/.test(path) || /^\/reports\/public-sign\//.test(path)) prefixes = [...reports, 'public-signature', 'signature-validation'];

@@ -63,6 +63,8 @@ import { synchronizePostJobQualityRecord } from './post-job-quality.js';
 import { applyRemobilization, REMOBILIZATION_STAGES } from './remobilization.js';
 import { projectDocumentReadiness, projectDocumentRequirements } from './documents.js';
 import { notifyProjectWorkflowClientRegistrationRequested, notifyProjectWorkflowResourceConflicts } from './email-alerts.js';
+import { enqueueProjectWorkflowStageNotifications } from './stage-notifications.js';
+import { legacyMissionKanbanStage } from '../../../../../shared/schemas/project-workflow-stage-notifications.js';
 import { getNotificationEmailSetting, setNotificationEmailSetting } from '../notification-email-settings.js';
 import { detectResourceConflicts, syncResourceConflictIssues } from './resource-conflicts.js';
 import { reconcileProjectReportRecipients, saveProjectReportRecipients } from '../../projects/report-recipients.js';
@@ -1375,6 +1377,14 @@ export async function startLegacyProjectWorkflowSummary(projectId, payload, cont
       leaderUserId: payload.leaderUserId,
       plannerUserId: payload.plannerUserId
     });
+    // Antes da gestão, o card do projeto antigo ficava na coluna da etapa da missão oficial.
+    await (dependencies.enqueueStageNotifications || enqueueProjectWorkflowStageNotifications)(tx, {
+      projectId,
+      fromStage: legacyMissionKanbanStage(project.efetivoMissionPlans[0]?.stage),
+      toStage: payload.stage,
+      actorUserId: context.actorUserId,
+      now
+    });
   });
   return getProjectWorkflow(projectId, context, { ...dependencies, database });
 }
@@ -1413,6 +1423,9 @@ export async function convertProjectWorkflowToLegacySummary(projectId, payload, 
       tx, projectId, payload.stage, context, { force: true }
     );
     await synchronizeProjectReportArchive(tx, projectId, workflow.stage, payload.stage, now);
+    await (dependencies.enqueueStageNotifications || enqueueProjectWorkflowStageNotifications)(tx, {
+      projectId, fromStage: workflow.stage, toStage: payload.stage, cycleNumber: workflow.cycleNumber || 1, actorUserId: context.actorUserId, now
+    });
     await recordEvent(tx, projectId, context.actorUserId, 'WORKFLOW_ADMIN_LEGACY_SUMMARY', {
       stage: payload.stage,
       reason: payload.reason,
@@ -2575,6 +2588,16 @@ async function applyDemobilization(tx, workflow, payload, context, dependencies)
   }
 }
 
+// Mudança de etapa do Kanban provocada por esta ação, para o aviso por e-mail (stage-notifications.js).
+function projectWorkflowStageChange(workflow, payload) {
+  if (payload.action === 'accept') return { fromStage: workflow.stage, toStage: 'INITIAL_ANALYSIS' };
+  if (payload.action === 'stage') return { fromStage: workflow.stage, toStage: payload.stage, cycleNumber: workflow.cycleNumber || 1 };
+  if (payload.action === 'remobilize') {
+    return { fromStage: workflow.stage, toStage: 'PREPARATION', remobilization: true, cycleNumber: (workflow.cycleNumber || 1) + 1 };
+  }
+  return null;
+}
+
 export async function updateProjectWorkflow(projectId, payload, context = {}, dependencies = {}) {
   const database = await resolvePlanningDatabase(dependencies.database);
   const now = dependencies.now || new Date();
@@ -2687,6 +2710,12 @@ export async function updateProjectWorkflow(projectId, payload, context = {}, de
     if (payload.action === 'remobilize') eventData.stage = 'PREPARATION';
     delete eventData.version;
     await recordEvent(tx, projectId, context.actorUserId, `WORKFLOW_${payload.action.toUpperCase()}`, eventData);
+    const stageChange = projectWorkflowStageChange(workflow, payload);
+    if (stageChange) {
+      await (dependencies.enqueueStageNotifications || enqueueProjectWorkflowStageNotifications)(tx, {
+        projectId, ...stageChange, actorUserId: context.actorUserId, now
+      });
+    }
   }, { required: payload.action === 'remobilize' });
   if (payload.action === 'report_recipients' || (payload.action === 'stage' && payload.stage === 'EXECUTION' && payload.reportRecipients)) {
     await reconcileProjectReportRecipients(projectId, context, dependencies);

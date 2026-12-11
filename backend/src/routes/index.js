@@ -36,6 +36,7 @@ import uploadsRouter from './resources/uploads.js';
 import usersRouter from './resources/users.js';
 import allocationReviewRouter from './resources/allocation-review.js';
 import efetivoRouter from './resources/efetivo.js';
+import projectStageNotificationsPublicRouter from './resources/project-stage-notifications-public.js';
 import workforceRouter from './workforce.js';
 import assinaturasRouter from './resources/assinaturas.js';
 import apiCredentialsRouter from './resources/api-credentials.js';
@@ -90,6 +91,8 @@ router.use('/acompanhamento/ponto', acompanhamentoPontoRouter);
 router.use('/operations', operationsRouter);
 // Antes de /efetivo: o router do Efetivo exige papéis que a conferência não tem.
 router.use('/efetivo/conferencia-alocacao', allocationReviewRouter);
+// Link público do e-mail de avanço de etapa: também precisa ficar antes do router do Efetivo (exige sessão).
+router.use('/efetivo/notificacoes-evolucao', projectStageNotificationsPublicRouter);
 router.use('/efetivo', efetivoRouter);
 router.use('/workforce', workforceRouter);
 router.use('/assinaturas', assinaturasRouter);

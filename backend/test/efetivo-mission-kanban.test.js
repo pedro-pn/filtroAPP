@@ -273,3 +273,24 @@ test('missão antiga sem contas habilitadas inicia sem operador e registra aviso
   await moveMissionStage('mission-1', { stage: 'EXECUTION', order: 0 }, { version: 2 }, { database });
   assert.equal(state.notifications.length, 1);
 });
+
+test('missão oficial de projeto antigo avisa o avanço de coluna no Kanban; cenário e retrocesso não', async () => {
+  const { database, state } = legacyExecutionDatabase();
+  const queued = [];
+  const enqueueStageNotifications = async (_tx, input) => { queued.push(input); return { queued: 1 }; };
+  const now = new Date('2026-10-01T12:00:00Z');
+  state.mission.stage = 'EXECUTION';
+  await moveMissionStage('mission-1', { stage: 'FINAL_MEASUREMENT', order: 0 }, { version: 1, actorUserId: 'manager-1' }, { database, now, enqueueStageNotifications });
+  assert.equal(queued.length, 1);
+  assert.equal(queued[0].fromStage, 'EXECUTION');
+  assert.equal(queued[0].toStage, 'FINAL_MEASUREMENT');
+  assert.equal(queued[0].actorUserId, 'manager-1');
+  assert.equal(queued[0].projectId, state.mission.projectId);
+  // Reordenar na mesma etapa não muda de coluna.
+  await moveMissionStage('mission-1', { stage: 'FINAL_MEASUREMENT', order: 0 }, { version: 2 }, { database, enqueueStageNotifications });
+  assert.equal(queued.length, 1);
+
+  const scenario = legacyExecutionDatabase('SCENARIO');
+  await moveMissionStage('mission-1', { stage: 'FINISHED', order: 0 }, { version: 1 }, { database: scenario.database, enqueueStageNotifications });
+  assert.equal(queued.length, 1, 'missão de cenário não é card da Evolução');
+});

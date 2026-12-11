@@ -1337,6 +1337,7 @@ model Project {
   workSiteReconciliations    WorkSiteReconciliation[]
   efetivoMissionPlans        EfetivoMissionPlan[]
   workflow                   ProjectWorkflow?
+  workflowStageNotifications ProjectWorkflowStageNotification[]
   documents                  ProjectDocument[]
   presentationCopies         ProjectPresentationCopy[]
   databooks                  ProjectDatabook[]
@@ -1672,6 +1673,56 @@ model ProjectWorkflowEmailNotification {
   @@unique([projectId, milestone, plannedMobilizationDate, recipientEmail])
   @@index([status, lastAttemptAt])
   @@index([recipientUserId])
+}
+
+// Quem recebe e-mail quando um projeto avança de etapa no Kanban da Evolução (Efetivo). Cada cadastro é
+// uma conta do sistema (userId) ou um e-mail avulso (email), com as etapas de interesse. O destinatário
+// desativa pelo link do e-mail (unsubscribeToken); o gestor vê quem desativou e pode reativar.
+model ProjectWorkflowStageSubscription {
+  id               String                             @id @default(cuid())
+  userId           String?                            @unique
+  email            String?                            @unique
+  name             String?
+  stages           ProjectWorkflowStage[]
+  unsubscribeToken String                             @unique
+  disabledAt       DateTime?
+  disabledSource   String?
+  createdByUserId  String?
+  updatedByUserId  String?
+  createdAt        DateTime                           @default(now())
+  updatedAt        DateTime                           @updatedAt
+  user             User?                              @relation("ProjectWorkflowStageSubscriptionUser", fields: [userId], references: [id], onDelete: Cascade)
+  notifications    ProjectWorkflowStageNotification[]
+}
+
+// Fila (outbox) dos e-mails de avanço de etapa: gravada na mesma transação da mudança de etapa e enviada
+// pelo worker. Uma linha por destinatário de cada avanço (eventKey).
+model ProjectWorkflowStageNotification {
+  id             String                            @id @default(cuid())
+  eventKey       String
+  projectId      String
+  subscriptionId String?
+  fromStage      ProjectWorkflowStage?
+  toStage        ProjectWorkflowStage
+  remobilization Boolean                           @default(false)
+  cycleNumber    Int?
+  actorUserId    String?
+  recipientEmail String
+  status         String                            @default("PENDING")
+  attempts       Int                               @default(0)
+  nextAttemptAt  DateTime                          @default(now())
+  sentAt         DateTime?
+  error          String?
+  createdAt      DateTime                          @default(now())
+  updatedAt      DateTime                          @updatedAt
+  project        Project                           @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  subscription   ProjectWorkflowStageSubscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+
+  @@unique([eventKey, recipientEmail])
+  @@index([status, nextAttemptAt])
+  @@index([projectId, createdAt])
+  @@index([subscriptionId])
+  @@index([createdAt])
 }
 
 model ProjectWorkflowDocumentationCategory {
@@ -3232,6 +3283,7 @@ model User {
   plannedProjectWorkflows              ProjectWorkflow[]                    @relation("ProjectWorkflowPlanner")
   closedProjectWorkflows               ProjectWorkflow[]                   @relation("ProjectWorkflowCloser")
   projectWorkflowEmailNotifications    ProjectWorkflowEmailNotification[]   @relation("ProjectWorkflowEmailNotificationRecipient")
+  projectWorkflowStageSubscription     ProjectWorkflowStageSubscription?    @relation("ProjectWorkflowStageSubscriptionUser")
   updatedProjectWorkflowChecklists     ProjectWorkflowChecklist[]           @relation("ProjectWorkflowChecklistUpdater")
   completedProjectExecutionWeeklyReviews ProjectExecutionWeeklyReview[]     @relation("ProjectExecutionWeeklyReviewCompleter")
   updatedProjectWorkflowTeamChecks     ProjectWorkflowTeamMemberCheck[]     @relation("ProjectWorkflowTeamMemberCheckUpdater")

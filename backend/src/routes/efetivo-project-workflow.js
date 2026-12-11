@@ -29,6 +29,13 @@ import {
 } from '../lib/efetivo/project-workflow/execution-dashboard.js';
 import { getProjectCloseoutDashboard } from '../lib/efetivo/project-workflow/closeout-dashboard.js';
 import {
+  createProjectWorkflowStageSubscription,
+  deleteProjectWorkflowStageSubscription,
+  listProjectWorkflowStageSubscriptions,
+  updateProjectWorkflowStageSubscription
+} from '../lib/efetivo/project-workflow/stage-notifications.js';
+import { makeProjectWorkflowStageSubscriptionSchemas } from '../../../shared/schemas/project-workflow-stage-notifications.js';
+import {
   addProjectDocumentVersion,
   archiveProjectDocument,
   createProjectDocument,
@@ -48,6 +55,7 @@ const router = Router();
 const schemas = makeProjectWorkflowSchemas(z);
 const executionSchemas = makeProjectExecutionSchemas(z);
 const documentSchemas = makeProjectDocumentSchemas(z);
+const stageSubscriptionSchemas = makeProjectWorkflowStageSubscriptionSchemas(z);
 const projectIdSchema = z.string().trim().min(1).max(100);
 const deviationIdSchema = z.string().trim().min(1).max(100);
 
@@ -66,6 +74,25 @@ defineRoute(router, efetivoRoute('GET /', { summary: 'Fluxos de gestão dos proj
 
 defineRoute(router, efetivoRoute('GET /leaders', { summary: 'Líderes disponíveis para o fluxo do projeto', tag: 'efetivo-fluxo-projeto', responses: { 200: jsonResponseSchema }, errors: [401, 403] }), requireEfetivoViewer, asyncHandler(async (_req, res) => {
   res.json(await listProjectWorkflowLeaders());
+}));
+
+// Avisos por e-mail do avanço de etapa (diálogo da aba Evolução). Antes das rotas com :projectId.
+defineRoute(router, efetivoRoute('GET /stage-notifications', { summary: 'Cadastro de avisos por e-mail do avanço de etapa', tag: 'efetivo-fluxo-projeto', responses: { 200: jsonResponseSchema }, errors: [401, 403] }), requireEfetivoManager, asyncHandler(async (_req, res) => {
+  res.json(await listProjectWorkflowStageSubscriptions());
+}));
+
+defineRoute(router, efetivoRoute('POST /stage-notifications', { summary: 'Cadastrar destinatário dos avisos de avanço de etapa', tag: 'efetivo-fluxo-projeto', body: stageSubscriptionSchemas.create, responses: { 201: jsonResponseSchema }, errors: [400, 401, 403, 409] }), requireEfetivoManager, asyncHandler(async (req, res) => {
+  res.status(201).json(await createProjectWorkflowStageSubscription(stageSubscriptionSchemas.create.parse(req.body), context(req)));
+}));
+
+defineRoute(router, efetivoRoute('PATCH /stage-notifications/:subscriptionId', { summary: 'Alterar destinatário dos avisos de avanço de etapa', tag: 'efetivo-fluxo-projeto', body: stageSubscriptionSchemas.update, responses: { 200: jsonResponseSchema }, errors: [400, 401, 403, 404] }), requireEfetivoManager, asyncHandler(async (req, res) => {
+  const subscriptionId = stageSubscriptionSchemas.id.parse(req.params.subscriptionId);
+  res.json(await updateProjectWorkflowStageSubscription(subscriptionId, stageSubscriptionSchemas.update.parse(req.body), context(req)));
+}));
+
+defineRoute(router, efetivoRoute('DELETE /stage-notifications/:subscriptionId', { summary: 'Remover destinatário dos avisos de avanço de etapa', tag: 'efetivo-fluxo-projeto', noBody: 'Sem corpo: a ação é definida pelo caminho.', responses: { 200: jsonResponseSchema }, errors: [400, 401, 403, 404] }), requireEfetivoManager, asyncHandler(async (req, res) => {
+  const subscriptionId = stageSubscriptionSchemas.id.parse(req.params.subscriptionId);
+  res.json(await deleteProjectWorkflowStageSubscription(subscriptionId));
 }));
 
 defineRoute(router, efetivoRoute('GET /:projectId/romaneios', { summary: 'Romaneios do projeto no fluxo de gestão', tag: 'efetivo-fluxo-projeto', responses: { 200: jsonResponseSchema }, errors: [400, 401, 403, 404] }), requireEfetivoViewer, asyncHandler(async (req, res) => {

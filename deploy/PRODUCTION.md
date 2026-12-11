@@ -616,6 +616,7 @@ as três filas (pós-aprovação, e-mails de relatório e Data Book) reservam it
 | `pontomais-sync` (inclui a manutenção diária das batidas) | 15 min | `PONTOMAIS_API_TOKEN` |
 | `legacy-zapsign-reconciliation` | 15 min | sempre; sem credenciais ZapSign, só registra o aviso |
 | `project-workflow-email-alerts` (Efetivo) | 30 min, numa janela do dia | sempre |
+| `project-workflow-stage-notifications` (Efetivo: e-mail de avanço de etapa, cadastrado na aba Evolução) | 1 min (só registra quando há fila); limpeza da fila processada com mais de 180 dias a cada 24 h | sempre; sem SMTP ou com `SEND_CLIENT_EMAILS=false` os avisos são descartados com o motivo, sem acumular |
 | `survey-reminders`, `signature-reminders`, `monthly-allocation-report` | 1 h | sempre |
 | `calibration-reminders` | 1 h; envia só entre 9h e 10h de Brasília | sempre |
 | `omie-sync` | `OMIE_SYNC_INTERVAL_MINUTES` (padrão 360) | `OMIE_SYNC_ENABLED=true` e credenciais Omie |

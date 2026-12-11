@@ -182,6 +182,10 @@ INSERT INTO _anon_plan (tbl, col, strategy, expr) VALUES
   ('RomaneioNotificationRecipient', 'email', 'set', '''romaneio-'' || "id" || ''@staging.invalid'''),
   ('AllocationReportRecipient', 'email', 'set', '''alocacao-'' || "id" || ''@staging.invalid'''),
   ('AllocationReportRecipientDelivery', 'email', 'set', '''alocacao-envio-'' || "id" || ''@staging.invalid'''),
+  ('ProjectWorkflowStageSubscription', 'email', 'set', '''evolucao-'' || "id" || ''@staging.invalid'''),
+  ('ProjectWorkflowStageSubscription', 'name', 'set', '''Destinatário Staging'''),
+  ('ProjectWorkflowStageSubscription', 'unsubscribeToken', 'set', '''staging-'' || "id"'),
+  ('ProjectWorkflowStageNotification', 'recipientEmail', 'set', '''evolucao-envio-'' || "id" || ''@staging.invalid'''),
 
   -- Credenciais de API (o verificador de produção valeria contra a API de homologação).
   ('ApiCredential', 'secretVerifier', 'set', '''staging-disabled-'' || "id"'),

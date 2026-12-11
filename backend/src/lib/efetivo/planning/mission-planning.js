@@ -4,6 +4,7 @@ import { recordEfetivoAudit } from './audit.js';
 import { hasEditableDefaultMissionCycle, workflowMissionDefaultCycle } from '../../../../../shared/modules/mission-default-cycle.js';
 import { collectAllocationConflicts, ensureNoPlanningConflicts, loadCollaboratorConflictData, lockCollaborator } from './conflicts.js';
 import { parseDateKey } from './date-only.js';
+import { legacyMissionKanbanStage } from '../../../../../shared/schemas/project-workflow-stage-notifications.js';
 import { conflictError, notFound, planningError } from './errors.js';
 import {
   allocationPeriods,
@@ -664,6 +665,19 @@ export async function moveMissionStage(missionId, payload, context = {}, depende
       summary: `${existing.project.name} movida para ${payload.stage}.`, beforeData: { stage: existing.stage, order: existing.kanbanOrder },
       afterData: { stage: payload.stage, order: index, ...(startsExecution ? { startDate: payload.startDate, operatorId: payload.operatorId, ...(payload.reportRecipients ? { reportRecipients: payload.reportRecipients } : {}) } : {}) }, evidence: context.evidence
     });
+    // Projeto antigo (sem gestão iniciada): a etapa da missão oficial é a coluna do card no Kanban da Evolução,
+    // então avançá-la também avisa quem está cadastrado para a etapa (mesma transação).
+    if (plan.kind === 'OFFICIAL' && existing.stage !== payload.stage && (dependencies.enqueueStageNotifications || tx.projectWorkflowStageSubscription)) {
+      const enqueue = dependencies.enqueueStageNotifications
+        || (await import('../project-workflow/stage-notifications.js')).enqueueProjectWorkflowStageNotifications;
+      await enqueue(tx, {
+        projectId: existing.projectId,
+        fromStage: legacyMissionKanbanStage(existing.stage),
+        toStage: legacyMissionKanbanStage(payload.stage),
+        actorUserId: context.actorUserId,
+        now: dependencies.now || new Date()
+      });
+    }
     return missionWithCurrentRoles(moved);
   });
   if (payload.reportRecipients) await recipientsService.reconcileProjectReportRecipients(result.projectId, context, dependencies);

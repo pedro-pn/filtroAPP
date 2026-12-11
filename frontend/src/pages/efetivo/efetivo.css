@@ -1779,6 +1779,7 @@
 .project-workflow-toolbar h2,
 .project-workflow-toolbar p { margin: 0; }
 .project-workflow-toolbar p { color: var(--mu); margin-top: 4px; }
+.project-workflow-toolbar .project-workflow-stage-notifications-button { margin-top: 10px; }
 .project-workflow-toolbar .project-workflow-mobile-stage { display: none; }
 
 /* Seção oculta com as missões canceladas: os dados continuam salvos, só somem da coluna e das etapas que

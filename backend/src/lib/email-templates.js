@@ -250,6 +250,87 @@ export function buildProjectWorkflowResourceConflictEmailTemplate({
   };
 }
 
+function formatEmailDateTime(value, timeZone = 'America/Sao_Paulo') {
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  return new Intl.DateTimeFormat('pt-BR', { timeZone, dateStyle: 'short', timeStyle: 'short' }).format(date);
+}
+
+// Aviso de avanço de etapa no Kanban da Evolução (Efetivo), enviado a quem se cadastrou para a etapa.
+// O bloco de desativação leva a uma página de confirmação: abrir o link (inclusive por varredura de
+// antivírus do e-mail) não desativa nada sozinho.
+export function buildProjectWorkflowStageAdvanceEmailTemplate({
+  recipientName,
+  projectCode,
+  projectName,
+  clientName,
+  fromStageLabel,
+  toStageLabel,
+  remobilization = false,
+  cycleNumber = null,
+  actorName,
+  occurredAt,
+  subscribedStageLabels = [],
+  appUrl,
+  unsubscribeUrl
+}) {
+  const projectLabel = [projectCode, projectName].filter(Boolean).join(' - ') || 'Projeto';
+  const safeProjectLabel = escapeHtml(projectLabel);
+  const safeToStage = escapeHtml(toStageLabel);
+  const safeAppUrl = escapeHtml(appUrl);
+  const safeUnsubscribeUrl = escapeHtml(unsubscribeUrl);
+  const greeting = recipientName ? `Olá, ${escapeHtml(recipientName)}.` : 'Olá.';
+  const when = formatEmailDateTime(occurredAt);
+  const cycleText = remobilization && cycleNumber ? `iniciou o ciclo ${cycleNumber} (remobilização) e ` : '';
+  const title = remobilization ? `${safeProjectLabel} foi remobilizado` : `${safeProjectLabel} avançou para ${safeToStage}`;
+  const intro = `${greeting} O projeto ${safeProjectLabel} ${escapeHtml(cycleText)}entrou na etapa <strong>${safeToStage}</strong> na Evolução do Efetivo.`;
+  const rows = [
+    clientName ? ['Cliente', clientName] : null,
+    ['Projeto', projectLabel],
+    fromStageLabel ? ['Etapa anterior', fromStageLabel] : null,
+    ['Nova etapa', toStageLabel],
+    remobilization && cycleNumber ? ['Ciclo', `${cycleNumber}º ciclo (remobilização)`] : null,
+    actorName ? ['Movido por', actorName] : null,
+    when ? ['Quando', when] : null
+  ].filter(Boolean);
+  const stagesText = subscribedStageLabels.join(', ');
+  const unsubscribeHtml = safeUnsubscribeUrl ? `
+    <div style="margin-top:24px;padding-top:16px;border-top:1px solid #e5e7eb">
+      <p style="font-size:12px;line-height:1.6;color:#6b7280;margin:0 0 10px">Você recebe este aviso porque está cadastrado para ser notificado${stagesText ? ` nas etapas: ${escapeHtml(stagesText)}` : ''}.</p>
+      <a href="${safeUnsubscribeUrl}" style="display:inline-block;background:#eef4ef;color:#30503a;text-decoration:none;padding:10px 14px;border-radius:8px;font-weight:700;font-size:13px">Desativar estas notificações</a>
+    </div>` : '';
+  const body = `
+    <div style="background:#f8faf8;border:1px solid #d7dfda;border-radius:12px;padding:16px">
+      <div style="font-size:14px;line-height:1.8">
+        ${rows.map(([label, value]) => `<div><strong>${escapeHtml(label)}:</strong> ${escapeHtml(value)}</div>`).join('')}
+      </div>
+    </div>
+    ${safeAppUrl ? `<p style="font-size:14px;line-height:1.7;margin:16px 0 0"><a href="${safeAppUrl}" style="display:inline-block;background:#30503a;color:#ffffff;text-decoration:none;padding:10px 16px;border-radius:8px;font-weight:700">Abrir na Evolução</a></p>` : ''}
+    ${unsubscribeHtml}
+  `;
+  const footer = 'Aviso automático da Evolução de projetos do Efetivo Filtrovali.';
+
+  return {
+    subject: remobilization
+      ? `[Filtrovali] ${projectLabel} remobilizado · ${toStageLabel}`
+      : `[Filtrovali] ${projectLabel} avançou para ${toStageLabel}`,
+    text: [
+      recipientName ? `Olá, ${recipientName}.` : 'Olá.',
+      '',
+      `O projeto ${projectLabel} ${cycleText}entrou na etapa ${toStageLabel} na Evolução do Efetivo.`,
+      '',
+      ...rows.map(([label, value]) => `${label}: ${value}`),
+      appUrl ? ['', `Abrir na Evolução: ${appUrl}`] : [],
+      unsubscribeUrl ? [
+        '',
+        `Você recebe este aviso porque está cadastrado para ser notificado${stagesText ? ` nas etapas: ${stagesText}` : ''}.`,
+        `Desativar estas notificações: ${unsubscribeUrl}`
+      ] : []
+    ].flat().join('\n'),
+    html: wrapEmailHtml({ title, intro, body, footer })
+  };
+}
+
 export function buildDataSubjectRequestCreatedEmailTemplate({ protocol, typeLabel, requesterName, requesterEmail, identifier, details, appUrl }) {
   const safeProtocol = escapeHtml(protocol);
   const safeTypeLabel = escapeHtml(typeLabel);
