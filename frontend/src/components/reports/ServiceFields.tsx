@@ -981,6 +981,16 @@ function ScopedServiceFields(props: ServiceFieldsProps & { projectId: string }) 
   return <ServiceFieldsContent {...props} scopeMode={scopedMeasurementMode(system, normalizeServiceType(props.serviceType))} />;
 }
 
+function SystemQuantityField({ data, onChange, disabled, invalidKey, groupKey }: Pick<ServiceFieldsProps, 'data' | 'onChange' | 'disabled' | 'invalidKey' | 'groupKey'>) {
+  return <div className={fieldClass(invalidKey, 'quantidadeSistemas')}>
+    <label htmlFor={`cleaning-quantity-${groupKey}`}>Quantidade executada (unidades) {requiredMark()}</label>
+    <input id={`cleaning-quantity-${groupKey}`} type="number" min="1" max="999999999999" step="1" inputMode="numeric" disabled={disabled}
+      value={String(data.quantidadeSistemas ?? data['Quantidade de sistemas (un)'] ?? '')}
+      onChange={event => onChange({ quantidadeSistemas: event.target.value })} />
+    <small className="muted">Informe unidades inteiras. Entra no avanço quando o serviço estiver finalizado.</small>
+  </div>;
+}
+
 function ScopeMeasurementNote({ text }: { text: string }) {
   return <div className="field-group">
     <label>Medição</label>
@@ -1107,13 +1117,7 @@ function ServiceFieldsContent({
           ) : null}
           {limpezaTubulacao === 'Sim' ? (
             <TubesBlock data={data} onChange={onChange} disabled={disabled} invalidKey={invalidKey} groupKey={groupKey} />
-          ) : <div className={fieldClass(invalidKey, 'quantidadeSistemas')}>
-            <label htmlFor={`cleaning-quantity-${groupKey}`}>Quantidade executada (unidades) {requiredMark()}</label>
-            <input id={`cleaning-quantity-${groupKey}`} type="number" min="1" max="999999999999" step="1" inputMode="numeric" disabled={disabled}
-              value={String(data.quantidadeSistemas ?? data['Quantidade de sistemas (un)'] ?? '')}
-              onChange={event => onChange({ quantidadeSistemas: event.target.value })} />
-            <small className="muted">Informe unidades inteiras. Entra no avanço quando o serviço estiver finalizado.</small>
-          </div>}
+          ) : <SystemQuantityField data={data} onChange={onChange} disabled={disabled} invalidKey={invalidKey} groupKey={groupKey} />}
         </ServiceFormSection>
         <ServiceFormSection title="Execução e inspeção" appearance={appearance}>
           {hideFinalization ? null : (
@@ -1286,13 +1290,14 @@ function ServiceFieldsContent({
   if (normalizedType === 'flushing') {
     const tipoFlushing = getString(data.tipoFlushing) || 'primario';
     const flushingTubulacao = flushingTubulacaoValue(data);
-    const flushingModeFromScope = scopeMode === 'TUBULACAO' && flushingTubulacao === 'Sim';
+    const flushingModeFromScope = (scopeMode === 'TUBULACAO' && flushingTubulacao === 'Sim')
+      || (scopeMode === 'SISTEMA' && flushingTubulacao === 'Não');
     const unitCategories: Unit['category'][] = tipoFlushing === 'secundario' ? ['FILTRAGEM'] : ['FLUSHING'];
 
     return (
       <>
         <ServiceFormSection title="Escopo e equipamentos" appearance={appearance}>
-          {flushingModeFromScope ? <ScopeMeasurementNote text="Tubulação (diâmetro e comprimento)" /> : <div className={fieldClass(invalidKey, 'flushingTubulacao')}>
+          {flushingModeFromScope ? <ScopeMeasurementNote text={flushingTubulacao === 'Sim' ? 'Tubulação (diâmetro e comprimento)' : 'Sistema (unidades)'} /> : <div className={fieldClass(invalidKey, 'flushingTubulacao')}>
           <label>Flushing em tubulação? {requiredMark()}</label>
           <div className="rdo-tag-group">
             {['Sim', 'Não'].map(label => (
@@ -1314,7 +1319,7 @@ function ServiceFieldsContent({
           ) : null}
           {flushingTubulacao === 'Sim' ? (
             <TubesBlock data={data} onChange={onChange} disabled={disabled} invalidKey={invalidKey} groupKey={groupKey} />
-          ) : null}
+          ) : <SystemQuantityField data={data} onChange={onChange} disabled={disabled} invalidKey={invalidKey} groupKey={groupKey} />}
           <div className={fieldClass(invalidKey, 'tipoOleo')}>
             <label htmlFor={fieldId(groupKey, 'tipoOleo')}>Tipo de óleo {requiredMark()}</label>
             <input id={fieldId(groupKey, 'tipoOleo')} value={getString(data.tipoOleo)} placeholder="Marca/modelo do óleo..." disabled={disabled} onChange={e => onChange({ tipoOleo: e.target.value })} />

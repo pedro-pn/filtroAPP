@@ -42,7 +42,8 @@ export function projectSystemSelectionPatch(systems: ProjectSystem[], data: Reco
     return patch;
   }
   if (type === 'flushing') {
-    if (mode === 'TUBULACAO' && flushingMode(data) === 'Não') Object.assign(patch, flushingModePatch('Sim'));
+    if (mode === 'SISTEMA' && flushingMode(data) === 'Sim') Object.assign(patch, flushingModePatch('Não'));
+    else if (mode === 'TUBULACAO' && flushingMode(data) === 'Não') Object.assign(patch, flushingModePatch('Sim'));
     return patch;
   }
   if (!['limpeza', 'limpeza_quimica'].includes(type)) return patch;
@@ -72,8 +73,8 @@ export function scopedMeasurementMode(system: ProjectSystem | undefined, service
   const accepted = SCOPE_SERVICE_TYPES[String(serviceType).toLowerCase()];
   if (!system || !accepted) return null;
   const modes = new Set(system.measurements?.filter(item => accepted.includes(item.serviceType.toLowerCase())).map(item => item.systemType));
-  // No flushing o óleo (L) acompanha a tubulação; só a tubulação define a modalidade.
-  if (accepted.includes('flushing')) return modes.has('TUBULACAO') ? 'TUBULACAO' : null;
+  // No flushing o óleo (L) acompanha as duas modalidades e não define nenhuma delas.
+  if (accepted.includes('flushing')) modes.delete('OLEO');
   const [only] = modes;
   return modes.size === 1 && (only === 'TUBULACAO' || only === 'SISTEMA' || only === 'MANGOTE') ? only : null;
 }

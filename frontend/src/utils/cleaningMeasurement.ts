@@ -12,7 +12,8 @@ export function flushingMode(data: Record<string, unknown>): 'Sim' | 'Não' {
 
 export function flushingModePatch(mode: 'Sim' | 'Não'): Record<string, unknown> {
   return { flushingTubulacao: mode, 'Flushing em tubulação?': mode, tipoSistema: '', 'Tipo de sistema': '',
-    ...(mode === 'Não' ? { tubes: [] } : {}) };
+    ...(mode === 'Não' ? { tubes: [], 'Diâmetros e comprimentos': [] } : {}),
+    quantidadeSistemas: '', 'Quantidade de sistemas (un)': '' };
 }
 
 export function requiresSystemType(serviceType: string, data: Record<string, unknown>) {

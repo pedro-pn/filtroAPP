@@ -200,7 +200,7 @@ export function HistoricalServicesContent({ projects, projectId, onProjectChange
             <div className="field-group"><label htmlFor={`hs-diameter-${index}`}>Diâmetro (pol ou mm)</label><input id={`hs-diameter-${index}`} disabled={['L', 'mL', 'UN'].includes(item.unit)} required={['m', 'cm'].includes(item.unit)} placeholder={['m', 'cm'].includes(item.unit) ? 'Ex.: 2 pol, 1 1/2 pol ou 50 mm' : 'Não se aplica'} value={item.diameter} onChange={event => updateItem(index, { diameter: event.target.value })} /></div>
             <div className="field-group"><label htmlFor={`hs-quantity-${index}`}>Quantidade</label><input id={`hs-quantity-${index}`} inputMode="decimal" required value={item.quantity} onChange={event => updateItem(index, { quantity: event.target.value })} /></div>
             <div className="field-group"><label htmlFor={`hs-unit-${index}`}>Unidade</label><select id={`hs-unit-${index}`} value={item.unit} onChange={event => updateItem(index, { unit: event.target.value as HistoricalMeasurement['unit'], diameter: ['L', 'mL', 'UN'].includes(event.target.value) ? '' : item.diameter })}>
-              {item.serviceType === 'limpeza' && <option value="UN">un — unidades (sistemas completos)</option>}
+              {['limpeza', 'flushing'].includes(item.serviceType) && <option value="UN">un — unidades (sistemas completos)</option>}
               {item.serviceType !== 'filtragem' && <><option value="m">m — metros</option><option value="cm">cm — centímetros</option></>}{['filtragem', 'flushing'].includes(item.serviceType) && <><option value="L">L — litros</option><option value="mL">mL — mililitros</option></>}
             </select></div>
           </div>

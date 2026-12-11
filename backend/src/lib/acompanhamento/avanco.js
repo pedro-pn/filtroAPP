@@ -6,7 +6,7 @@ import { MECHANICAL_MEASURES } from '../../../../shared/modules/mechanical-measu
  * Realizado: lido dos RDOs (ReportService.extraData), somando por serviço/sistema:
  *   - Tubulação (m): Σ tubes[].c convertendo cm→m
  *   - Óleo (L):      Σ volumeOleo convertendo mL→L
- *   - Sistemas (un): Σ quantidadeSistemas, apenas limpeza química sem tubulação
+ *   - Sistemas (un): Σ quantidadeSistemas, limpeza química e flushing sem tubulação
  *
  * avanço_% = Σ(peso_s × execução_s) ÷ Σ(peso_s)
  *   execução_s = média das razões realizado/previsto por tipo de medição do serviço.

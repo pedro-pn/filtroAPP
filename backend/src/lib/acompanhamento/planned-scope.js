@@ -115,13 +115,13 @@ export async function setPlannedScope(projectId, { services, normalHours, overti
       || row.quantity > 999999999999.99 || (row.systemType === 'MECANICA_UN' && !Number.isSafeInteger(row.quantity)))) {
       throw new Error('Limpeza mecânica exige equipamento, sistema, unidade e quantidade positiva compatível com a medição.');
     }
-    const unitService = { SISTEMA: 'LIMPEZA_QUIMICA', MANGOTE: 'TESTE_PRESSAO' }[row.systemType];
-    if (unitService && (normalizeRdoServiceType(service.serviceType) !== unitService
+    const unitServices = { SISTEMA: ['LIMPEZA_QUIMICA', 'FLUSHING'], MANGOTE: ['TESTE_PRESSAO'] }[row.systemType];
+    if (unitServices && (!unitServices.includes(normalizeRdoServiceType(service.serviceType))
       || !row.equipment?.trim() || !row.systemName?.trim() || !Number.isSafeInteger(row.quantity)
       || row.quantity <= 0 || row.quantity > 999999999999)) {
       throw new Error(row.systemType === 'MANGOTE'
         ? 'Mangueiras por unidade exigem teste de pressão, equipamento do cliente, nome do sistema e quantidade inteira positiva.'
-        : 'Sistemas por unidade exigem limpeza química, equipamento do cliente, nome do sistema e quantidade inteira positiva.');
+        : 'Sistemas por unidade exigem limpeza química ou flushing, equipamento do cliente, nome do sistema e quantidade inteira positiva.');
     }
     const key = `${service.contributionKey || 'MAIN'}:${normalizeRdoServiceType(service.serviceType) ?? service.serviceType}:${row.systemType}`;
     const linked = Boolean(row.projectSystemId || row.equipment || row.systemName);

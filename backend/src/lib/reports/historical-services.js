@@ -115,8 +115,8 @@ export function normalizeHistoricalRow(row) {
   const unitKey = String(row.unidade ?? '').trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   const unit = ({ m: 'm', metro: 'm', metros: 'm', cm: 'cm', centimetro: 'cm', centimetros: 'cm', l: 'L', litro: 'L', litros: 'L', ml: 'mL', mililitro: 'mL', mililitros: 'mL', un: 'UN', unidade: 'UN', unidades: 'UN' })[unitKey];
   const isLength = unit === 'm' || unit === 'cm';
-  const allowedUnits = { limpeza: ['m', 'cm', 'UN'], pressao: ['m', 'cm'], filtragem: ['L', 'mL'], flushing: ['m', 'cm', 'L', 'mL'] };
-  if (!allowedUnits[serviceType].includes(unit)) throw historicalError('Unidade incompatível: use cm ou m para tubulação, L ou mL para óleo e UN para limpeza química de sistemas completos.');
+  const allowedUnits = { limpeza: ['m', 'cm', 'UN'], pressao: ['m', 'cm'], filtragem: ['L', 'mL'], flushing: ['m', 'cm', 'L', 'mL', 'UN'] };
+  if (!allowedUnits[serviceType].includes(unit)) throw historicalError('Unidade incompatível: use cm ou m para tubulação, L ou mL para óleo e UN para sistemas completos em limpeza química ou flushing.');
   const quantity = positiveNumber(row.quantidade);
   if (unit === 'UN' && (!Number.isSafeInteger(quantity) || quantity > 999999999999)) throw historicalError('A quantidade em unidades deve ser um número inteiro positivo de até 999999999999.');
   const diameterUnit = String(row.unidadeDiametro ?? '').trim();
@@ -236,7 +236,7 @@ export function historicalReportsAsServices(history, sources = []) {
       });
       const service = groups.get(groupKey);
       if (item.unit === 'UN') {
-        service.extraData.limpezaTubulacao = 'Não';
+        service.extraData[item.serviceType === 'flushing' ? 'flushingTubulacao' : 'limpezaTubulacao'] = 'Não';
         service.extraData.quantidadeSistemas = (service.extraData.quantidadeSistemas ?? 0) + item.quantity;
       } else if (item.unit === 'm' || item.unit === 'cm') service.extraData.tubes.push({ d: item.diameter, unit: item.diameterUnit || 'pol', c: item.quantity, lengthUnit: item.unit });
       else service.extraData.volumeOleo += item.unit === 'mL' ? item.quantity / 1000 : item.quantity;

@@ -5,7 +5,7 @@ export { parseDecimal, parseVolumeOleo, parseTubulacoes } from '../../lib/report
 import { projectServiceReportCorrections, MANUAL_SERVICE_EDIT_KEY, SERVICE_REPORT_TYPES } from '../../lib/reports/service-report-corrections.js';
 
 import asyncHandler from '../../lib/async-handler.js';
-import { cleaningSystemQuantity, isSystemCleaning } from '../../lib/reports/cleaning-measurement.js';
+import { cleaningSystemQuantity, isSystemCleaning, isSystemFlushing } from '../../lib/reports/cleaning-measurement.js';
 import { isPressureHoseUnits, pressureHoseQuantity } from '../../lib/reports/pressure-hose-measurement.js';
 import { buildMonthlyAllocationPdf, buildMonthlyAllocationSummary, processMonthlyAllocationReport, validateYearMonth } from '../../lib/allocation-monthly-report.js';
 import prisma from '../../lib/prisma.js';
@@ -124,6 +124,7 @@ function serviceMeasurements(service, ignoredRows) {
     measurements.systemUnits = cleaningSystemQuantity(extra) ?? 0;
     return measurements;
   }
+  if (type === 'flushing' && isSystemFlushing(extra)) measurements.systemUnits = cleaningSystemQuantity(extra) ?? 0;
   if (type === 'filtragem' || (type === 'flushing' && (extra.volumeOleo != null || extra['Volume de óleo'] != null))) {
     const { liters, ignored } = parseVolumeOleo(service);
     if (ignored) ignoredRows.volumeOleo += 1;

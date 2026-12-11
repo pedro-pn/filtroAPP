@@ -289,6 +289,9 @@ export function buildReportServicePayload(
     extraData['Umidade inicial (ppm)'] = hasUmidade ? getString(data.umidadeInicial) : '';
     extraData['Umidade final (ppm)'] = hasUmidade ? getString(data.umidadeFinal) : '';
     if (type === 'flushing') {
+      const quantity = flushingTubulacaoLabel(data) === 'Não' ? cleaningSystemQuantity(data) : null;
+      extraData.quantidadeSistemas = quantity;
+      extraData['Quantidade de sistemas (un)'] = quantity;
       extraData['Flushing em tubulação?'] = flushingTubulacaoLabel(data);
       extraData['Tipo de flushing'] = getString(data.tipoFlushing) === 'secundario' ? 'Secundário' : 'Primário';
       extraData['Unidade de Flushing'] = { ids: unitIds, codes: unitIdsToCodes(unitIds, options.units) };
