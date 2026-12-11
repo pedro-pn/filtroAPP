@@ -288,6 +288,8 @@ por artefatos sintéticos e executa um scrub complementar antes de subir backend
 - **fornecedores do Omie** (`OmieSupplier`): o nome de pessoa física vira "Fornecedor <código>";
   empresas (CNPJ) ficam como estão;
 - **pesquisa de satisfação**: e-mails e texto livre das respostas removidos; as notas ficam;
+- **avisos de avanço de etapa da Evolução** (`ProjectWorkflowStageSubscription` e a fila de envio):
+  e-mails avulsos, nomes e o token do link de desativação trocados por fictícios;
 - **links públicos por token** (anexos, certificados, estoque, qualidade, catálogo) e
   verificadores de credenciais de API são trocados, para que nenhum link ou token de
   produção funcione a partir da homologação.

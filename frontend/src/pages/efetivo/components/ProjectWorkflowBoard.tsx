@@ -44,7 +44,9 @@ import {
   type ProjectWorkflowStage,
   type ProjectWorkflowSummary
 } from '../../../api/projectWorkflow';
+import { Mail } from 'lucide-react';
 import { Button } from '../../../components/ui/Button';
+import { Button as DsButton } from '../../../components/ui/ds';
 import { RemoveIconButton } from '../../../components/ui/RemoveIconButton';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { SearchBar } from '../../../components/ui/SearchBar';
@@ -82,6 +84,7 @@ const ProjectLegacyCompletionModal = lazy(() => import('./ProjectLegacyCompletio
 const ProjectExecutionStartModal = lazy(() => import('./ProjectExecutionStartModal').then(module => ({ default: module.ProjectExecutionStartModal })));
 const ProjectWorkflowModal = lazy(() => import('./ProjectWorkflowModal').then(module => ({ default: module.ProjectWorkflowModal })));
 const ProjectWorkflowAdminSummaryDialog = lazy(() => import('./ProjectWorkflowAdminSummaryDialog').then(module => ({ default: module.ProjectWorkflowAdminSummaryDialog })));
+const ProjectWorkflowStageNotificationsDialog = lazy(() => import('./ProjectWorkflowStageNotificationsDialog').then(module => ({ default: module.ProjectWorkflowStageNotificationsDialog })));
 
 type DragState = { projectId: string; snapshot: ProjectKanbanColumns };
 type BlockedMoveFocus = { projectId: string; stage: ProjectWorkflowStage; count: number; token: number };
@@ -429,6 +432,7 @@ export function ProjectWorkflowBoard({
   const [blockedMoveFocus, setBlockedMoveFocus] = useState<BlockedMoveFocus | null>(null);
   const [deletingMissionId, setDeletingMissionId] = useState<string | null>(null);
   const [showCancelledMissions, setShowCancelledMissions] = useState(false);
+  const [stageNotificationsOpen, setStageNotificationsOpen] = useState(false);
   const dragRef = useRef<DragState | null>(null);
   const pointerRef = useRef<(PointerDragState & { drag: DragState; card: HTMLElement }) | null>(null);
   const pendingTouchRef = useRef<PendingTouch | null>(null);
@@ -996,6 +1000,23 @@ export function ProjectWorkflowBoard({
       <div>
         <h2>Evolução dos projetos</h2>
         <p>Fluxo único do handover ao encerramento. Arraste o projeto entre etapas; se houver um bloqueio, o sistema informa exatamente o que precisa ser resolvido.</p>
+        {canManage ? (
+          <DsButton
+            className="project-workflow-stage-notifications-button"
+            variant="secondary"
+            size="sm"
+            iconLeft={<Mail size={16} aria-hidden="true" />}
+            data-project-workflow-stage-notifications-open
+            onClick={() => setStageNotificationsOpen(true)}
+          >
+            Notificações por e-mail
+          </DsButton>
+        ) : null}
+        {canManage && stageNotificationsOpen ? (
+          <Suspense fallback={null}>
+            <ProjectWorkflowStageNotificationsDialog onClose={() => setStageNotificationsOpen(false)} />
+          </Suspense>
+        ) : null}
       </div>
       <SearchBar
         id="project-workflow-search"

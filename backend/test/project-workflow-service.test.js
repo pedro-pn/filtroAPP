@@ -532,6 +532,29 @@ test('somente o líder designado aceita o handover informativo', async () => {
   assert.deepEqual(state.lastProjectFindManyInput.select.workflow.include.events.where.action.in, ['WORKFLOW_STARTED', 'WORKFLOW_ACCEPT', 'WORKFLOW_STAGE', 'WORKFLOW_ADMIN_LEGACY_SUMMARY', 'WORKFLOW_REMOBILIZE']);
 });
 
+test('aceite e avanço de etapa enfileiram o aviso por e-mail na mesma transação; edição comum não', async () => {
+  const { database } = fakeDatabase();
+  const queued = [];
+  const enqueueStageNotifications = async (tx, input) => {
+    assert.ok(tx, 'recebe o cliente da transação');
+    queued.push(input);
+    return { queued: 1 };
+  };
+  const now = new Date('2026-09-10T10:00:00Z');
+  await startProjectWorkflow('project-1', { leaderUserId: 'leader-1', plannedMobilizationDate: '2027-02-15' }, manager, { database });
+  await updateProjectWorkflow('project-1', { action: 'analysis_location', version: 1, executedAtHeadquarters: false }, leader, { database, enqueueStageNotifications });
+  assert.deepEqual(queued, [], 'ação sem mudança de etapa não avisa');
+  await updateProjectWorkflow('project-1', { action: 'accept', version: 2 }, leader, { database, now, enqueueStageNotifications });
+  assert.deepEqual(queued, [{
+    projectId: 'project-1', fromStage: 'HANDOVER', toStage: 'INITIAL_ANALYSIS', actorUserId: 'leader-1', now
+  }]);
+  await assert.rejects(
+    updateProjectWorkflow('project-1', { action: 'stage', version: 3, stage: 'WAITING_PLANNING' }, leader, { database, now, enqueueStageNotifications }),
+    error => error.code === 'PROJECT_WORKFLOW_STAGE_BLOCKED'
+  );
+  assert.equal(queued.length, 1, 'avanço bloqueado não avisa');
+});
+
 test('pendência só aparece enquanto o item crítico correspondente está em Sim', async () => {
   const { database, state } = fakeDatabase();
   await startProjectWorkflow('project-1', { leaderUserId: 'leader-1', plannedMobilizationDate: '2027-02-15' }, manager, { database });

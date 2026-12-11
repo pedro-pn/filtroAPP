@@ -25,6 +25,7 @@ const CoordinatorPage = lazy(() => import('./pages/coordinator/CoordinatorPage')
 const EpiPublicSignaturePage = lazy(() => import('./pages/epi/EpiPublicSignaturePage').then(module => ({ default: module.EpiPublicSignaturePage })));
 const HubPage = lazy(() => import('./pages/HubPage').then(module => ({ default: module.HubPage })));
 const NotificationPreferencesPage = lazy(() => import('./pages/NotificationPreferencesPage').then(module => ({ default: module.NotificationPreferencesPage })));
+const ProjectStageNotificationsPage = lazy(() => import('./pages/ProjectStageNotificationsPage').then(module => ({ default: module.ProjectStageNotificationsPage })));
 const OperationsPage = lazy(() => import('./pages/OperationsPage').then(module => ({ default: module.OperationsPage })));
 const ReportDetailPage = lazy(() => import('./pages/ReportDetailPage').then(module => ({ default: module.ReportDetailPage })));
 const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage').then(module => ({ default: module.ForgotPasswordPage })));
@@ -109,6 +110,7 @@ export default function App() {
         <Route path="/privacidade/direitos" element={<PrivacyRightsPage />} />
         <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route path="/confirmar-email" element={<ConfirmEmailChangePage />} />
+        <Route path="/notificacoes/evolucao/:token" element={<ProjectStageNotificationsPage />} />
         <Route path="/notificacoes/:token" element={<NotificationPreferencesPage />} />
         <Route path="/pesquisa/:token" element={<SurveyPage />} />
         <Route path="/assinar/:token" element={<PublicSignaturePage />} />
