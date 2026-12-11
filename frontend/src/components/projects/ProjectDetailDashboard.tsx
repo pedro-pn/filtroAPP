@@ -1,6 +1,7 @@
 import { useUsefulContent } from '../../observability/useUsefulContent';
 import { todayDateOnly } from '../../utils/dateOnly';
 import { ProjectScopeDialog } from './ProjectScopeDialog';
+import { ProjectCostHistory } from './ProjectCostHistory';
 import { SortableTable } from '../ui/SortableTable';
 import { useRef, useState, type FormEvent } from 'react';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -641,6 +642,8 @@ export function ProjectDetailDashboard({
                 </div>
               ) : null}
             </ProjectFinancialSnapshot>
+            {!data.presentation ? <ProjectCostHistory queryKey={detailKey} projectId={projectId} groupId={groupId}
+              divisionKey={activeDivisionKey} plannedCost={data.consumo.previsto ?? null} /> : null}
           </>,
           scope: data.rentalTracking ? null : progressLoadState ?? <>
             <ProjectDetailOverview

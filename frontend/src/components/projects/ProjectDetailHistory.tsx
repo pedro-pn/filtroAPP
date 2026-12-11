@@ -3,22 +3,40 @@ import type { ProgressHistoryPoint } from '../../api/acompanhamentoComercial';
 import { isValidReportDate } from '../../../../shared/modules/report-date.js';
 import { clampPct, fmtDate, fmtPct, fmtShortDate } from './projectDetailModel';
 
-function normalizeHistory(points?: ProgressHistoryPoint[]) {
+type HistoryChartFormat = {
+  /** Topo da escala; os valores acima dele são cortados. */
+  max: number;
+  /** Nome da série no tooltip e nos rótulos acessíveis. */
+  seriesLabel: string;
+  formatValue: (value: number) => string;
+  formatTick: (value: number) => string;
+  tipWidth: number;
+  axisWidth: number;
+};
+
+const PROGRESS_FORMAT: HistoryChartFormat = {
+  max: 100, seriesLabel: 'Avanço', formatValue: fmtPct, formatTick: String, tipWidth: 138, axisWidth: 30
+};
+
+function normalizeHistory(points: ProgressHistoryPoint[] | undefined, max: number) {
   return (points ?? [])
     .filter(point => isValidReportDate(point.date))
     .map(point => {
       const time = new Date(point.date).getTime();
       const progressPct = Number(point.progressPct);
       return Number.isFinite(time) && Number.isFinite(progressPct)
-        ? { ...point, time, progressPct: clampPct(progressPct) }
+        ? { ...point, time, progressPct: clampPct(progressPct, max) }
         : null;
     })
     .filter((point): point is ProgressHistoryPoint & { time: number } => point !== null)
     .sort((a, b) => a.time - b.time);
 }
 
-export function ProgressHistoryChart({ points, height = 144 }: { points?: ProgressHistoryPoint[]; height?: number }) {
-  const history = normalizeHistory(points);
+export function ProgressHistoryChart({ points, height = 144, format = PROGRESS_FORMAT }: {
+  points?: ProgressHistoryPoint[]; height?: number; format?: HistoryChartFormat;
+}) {
+  const { max, seriesLabel, formatValue, formatTick, tipWidth } = format;
+  const history = normalizeHistory(points, max);
   const [activePoint, setActivePoint] = useState<(ProgressHistoryPoint & { time: number; x: number; y: number }) | null>(null);
   const [chartWidth, setChartWidth] = useState(280);
   const chartRef = useRef<SVGSVGElement>(null);
@@ -57,7 +75,7 @@ export function ProgressHistoryChart({ points, height = 144 }: { points?: Progre
   }
 
   const width = chartWidth;
-  const pad = { top: 10, right: 10, bottom: 22, left: 30 };
+  const pad = { top: 10, right: 10, bottom: 22, left: format.axisWidth };
   const plotWidth = Math.max(1, width - pad.left - pad.right);
   const plotHeight = height - pad.top - pad.bottom;
   const maxBarWidth = Math.min(52, plotWidth / history.length * 0.52);
@@ -70,14 +88,13 @@ export function ProgressHistoryChart({ points, height = 144 }: { points?: Progre
       ? pad.left + (history.length === 1 ? plotWidth / 2 : barInset + (timeWidth * index) / (history.length - 1))
       : pad.left + barInset + ((time - minTime) / (maxTime - minTime)) * timeWidth
   );
-  const yFor = (value: number) => pad.top + (1 - clampPct(value) / 100) * plotHeight;
+  const yFor = (value: number) => pad.top + (1 - clampPct(value, max) / max) * plotHeight;
   const plotted = history.map((point, index) => ({
     ...point,
     x: xFor(point.time, index),
     y: yFor(point.progressPct)
   }));
   const path = plotted.map((point, index) => `${index === 0 ? 'M' : 'L'} ${point.x.toFixed(1)} ${point.y.toFixed(1)}`).join(' ');
-  const tipWidth = 138;
   const tipHeight = 42;
   const tooltip = activePoint ? (() => {
     const above = activePoint.y > tipHeight + 12;
@@ -89,19 +106,19 @@ export function ProgressHistoryChart({ points, height = 144 }: { points?: Progre
       above,
       arrowX: activePoint.x - x,
       day: fmtDate(activePoint.date),
-      amount: fmtPct(activePoint.progressPct)
+      amount: formatValue(activePoint.progressPct)
     };
   })() : null;
-  const pointLabel = (point: ProgressHistoryPoint) => `Dia: ${fmtDate(point.date)} · Avanço: ${fmtPct(point.progressPct)}`;
+  const pointLabel = (point: ProgressHistoryPoint) => `Dia: ${fmtDate(point.date)} · ${seriesLabel}: ${formatValue(point.progressPct)}`;
 
   return (
-    <div className="acp-detail-history" aria-label="Histórico semanal de avanço" data-acp-progress-history-chart>
+    <div className="acp-detail-history" aria-label={`Histórico semanal de ${seriesLabel.toLowerCase()}`} data-acp-progress-history-chart>
       <div className="acp-detail-history-head">
         <span>Histórico semanal</span>
-        <strong>{fmtPct(latest?.progressPct)}</strong>
+        <strong>{formatValue(latest.progressPct)}</strong>
       </div>
-      <svg ref={chartRef} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`Avanço de ${fmtShortDate(history[0].date)} até ${fmtShortDate(latest?.date)}`}>
-        {[0, 50, 100].map(value => (
+      <svg ref={chartRef} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`${seriesLabel} de ${fmtShortDate(history[0].date)} até ${fmtShortDate(latest?.date)}`}>
+        {[0, max / 2, max].map(value => (
           <g key={value}>
             <line
               className="acp-detail-history-grid"
@@ -111,7 +128,7 @@ export function ProgressHistoryChart({ points, height = 144 }: { points?: Progre
               y2={yFor(value)}
             />
             <text className="acp-detail-history-y" x={pad.left - 6} y={yFor(value) + 3} textAnchor="end">
-              {value}
+              {formatTick(value)}
             </text>
           </g>
         ))}
@@ -154,7 +171,7 @@ export function ProgressHistoryChart({ points, height = 144 }: { points?: Progre
                 : `M ${tooltip.arrowX - 5} 1 L ${tooltip.arrowX} -5 L ${tooltip.arrowX + 5} 1 Z`}
             />
             <text className="acp-detail-history-tip-date" x="10" y="15">{tooltip.day}</text>
-            <text className="acp-detail-history-tip-label" x="10" y="32">Avanço</text>
+            <text className="acp-detail-history-tip-label" x="10" y="32">{seriesLabel}</text>
             <text className="acp-detail-history-tip-value" x={tipWidth - 10} y="32" textAnchor="end">{tooltip.amount}</text>
           </g>
         ) : null}

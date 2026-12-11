@@ -1192,6 +1192,23 @@ export async function getMissionGroupDetailProgress(groupId: string, progress: P
   })).data;
 }
 
+export interface ProjectCostHistory {
+  points: Array<{ date: string; weekCost: number; cumulativeCost: number }>;
+  undatedCost: number;
+}
+
+export async function getProjectCostHistory(projectId: string, divisionKey: string): Promise<ProjectCostHistory> {
+  return (await apiClient.get<ProjectCostHistory>(`/acompanhamento/comercial/projetos/${projectId}/detalhe`, {
+    params: { ...(divisionKey ? { division: divisionKey } : {}), fields: 'cost-history' }
+  })).data;
+}
+
+export async function getMissionGroupCostHistory(groupId: string): Promise<ProjectCostHistory> {
+  return (await apiClient.get<ProjectCostHistory>(`/acompanhamento/comercial/grupos-missoes/${groupId}/detalhe`, {
+    params: { fields: 'cost-history' }
+  })).data;
+}
+
 export async function getProjectDetail(projectId: string, divisionKey?: string, progress?: ProjectProgressReadMode): Promise<ProjectDetail> {
   const { data } = await apiClient.get<ProjectDetail>(`/acompanhamento/comercial/projetos/${projectId}/detalhe`, {
     params: { ...(divisionKey ? { division: divisionKey } : {}), ...(progress ? { progress } : {}) }
