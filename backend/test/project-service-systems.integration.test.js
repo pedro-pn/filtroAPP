@@ -95,7 +95,7 @@ test('project systems HTTP + PostgreSQL: scope, all UGs, permissions, aliases, h
     const invalid = structuredClone(unitScope); Object.assign(invalid.services[0].systems.at(-1), patch);
     assert.equal((await request(scopePath, 'PUT', invalid)).status, 400);
   }
-  const wrongService = structuredClone(unitScope); wrongService.services[0].serviceType = 'FLUSHING';
+  const wrongService = structuredClone(unitScope); wrongService.services[0].serviceType = 'FILTRAGEM';
   assert.equal((await request(scopePath, 'PUT', wrongService)).status, 400);
   const unitSaved = await request(scopePath, 'PUT', unitScope);
   assert.equal(unitSaved.status, 200, JSON.stringify(unitSaved.data));
