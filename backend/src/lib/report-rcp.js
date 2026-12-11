@@ -15,6 +15,7 @@ import { buildReportCollaboratorRows } from './report-collaborators.js';
 import { convertDocxToPdf } from './report-pdf-from-docx.js';
 import { buildReportFileName } from './report-filename.js';
 import { readStoredImageAsset } from './stored-image.js';
+import { cleaningSystemQuantity } from './reports/cleaning-measurement.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -491,7 +492,15 @@ function expandTubeRows(doc, sd, serviceType) {
   }
   const flushingTubulacao = stringify(getField(sd, ['Flushing em tubulação?', 'Flushing em tubulacao?']));
   if (serviceType === 'flushing' && canonicalize(flushingTubulacao) === 'nao') {
-    removeNode(findAncestor(templateRow, 'w:tbl') || templateRow);
+    const table = findAncestor(templateRow, 'w:tbl');
+    const quantity = cleaningSystemQuantity(sd);
+    // Relatórios legados sem quantidade continuam legíveis, sem inventar uma unidade executada.
+    if (!quantity) { removeNode(table || templateRow); return; }
+    for (const [from, to] of [['TUBULAÇÕES', 'SISTEMAS'], ['Diâmetro', 'Sistema'], ['Comprimento', 'Quantidade (un)']]) {
+      const paragraph = findFirstByText(table, 'w:p', from);
+      if (paragraph) replaceTokenInElement(paragraph, from, to);
+    }
+    replacePlaceholders(templateRow, { diameter: stringify(getField(sd, ['Sistema', 'system'])), length: `${quantity} un` });
     return;
   }
   const tubesRaw = getField(sd, ['Diâmetros e comprimentos', 'Diametros e comprimentos']);

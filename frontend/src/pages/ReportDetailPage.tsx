@@ -71,7 +71,7 @@ import { reportDownloadFileName } from '../utils/reportFileName';
 import { calculateReportOvertimeSummary } from '../utils/reportOvertime';
 import { isReportManuallyReleased } from '../utils/reportClientRelease';
 import { buildReportServicePayload, normalizeServiceType } from '../utils/reportServicePayload';
-import { requiresSystemType, systemTypeValue } from '../utils/cleaningMeasurement';
+import { cleaningSystemQuantity, requiresSystemType, systemTypeValue } from '../utils/cleaningMeasurement';
 import { isPressureHoseUnits, pressureHoseQuantity } from '../utils/pressureHoseMeasurement';
 import { buildContinuedServiceData, formServiceOngoingKeys, isPendingServiceFromLaterDay, pendingProjectServicesForDate, serviceEquipmentLabel } from '../utils/ongoingServices';
 import { canReviewRdoReports } from '../../../shared/modules/rdo-permissions.js';
@@ -1547,6 +1547,8 @@ function ServiceSummaryRow({ service, index }: { service: NonNullable<ReportSumm
     if (data.volumeOleo) rows.push({ label: 'Volume', value: `${data.volumeOleo} ${data.volumeOleoUnit || ''}`.trim() });
     if (type === 'flushing' && data.tipoFlushing) {
       if (data.flushingTubulacao) rows.push({ label: 'Flushing em tubulação?', value: String(data.flushingTubulacao) });
+      const units = data.flushingTubulacao === 'Não' ? cleaningSystemQuantity(data) : null;
+      if (units) rows.push({ label: 'Quantidade executada', value: `${units} un` });
       rows.push({ label: 'Tipo flushing', value: data.tipoFlushing === 'primario' ? 'Primário' : 'Secundário' });
     }
   }

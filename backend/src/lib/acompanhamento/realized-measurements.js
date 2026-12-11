@@ -1,5 +1,5 @@
 import { MECHANICAL_MEASURES, mechanicalMeasurement } from '../../../../shared/modules/mechanical-measurement.js';
-import { cleaningSystemQuantity, isSystemCleaning } from '../reports/cleaning-measurement.js';
+import { cleaningSystemQuantity, isSystemCleaning, isSystemFlushing } from '../reports/cleaning-measurement.js';
 import { isPressureHoseUnits, pressureHoseQuantity } from '../reports/pressure-hose-measurement.js';
 import { normalizeRdoServiceType } from './service-types.js';
 import { diameterKey } from './system-progress.js';
@@ -24,15 +24,17 @@ export function realizedFromExtraData(extraData, serviceType) {
   }
   const completeSystem = normalizeRdoServiceType(serviceType) === 'LIMPEZA_QUIMICA' && isSystemCleaning(data);
   const hose = normalizeRdoServiceType(serviceType) === 'TESTE_PRESSAO' && isPressureHoseUnits(data);
+  // No flushing sem tubulação as unidades não substituem o óleo: o volume continua contando.
+  const flushingUnits = normalizeRdoServiceType(serviceType) === 'FLUSHING' && isSystemFlushing(data);
   let tubulacaoM = 0;
-  for (const tube of !completeSystem && !hose && Array.isArray(data.tubes) ? data.tubes : []) {
+  for (const tube of !completeSystem && !flushingUnits && !hose && Array.isArray(data.tubes) ? data.tubes : []) {
     const c = num(tube?.c);
     if (c !== null) tubulacaoM += tube?.lengthUnit === 'cm' ? c / 100 : c;
   }
   const vol = num(data.volumeOleo);
   const oleoL = !completeSystem && !hose && vol !== null ? (data.volumeOleoUnit === 'mL' ? vol / 1000 : vol) : 0;
   return { tubulacaoM, oleoL, ...(serviceType ? {
-    sistemasUn: completeSystem ? cleaningSystemQuantity(data) ?? 0 : 0,
+    sistemasUn: completeSystem || flushingUnits ? cleaningSystemQuantity(data) ?? 0 : 0,
     mangotesUn: hose ? pressureHoseQuantity(data) ?? 0 : 0
   } : {}) };
 }
@@ -60,8 +62,9 @@ export function extractServiceMeasurements(service, canonical = normalizeRdoServ
   }
   const rows = [];
   const completeSystem = canonical === 'LIMPEZA_QUIMICA' && isSystemCleaning(data);
+  const flushingUnits = canonical === 'FLUSHING' && isSystemFlushing(data);
   const hose = canonical === 'TESTE_PRESSAO' && isPressureHoseUnits(data);
-  for (const tube of !completeSystem && !hose && Array.isArray(data.tubes) ? data.tubes : []) {
+  for (const tube of !completeSystem && !flushingUnits && !hose && Array.isArray(data.tubes) ? data.tubes : []) {
     const quantity = num(tube?.c);
     if (quantity == null || quantity <= 0) continue;
     rows.push({ ...context, systemType: 'TUBULACAO', diameter: tube.d, diameterUnit: tube.unit || 'pol',

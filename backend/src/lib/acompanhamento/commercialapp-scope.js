@@ -64,7 +64,7 @@ function measurement(itemType, item, type) {
   if (itemType === 'oil' && ['FILTRAGEM', 'FLUSHING'].includes(type)) {
     return { systemType: 'OLEO', quantity, unit, diameter: null, diameterUnit: null };
   }
-  if (unit === 'UN' && (quantified || ['reservoirs', 'equipment'].includes(itemType)) && type === 'LIMPEZA_QUIMICA') {
+  if (unit === 'UN' && (quantified || ['reservoirs', 'equipment'].includes(itemType)) && ['LIMPEZA_QUIMICA', 'FLUSHING'].includes(type)) {
     return { systemType: 'SISTEMA', quantity, unit, diameter: null, diameterUnit: null };
   }
   if (quantified && unit === 'UN' && type === 'TESTE_PRESSAO') {

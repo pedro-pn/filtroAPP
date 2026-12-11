@@ -58,13 +58,14 @@ test('units, meters, UGs and weekly history remain separate; stale hidden fields
   assert.equal(otherService.get('TESTE_PRESSAO').sistemasUn, 0);
 });
 
-test('CSV accepts UN/unidades only for chemical cleaning, with no diameter and integral quantity', () => {
+test('CSV accepts UN/unidades only for chemical cleaning and flushing, with no diameter and integral quantity', () => {
   const row = { relatorio: 'RLQ', numero: '10', data: '01/01/2026', servico: 'Limpeza química', equipamento: 'UG 01', sistema: registry[0].name, diametro: '', quantidade: '2', unidade: 'unidades' };
   const normalized = normalizeHistoricalRow(row);
   assert.equal(normalized.item.unit, 'UN');
-  for (const patch of [{ unidade: 'kg' }, { quantidade: '1,5' }, { diametro: '2' }, { unidadeDiametro: 'pol' }, { servico: 'Teste de pressão', relatorio: 'RTP' }, { servico: 'Flushing', relatorio: 'RCPU' }]) {
+  for (const patch of [{ unidade: 'kg' }, { quantidade: '1,5' }, { diametro: '2' }, { unidadeDiametro: 'pol' }, { servico: 'Teste de pressão', relatorio: 'RTP' }]) {
     assert.throws(() => normalizeHistoricalRow({ ...row, ...patch }));
   }
+  assert.equal(normalizeHistoricalRow({ ...row, servico: 'Flushing', relatorio: 'RCPU' }).item.unit, 'UN');
   const csv = 'Relatorio;Numero;Data;Servico;Equipamento do cliente;Sistema;Diametro;Quantidade;Unidade\nRLQ;10;01/01/2026;Limpeza;UG 01;Mancal & reservatório;;1;UN\nRLQ;10;01/01/2026;Limpeza;UG 01;Mancal & reservatório;2;50;m';
   const parsed = parseHistoricalServicesCsv(csv);
   assert.deepEqual(parsed.errors, []);

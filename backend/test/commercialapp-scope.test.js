@@ -101,7 +101,7 @@ test('combinações sem medição nativa geram pendência sem converter medidas 
         .map(serviceId => [itemType, serviceId, 'kg'])),
     ['equipment', 'limpeza_quimica', 'm'], ['equipment', 'limpeza_quimica', 'L'],
     ['reservoirs', 'teste_hidrostatico', 'L'], ['pipes', 'filtragem_oleo_diesel', 'm'],
-    ['equipment', 'flushing_primario', 'un'], ['reservoirs', 'filtragem_oleo_diesel', 'un'],
+    ['reservoirs', 'filtragem_oleo_diesel', 'un'],
     ['pipes', 'hidrojateamento', 'invalida']
   ]) {
     await t.test(`${itemType}/${serviceId}/${measurementUnit}`, () => {
@@ -111,6 +111,12 @@ test('combinações sem medição nativa geram pendência sem converter medidas 
       assert.match(mapped.issues[0], /Serpentina.*exige escolha da unidade de acompanhamento/);
     });
   }
+});
+
+test('flushing quantificado em unidades vira meta de sistemas completos', () => {
+  const mapped = projectScopeFromCommercialApp(quantifiedSnapshot('equipment', 'flushing_primario', { measurementUnit: 'un', quantity: 2 }));
+  assert.deepEqual(mapped.issues, []);
+  assert.deepEqual(mapped.services.flatMap(service => service.systems).map(row => [row.systemType, row.quantity]), [['SISTEMA', 2]]);
 });
 
 test('quantitativo escolhido inválido não usa outras medidas e unidades não aceitam frações', () => {
