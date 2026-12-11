@@ -34,3 +34,20 @@ test('romaneio measure helpers expose business labels and variable measures', as
   assert.equal(romaneioUsesVariableQuantity('UNIT'), false);
   assert.equal(romaneioUsesVariableQuantity('LENGTH'), true);
 });
+
+test('romaneio selected items allow inline quantity edit only for quantitative items', async () => {
+  const { romaneioSelectedItemHasEditableQuantity } = await loadModule('/src/utils/romaneioMeasure.ts');
+
+  // Produto químico (estoque, peso) e item medido em metros: sempre editáveis.
+  assert.equal(romaneioSelectedItemHasEditableQuantity({ measureType: 'WEIGHT', quantity: 25 }, { isSerialized: false }), true);
+  assert.equal(romaneioSelectedItemHasEditableQuantity({ measureType: 'LENGTH', quantity: 1 }, null), true);
+  // Item do catálogo por unidade não serializado (ex.: conexões, itens de estoque).
+  assert.equal(romaneioSelectedItemHasEditableQuantity({ measureType: 'UNIT', quantity: 1 }, { isSerialized: false }), true);
+  // Item não listado: a quantidade foi digitada na inclusão.
+  assert.equal(romaneioSelectedItemHasEditableQuantity({ measureType: 'UNIT', quantity: 1, isCustom: true }, null), true);
+  // Equipamento serializado sai sempre com 1.
+  assert.equal(romaneioSelectedItemHasEditableQuantity({ measureType: 'UNIT', quantity: 1 }, { isSerialized: true }), false);
+  // Fora do catálogo: só a quantidade 1 pode ser de item único.
+  assert.equal(romaneioSelectedItemHasEditableQuantity({ measureType: 'UNIT', quantity: 1 }, null), false);
+  assert.equal(romaneioSelectedItemHasEditableQuantity({ measureType: 'UNIT', quantity: '4' }, undefined), true);
+});

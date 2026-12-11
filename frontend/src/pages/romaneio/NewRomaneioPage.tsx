@@ -38,7 +38,7 @@ import { SearchCombobox } from '../../components/ui/SearchCombobox';
 import { PageHeader } from '../../layout/PageHeader';
 import { OperationalModuleAppShell } from '../OperationalModuleAppShell';
 import { autosaveDraftTargetId } from '../../utils/draftAutosave';
-import { defaultRomaneioUnit, romaneioMeasureLabel, romaneioUsesVariableQuantity } from '../../utils/romaneioMeasure';
+import { defaultRomaneioUnit, romaneioMeasureLabel, romaneioSelectedItemHasEditableQuantity, romaneioUsesVariableQuantity } from '../../utils/romaneioMeasure';
 import { mergeRomaneioReturnSelection, romaneioReturnKey } from '../../utils/romaneioReturnItems';
 import { RomaneioChecklistModal } from './RomaneioChecklistModal';
 import { findCatalogItemForQrScan, romaneioQrRequiresQuantity, type RomaneioQrScan } from '../../utils/romaneioQr';
@@ -46,6 +46,7 @@ import { todayDateOnly } from '../../utils/dateOnly';
 import { RomaneioProjectAvailabilityNovelty } from './RomaneioProjectAvailabilityNovelty';
 import { RomaneioQrNovelty } from './RomaneioQrNovelty';
 import { RomaneioQrScannerModal } from './RomaneioQrScannerModal';
+import { RomaneioQuantityInput } from './RomaneioQuantityInput';
 import './RomaneioPage.ds.css';
 
 interface SelectedItem {
@@ -306,6 +307,12 @@ export function NewRomaneioPage() {
       .filter(item => item.isActive)
       .filter(item => !needle || `${item.code || ''} ${item.name} ${item.categoryName}`.toLowerCase().includes(needle));
   }, [catalogQuery.data, catalogSearch]);
+
+  // Inclui itens inativos: o romaneio em edição pode ter item que saiu do catálogo depois.
+  const catalogById = useMemo(
+    () => new Map((catalogQuery.data || []).map(item => [item.id, item])),
+    [catalogQuery.data]
+  );
 
   const groupedCatalog = useMemo(() => {
     const map = new Map<string, RomaneioCatalogItem[]>();
@@ -871,6 +878,10 @@ export function NewRomaneioPage() {
       showToast('Informe um peso de carga válido.');
       return false;
     }
+    if (romaneioType === 'OUTBOUND' && selectedItems.some(item => !(Number(item.quantity) > 0))) {
+      showToast('Informe a quantidade de todos os itens ou remova o item da lista.');
+      return false;
+    }
     const payloadItems = selectedItemsPayload();
     if (!payloadItems.length) {
       showToast('Adicione ao menos um item.');
@@ -1098,6 +1109,8 @@ export function NewRomaneioPage() {
               const statusMap = checklistInfo ? statusesForItem(item) : {};
               const conformeCount = checklistInfo ? checklistInfo.items.filter(text => statusMap[text] === 'CONFORME').length : 0;
               const naoConformeCount = checklistInfo ? checklistInfo.items.filter(text => statusMap[text] === 'NAO_CONFORME').length : 0;
+              const quantityEditable = romaneioType === 'INBOUND'
+                || romaneioSelectedItemHasEditableQuantity(item, item.catalogItemId ? catalogById.get(item.catalogItemId) : null);
               return (
                 <div className="romaneio-selected-row" key={item.key}>
                   <div>
@@ -1114,15 +1127,17 @@ export function NewRomaneioPage() {
                     )}
                   </div>
                   <div className="romaneio-selected-actions">
-                    {romaneioType === 'INBOUND' && (
-                      <input
-                        type="number"
-                        min="0"
-                        max={item.isExtra ? undefined : item.returnMaxQuantity}
-                        step={romaneioUsesVariableQuantity(item.measureType) ? '0.1' : '1'}
-                        value={item.quantity}
-                        onChange={event => updateSelectedItemQuantity(item.key, event.target.value)}
-                      />
+                    {quantityEditable && (
+                      <>
+                        <RomaneioQuantityInput
+                          value={item.quantity}
+                          max={romaneioType === 'INBOUND' && !item.isExtra ? item.returnMaxQuantity : undefined}
+                          variableQuantity={romaneioUsesVariableQuantity(item.measureType)}
+                          ariaLabel={`Quantidade de ${item.itemCode || item.itemName} (${item.unitLabel})`}
+                          onChange={quantityText => updateSelectedItemQuantity(item.key, quantityText)}
+                        />
+                        <span className="rel-meta">{item.unitLabel}</span>
+                      </>
                     )}
                     <RemoveIconButton label={`Remover item ${item.itemCode || item.itemName}`} onClick={() => removeSelectedItem(item.key)} />
                   </div>
