@@ -25,6 +25,7 @@ const SUCCESS_STATUSES = {
   'quality.records.create': [201],
   'efetivo.projects.create': [200, 201],
   'efetivo.projects.commercialFact.post': [200, 201],
+  'efetivo.projects.commercialStatus.post': [200, 201],
   'efetivo.projects.document.post': [200, 201],
   'acompanhamento.opportunities.post': [200, 201]
 };

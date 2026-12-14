@@ -184,6 +184,7 @@ e evidências por rota em [relatório da entrega](../specs/035-api-simulacao-esc
 | Eventos | `GET /eventos` | `eventos.read` + escopo de leitura de cada recurso | Omni fase 2 — Entrega A |
 | PrismaCRM no Efetivo | `POST /efetivo/projetos` | `efetivo.projetos.create` | Escritas do PrismaCRM no Efetivo |
 | PrismaCRM no Efetivo | `POST /efetivo/projetos/{id}/fatos-comerciais` | `efetivo.projetos.fatos-comerciais.write` | Escritas do PrismaCRM no Efetivo |
+| PrismaCRM no Efetivo | `POST /efetivo/projetos/{id}/situacao-comercial` | `efetivo.projetos.fatos-comerciais.write` | Escritas do PrismaCRM no Efetivo |
 | PrismaCRM no Efetivo | `POST /efetivo/projetos/{id}/documentos` | `efetivo.projetos.documentos.write` | Escritas do PrismaCRM no Efetivo |
 | Oportunidades do PrismaCRM | `POST /acompanhamento/oportunidades` | `acompanhamento.oportunidades.write` + `efetivo.projetos.create` | [PRISMACRM_OPORTUNIDADES.md](PRISMACRM_OPORTUNIDADES.md) |
 | Oportunidades do PrismaCRM | `GET /acompanhamento/oportunidades/vinculos`, `GET /acompanhamento/oportunidades/por-origem/prismaCRM/{externalId}` | `acompanhamento.oportunidades.read` | [PRISMACRM_OPORTUNIDADES.md](PRISMACRM_OPORTUNIDADES.md) |
@@ -715,8 +716,8 @@ no fechamento está em [PRISMACRM_OPORTUNIDADES.md](PRISMACRM_OPORTUNIDADES.md).
 
 ## Escritas do PrismaCRM no Efetivo
 
-O PrismaCRM cria projetos e mantém fatos comerciais e documentos pela `v1`, com token
-Bearer. As três escritas aceitam simulação (`Prefer: validate-only` ou token
+O PrismaCRM cria projetos e mantém fatos comerciais, situação comercial e documentos pela
+`v1`, com token Bearer. As quatro escritas aceitam simulação (`Prefer: validate-only` ou token
 `SIMULATE`), estão no Playground com corpo de exemplo e recusam parâmetros de consulta
 (`400 UNKNOWN_PARAMETER`).
 
@@ -724,6 +725,7 @@ Bearer. As três escritas aceitam simulação (`Prefer: validate-only` ou token
 |---|---|---|---|
 | `POST /efetivo/projetos` | `efetivo.projetos.create` | exige todos os projetos | `201` com `status: "created"`; `200` com `already_exists` ou `updated` (nova revisão da mesma proposta); `409 PROJECT_CODE_CONFLICT` se o número já existe com outros dados |
 | `POST /efetivo/projetos/{id}/fatos-comerciais` | `efetivo.projetos.fatos-comerciais.write` | projeto no recorte | `201` com `outcome: "CREATED"`; `200` com `UPDATED`, `REPLAYED` ou `IGNORED_OLDER`; `404` se o projeto está inativo ou fora da API; `409 WORKFLOW_NOT_STARTED`; `409 SOURCE_VERSION_CONFLICT` |
+| `POST /efetivo/projetos/{id}/situacao-comercial` | `efetivo.projetos.fatos-comerciais.write` | projeto no recorte | `201` com `outcome: "CREATED"`; `200` com `UPDATED`, `REPLAYED` ou `IGNORED_OLDER`; `404` se o projeto foi excluído ou está fora da API; `409 SOURCE_VERSION_CONFLICT` |
 | `POST /efetivo/projetos/{id}/documentos` | `efetivo.projetos.documentos.write` | projeto no recorte | `201` com `outcome: "CREATED"`; `200` com `CURRENT_UPDATED`, `REPLAYED` ou `IGNORED_OLDER` |
 
 Corpos de exemplo, fictícios:
@@ -731,6 +733,7 @@ Corpos de exemplo, fictícios:
 ```json
 {"code":"05776","name":"Projeto exemplo","clientName":"Cliente exemplo","clientCnpj":"12345678000195","proposalCode":"1234","revision":0,"location":"São Paulo"}
 {"key":"CONTRACT_SIGNED","status":"CONFIRMED","reference":"Contrato 123","occurredOn":"2026-09-30","externalId":"crm-fact-123","sourceVersion":"1","sourceUpdatedAt":"2026-09-30T12:00:00.000Z"}
+{"status":"LOST","reason":"Cliente desistiu da contratação","changedAt":"2026-12-10T12:00:00.000Z","dealId":"crm-deal-123","missionId":"crm-mission-123","missionNumber":"05776","externalUrl":"https://crm.exemplo.com/oportunidades/123","sourceVersion":"2","sourceUpdatedAt":"2026-12-10T12:05:00.000Z"}
 {"type":"CONTRACT","title":"Contrato 123","externalId":"crm-doc-123","externalUrl":"https://crm.exemplo.com/documentos/123","sourceVersion":"1","sourceUpdatedAt":"2026-09-30T12:00:00.000Z"}
 ```
 
@@ -743,6 +746,14 @@ Corpos de exemplo, fictícios:
   `status` é `PENDING`, `CONFIRMED` ou `NOT_APPLICABLE`. Exige a gestão do projeto iniciada no
   Efetivo. Um fato novo ou alterado retira a autorização de mobilização, que precisa ser
   dada de novo.
+- Situação comercial: avisa que, depois de o projeto existir, a venda deixou de valer no CRM.
+  `status` é `LOST` (perdida), `DISCARDED` (descartada), `REOPENED` (negociação reaberta),
+  `POSTPONED` (negociação adiada), `CANCELLED` (missão cancelada), `DELETED` (oportunidade
+  excluída) ou `WON` (vale de novo).
+  Não arquiva nem cancela nada: o projeto ganha um aviso no Acompanhamento até um gestor
+  escolher **Arquivar projeto** ou **Manter projeto**, e uma notificação para quem acompanha
+  projetos. `WON` limpa o aviso. Aceita projeto inativo ou arquivado, desde que não excluído.
+  Aqui a versão é só `sourceVersion`, um inteiro crescente por missão.
 - Documento: `type` é `COMMERCIAL_PROPOSAL`, `TECHNICAL_PROPOSAL`, `PURCHASE_ORDER`, `CONTRACT`,
   `DRAWING`, `SPECIFICATION`, `CERTIFICATE`, `CLIENT_REQUIREMENT`, `TECHNICAL_EVIDENCE` ou
   `OTHER`. Envia referência e link, não o arquivo.

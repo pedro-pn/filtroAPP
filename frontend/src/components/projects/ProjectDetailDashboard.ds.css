@@ -1,6 +1,7 @@
 .acp-detail { display: grid; gap: var(--space-5); min-width: 0; }
 .acp-detail-bar > .fv-button { flex-shrink: 0; }
 .acp-detail-bar-actions { display: flex; flex: 1 1 240px; min-width: 0; flex-wrap: wrap; gap: var(--space-2); justify-content: flex-end; }
+.acp-crm-status-actions { display: inline-flex; flex-wrap: wrap; gap: var(--space-2); }
 .acp-tracking-tabs {
   display: flex;
   flex-wrap: wrap;

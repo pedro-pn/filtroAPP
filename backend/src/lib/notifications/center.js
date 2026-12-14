@@ -6,6 +6,7 @@ import { efetivoProjectWhere } from '../efetivo/project-visibility.js';
 import { projectListWhereForAuth } from '../projects/access.js';
 import { hasReportEmissionPermission } from '../operational-reports/permissions.js';
 import prisma from '../prisma.js';
+import { CRM_COMMERCIAL_STATUS_NOTIFICATION_KIND, crmCommercialStatusNotificationTitle } from '../projects/crm-commercial-status.js';
 import { OPERATIONAL_NOTIFICATION_KINDS, refreshOperationalNotifications } from './operational.js';
 
 const PROJECT_KINDS = ['PROJECT_CREATED', 'PROJECT_RECEIVED', 'PROJECT_READY'];
@@ -73,12 +74,12 @@ export async function notificationAccessWhere(auth, client = prisma) {
   }
   if (hasTrackingAccess(user)) {
     scopes.push({
-      kind: { in: [...PROJECT_KINDS, 'PROPOSAL_RECEIVED'] },
+      kind: { in: [...PROJECT_KINDS, 'PROPOSAL_RECEIVED', CRM_COMMERCIAL_STATUS_NOTIFICATION_KIND] },
       project: { deletedAt: null, registrationPending: false }
     });
   }
   if (canViewEfetivo(user)) {
-    scopes.push({ kind: { in: PROJECT_KINDS }, project: { ...efetivoProjectWhere(), registrationPending: false } });
+    scopes.push({ kind: { in: [...PROJECT_KINDS, CRM_COMMERCIAL_STATUS_NOTIFICATION_KIND] }, project: { ...efetivoProjectWhere(), registrationPending: false } });
   }
   // Conferência semanal de alocação (feature 037): aviso para cadastrar ausência.
   if (user.isActive && isEfetivoManager(user)) {
@@ -167,6 +168,15 @@ export function publicNotification(event, user) {
     };
   }
   const project = `${event.project.code} — ${event.project.name}`;
+  if (event.kind === CRM_COMMERCIAL_STATUS_NOTIFICATION_KIND) {
+    const reason = event.data?.reason ? ` · Motivo: ${event.data.reason}` : '';
+    return {
+      id: event.id, kind: event.kind, title: crmCommercialStatusNotificationTitle(event.data?.status),
+      description: `${project}${reason}. Confira se o projeto deve ser arquivado.`,
+      createdAt: event.createdAt.toISOString(), readAt: event.reads[0]?.readAt.toISOString() || null,
+      href: destination(event, user)
+    };
+  }
   const titles = {
     PROJECT_CREATED: 'Novo projeto cadastrado',
     PROJECT_RECEIVED: 'Novo projeto recebido',

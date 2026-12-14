@@ -49,6 +49,7 @@ import { listSedeCosts } from '../../lib/acompanhamento/sede-costs.js';
 import { listSedeOperationalMetrics } from '../../lib/acompanhamento/sede-operational-metrics.js';
 import prisma from '../../lib/prisma.js';
 import { canViewAcompanhamentoLaborCosts, requireAcompanhamentoAccess, requireAcompanhamentoManager, requireAuth } from '../../middleware/auth.js';
+import { acknowledgeProjectCrmCommercialStatus, CRM_COMMERCIAL_STATUSES, CrmCommercialStatusError, getProjectCrmCommercialStatus } from '../../lib/projects/crm-commercial-status.js';
 import { projectSystemScopeInclude, projectSystemWithMeasurements, saveSystemAlias } from '../../lib/acompanhamento/project-systems.js';
 import { assertHistoricalProject } from '../../lib/reports/historical-services-store.js';
 import { clearProjectDerivedCaches } from '../../lib/resource-list-cache.js';
@@ -571,6 +572,39 @@ defineRoute(router, opsRoute('PATCH /projetos/:projectId/acompanhamento-status',
       reviewed: Boolean(updated.acompanhamentoReviewedAt),
       reviewedAt: updated.acompanhamentoReviewedAt
     });
+  })
+);
+
+// Situação comercial do projeto no Prisma (perdida, descartada, reaberta...). Só aviso.
+defineRoute(router, opsRoute('GET /projetos/:projectId/situacao-crm', { tag: 'acompanhamento-comercial', summary: 'Acompanhamento comercial: Situação comercial do projeto no CRM', responses: { 200: jsonResponseSchema }, errors: [401, 403, 404] }),
+  requireAuth,
+  requireAcompanhamentoAccess,
+  asyncHandler(async (req, res) => {
+    const project = await prisma.project.findFirst({ where: { id: req.params.projectId, deletedAt: null },
+      select: { id: true, isActive: true, acompanhamentoArchivedAt: true } });
+    if (!project) return res.status(404).json({ error: 'Projeto não encontrado.' });
+    res.json({
+      commercialStatus: await getProjectCrmCommercialStatus(project.id),
+      archived: !project.isActive || Boolean(project.acompanhamentoArchivedAt)
+    });
+  })
+);
+
+const crmCommercialStatusAcknowledgeSchema = z.object({ status: z.enum(CRM_COMMERCIAL_STATUSES.filter(status => status !== 'WON')) }).strict();
+
+defineRoute(router, opsRoute('POST /projetos/:projectId/situacao-crm/ciencia', { tag: 'acompanhamento-comercial', summary: 'Acompanhamento comercial: Manter o projeto apesar da situação no CRM', body: crmCommercialStatusAcknowledgeSchema, responses: { 200: jsonResponseSchema }, errors: [400, 401, 403, 404, 409] }),
+  requireAuth,
+  requireAcompanhamentoManager,
+  asyncHandler(async (req, res) => {
+    const data = crmCommercialStatusAcknowledgeSchema.parse(req.body ?? {});
+    const project = await prisma.project.findFirst({ where: { id: req.params.projectId, deletedAt: null }, select: { id: true } });
+    if (!project) return res.status(404).json({ error: 'Projeto não encontrado.' });
+    try {
+      res.json({ commercialStatus: await acknowledgeProjectCrmCommercialStatus(project.id, { userId: req.auth.user.id, status: data.status }) });
+    } catch (error) {
+      if (error instanceof CrmCommercialStatusError) return res.status(error.statusCode).json({ error: error.message });
+      throw error;
+    }
   })
 );
 

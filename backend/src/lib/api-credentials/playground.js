@@ -23,6 +23,7 @@ import { ALLOCATION_REVIEW_OPERATION, ALLOCATION_REVIEW_SCHEMA_VERSION, listRevi
 import { withWorkforceVisibility } from '../collaborators/workforce-visibility-context.js';
 import { createCrmDocument, createCrmProject, upsertCrmCommercialFact, validateCommercialFact, validateCrmDocument, validateProjectCreation, validateProjectWriteAccess } from './efetivo-project-writes.js';
 import { receiveCrmOpportunity, validateCrmOpportunity } from '../projects/crm-opportunities.js';
+import { upsertCrmCommercialStatus, validateCrmCommercialStatus } from '../projects/crm-commercial-status.js';
 import { getCrmPlanningState, listCrmPlanningStates, validatePlanningDetailParams, validatePlanningListQuery, validatePlanningReadAccess } from '../projects/crm-planning-read.js';
 
 import { getProjectMeasurement, validateProjectMeasurementRequest } from './project-measurement.js';
@@ -64,6 +65,7 @@ export function validatePlaygroundRequest(input) {
   else if (operation.operationId === 'acompanhamento.opportunities.links.list') validatePlanningListQuery(parsed.query);
   else if (operation.operationId === 'acompanhamento.opportunities.get') validatePlanningDetailParams(parsed.pathParams, parsed.query);
   else if (operation.operationId === 'efetivo.projects.commercialFact.post') validateCommercialFact(parsed.body);
+  else if (operation.operationId === 'efetivo.projects.commercialStatus.post') validateCrmCommercialStatus(parsed.body);
   else if (operation.operationId === 'efetivo.projects.document.post') validateCrmDocument(parsed.body);
   else if (getOperationalResource(operation.operationId)) parsed.query = makeOperationalReadQuerySchema(z).parse(parsed.query);
   if (!hasExplicitLimit) delete parsed.query.limit;
@@ -185,6 +187,7 @@ async function executeScopedPlaygroundOperation(prisma, credentialId, input, opt
           response = received.body; statusCode = received.statusCode;
         } else if (parsed.operationId === 'efetivo.projects.create') response = await createCrmProject(database, parsed.body);
         else if (parsed.operationId === 'efetivo.projects.commercialFact.post') response = await upsertCrmCommercialFact(database, parsed.pathParams.id, parsed.body);
+        else if (parsed.operationId === 'efetivo.projects.commercialStatus.post') response = await upsertCrmCommercialStatus(database, parsed.pathParams.id, parsed.body);
         else if (parsed.operationId === 'efetivo.projects.document.post') response = await createCrmDocument(database, parsed.pathParams.id, parsed.body);
         else throw new ApiCredentialServiceError(501, 'SIMULATION_NOT_SUPPORTED', 'A operação não suporta simulação.');
         if (['created', 'CREATED'].includes(response?.status || response?.outcome)) statusCode = 201;

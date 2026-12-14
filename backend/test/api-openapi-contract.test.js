@@ -111,7 +111,7 @@ test('all administrative, quality and operational operations have unique IDs and
       assert.equal(route?.methods.get, true);
       continue;
     }
-    if (['createIntegrationEfetivoProject', 'postIntegrationEfetivoCommercialFact', 'postIntegrationEfetivoDocument', 'postIntegrationCrmOpportunity', 'createIntegrationUnloading'].includes(operation.operationId)) {
+    if (['createIntegrationEfetivoProject', 'postIntegrationEfetivoCommercialFact', 'postIntegrationEfetivoCommercialStatus', 'postIntegrationEfetivoDocument', 'postIntegrationCrmOpportunity', 'createIntegrationUnloading'].includes(operation.operationId)) {
       const path = operationEntries(YAML.parse(source)).find(item => item.operation.operationId === operation.operationId).path.replace('/integracoes/v1', '');
       const route = createOperationalRouter().stack.find(layer => layer.route?.path === path.replace('{id}', ':id'))?.route;
       assert.equal(route?.methods.post, true, `Rota de escrita ausente: ${path}`);
