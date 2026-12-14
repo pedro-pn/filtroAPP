@@ -50,6 +50,7 @@ import type { WeeklyTargetOwner } from '../../api/weeklyProgressTargets';
 import { acompanhamentoRefreshQueryOptions, progressRevisionQueryOptions } from './acompanhamentoRefresh';
 import { Card, Button, Badge, Alert, Field, Input, Select, Textarea, Skeleton, EmptyState } from '../ui/ds';
 import { AppIcon } from '../icons/AppIcon';
+import { ProjectCrmCommercialStatusAlert } from './ProjectCrmCommercialStatusAlert';
 import { ArrowLeft, CalendarDays } from 'lucide-react';
 import { ProjectDetailPeople } from './ProjectDetailPeople';
 import { ProjectAptCollaboratorsButton } from './ProjectAptCollaboratorsDialog';
@@ -433,6 +434,7 @@ export function ProjectDetailDashboard({
         action={<Button size="sm" variant="secondary" onClick={() => void refetch()}>Tentar novamente</Button>}>
         Os dados exibidos podem estar desatualizados.
       </Alert> : null}
+      {!isGroup && projectId && !data.presentation ? <ProjectCrmCommercialStatusAlert projectId={projectId} canManage={canManage} /> : null}
       <Card padding="sm" className="acp-detail-header">
         <div className="acp-detail-hero-copy">
           <p className="acp-detail-eyebrow">Acompanhamento · {isGroup ? 'Grupo' : 'Missão'} {h.code}</p>

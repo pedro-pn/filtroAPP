@@ -72,7 +72,7 @@ test('16 requested scopes are grantable with dependencies and real operations', 
     assert.ok(!futureScopeDefinitions().some(s => s.code === code), code);
   }
   assert.equal(API_SCOPES.length, 63);
-  assert.equal(API_OPERATIONS.length, 66);
+  assert.equal(API_OPERATIONS.length, 67);
 });
 
 test('team pagination uses real composite key without fictitious timestamps', async () => {

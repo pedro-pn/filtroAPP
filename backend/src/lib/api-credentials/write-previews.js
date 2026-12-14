@@ -37,6 +37,11 @@ export async function projectWritePreview(tx, operationId, result) {
     return { outcome: result.outcome, ...pick(row, ['key', 'status', 'source', 'reference', 'note', 'occurredOn',
       'externalId', 'externalUrl', 'sourceVersion', 'sourceUpdatedAt']) };
   }
+  if (operationId === 'efetivo.projects.commercialStatus.post') {
+    const row = await tx.projectCrmCommercialStatus.findUniqueOrThrow({ where: { projectId: result.projectId } });
+    return { outcome: result.outcome, ...pick(row, ['status', 'reason', 'changedAt', 'dealId', 'missionId', 'missionNumber',
+      'externalUrl', 'sourceVersion', 'sourceUpdatedAt', 'acknowledgedStatus']) };
+  }
   if (operationId === 'efetivo.projects.document.post') {
     const document = await tx.projectDocument.findUniqueOrThrow({ where: { id: result.documentId } });
     const version = await tx.projectDocumentVersion.findUniqueOrThrow({ where: { id: result.versionId } });

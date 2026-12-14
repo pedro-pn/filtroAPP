@@ -6,5 +6,6 @@ export const API_WRITE_SIMULATION_CASES = [
   'acompanhamento.opportunities.post',
   'efetivo.projects.create',
   'efetivo.projects.commercialFact.post',
+  'efetivo.projects.commercialStatus.post',
   'efetivo.projects.document.post'
 ];

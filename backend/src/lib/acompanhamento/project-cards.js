@@ -19,6 +19,7 @@ import { reportAllCollaboratorIds, reportPersonTimeMetrics } from './report-time
 import prisma from '../prisma.js';
 import { measureRequestStage } from '../operations/request-performance.js';
 import { projectCardsCache } from '../resource-list-cache.js';
+import { crmCommercialStatusAlertsByProject } from '../projects/crm-commercial-status.js';
 
 function toNum(value) {
   if (value === null || value === undefined || value === '') return null;
@@ -148,7 +149,7 @@ async function listProjectCardsUncached({ includeAdminOnlyCategories = true } = 
   if (projectIds.length === 0) return [];
 
   const labor = await measureRequestStage('cards.sources.labor', () => laborCostByProject());
-  const [projects, queriedReports, queriedCollaborators, hoursByProject] = await measureRequestStage('cards.sources.metadata', () => Promise.all([
+  const [projects, queriedReports, queriedCollaborators, hoursByProject, crmAlerts] = await measureRequestStage('cards.sources.metadata', () => Promise.all([
     prisma.project.findMany({
       where: { id: { in: projectIds } },
       select: { id: true, serviceCategory: true, startDate: true, endDate: true, workdayHours: true, weekendWorkdayHours: true, acompanhamentoCardName: true }
@@ -174,7 +175,8 @@ async function listProjectCardsUncached({ includeAdminOnlyCategories = true } = 
       where: { report: { projectId: { in: projectIds }, deletedAt: null } },
       select: { reportId: true, collaboratorId: true }
     }),
-    loadPlannedHours(projectIds)
+    loadPlannedHours(projectIds),
+    crmCommercialStatusAlertsByProject(projectIds)
   ]));
   const { reports, collaborators } = selectRealizedSourceReportData(queriedReports, queriedCollaborators);
   const laborByProject = labor.byProjectId;
@@ -263,7 +265,9 @@ async function listProjectCardsUncached({ includeAdminOnlyCategories = true } = 
     const gastoTotal = (toNum(row.realizedCost) ?? 0) + (laborCost ?? 0);
     const costConsumedPct = plannedCost && plannedCost > 0 ? Math.round((gastoTotal / plannedCost) * 100) : null;
     const hours = hoursByProject.get(row.projectId);
-    const alerts = [...(rental ? [] : plannedHoursAlerts(hours?.hoursPlan)), ...computeAlerts({
+    // Venda que deixou de valer no Prisma vem primeiro: muda o que fazer com o projeto.
+    const crmAlert = crmAlerts.get(row.projectId);
+    const alerts = [...(crmAlert ? [crmAlert] : []), ...(rental ? [] : plannedHoursAlerts(hours?.hoursPlan)), ...computeAlerts({
       startDate: row.startDate ?? null,
       plannedDays,
       gasto: gastoTotal,

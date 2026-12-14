@@ -951,6 +951,37 @@ export async function createProjectManagementNote(projectId: string, content: st
   return data;
 }
 
+export type CrmCommercialStatusCode = 'WON' | 'LOST' | 'DISCARDED' | 'REOPENED' | 'POSTPONED' | 'CANCELLED' | 'DELETED';
+
+// Situação da venda no Prisma depois da criação do projeto (perdida, descartada, reaberta...).
+export interface ProjectCrmCommercialStatus {
+  status: CrmCommercialStatusCode;
+  label: string;
+  reason: string | null;
+  changedAt: string | null;
+  missionNumber: string | null;
+  externalUrl: string | null;
+  receivedAt: string | null;
+  pendingReview: boolean;
+  acknowledged: { at: string | null; by: string | null } | null;
+}
+
+export interface ProjectCrmCommercialStatusState {
+  commercialStatus: ProjectCrmCommercialStatus | null;
+  archived: boolean;
+}
+
+export async function getProjectCrmCommercialStatus(projectId: string) {
+  const { data } = await apiClient.get<ProjectCrmCommercialStatusState>(`/acompanhamento/comercial/projetos/${encodeURIComponent(projectId)}/situacao-crm`);
+  return data;
+}
+
+export async function acknowledgeProjectCrmCommercialStatus(projectId: string, status: Exclude<CrmCommercialStatusCode, 'WON'>) {
+  const { data } = await apiClient.post<{ commercialStatus: ProjectCrmCommercialStatus | null }>(
+    `/acompanhamento/comercial/projetos/${encodeURIComponent(projectId)}/situacao-crm/ciencia`, { status });
+  return data;
+}
+
 export async function setProjectTrackingState(projectId: string, payload: { archived: boolean } | { reviewed: boolean }) {
   const { data } = await apiClient.patch(`/acompanhamento/comercial/projetos/${projectId}/acompanhamento-status`, payload);
   return data;

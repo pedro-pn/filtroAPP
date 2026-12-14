@@ -12,6 +12,7 @@ import { getJobRoleHourlyReference } from '../../../lib/api-credentials/job-role
 import { ALLOCATION_REVIEW_OPERATION, ALLOCATION_REVIEW_SCHEMA_VERSION, listReviewAllocations, validateAllocationReviewQuery } from '../../../lib/api-credentials/allocation-review.js';
 import { createCrmDocument, createCrmProject, upsertCrmCommercialFact, validateCommercialFact, validateCrmDocument, validateProjectCreation, validateProjectWriteAccess } from '../../../lib/api-credentials/efetivo-project-writes.js';
 import { receiveCrmOpportunity, validateCrmOpportunity } from '../../../lib/projects/crm-opportunities.js';
+import { upsertCrmCommercialStatus, validateCrmCommercialStatus } from '../../../lib/projects/crm-commercial-status.js';
 import { getCrmPlanningState, listCrmPlanningStates, validatePlanningReadAccess, validatePlanningListQuery, validatePlanningDetailParams } from '../../../lib/projects/crm-planning-read.js';
 import { IntegrationApiError } from '../../../middleware/api-request-context.js';
 import { openOperationalDownload, validateOperationalDownload } from '../../../lib/api-credentials/operational-downloads.js';
@@ -148,6 +149,20 @@ export function createOperationalRouter({
       filterSummary: { projectId: id },
       execute: async database => {
         const body = await upsertCrmCommercialFact(database, id, req.body);
+        return { rows: 1, statusCode: body.outcome === 'CREATED' ? 201 : 200, outcomeCode: body.outcome, body: { ...body, requestId: req.requestId } };
+      }
+    });
+    res.status(result.statusCode).json(result.body);
+  }));
+  // Situação comercial no CRM depois da criação do projeto (perda, descarte, reabertura...). Só avisa.
+  defineRoute(router, integrationRoute('POST /efetivo/projetos/:id/situacao-comercial', 'efetivo.projects.commercialStatus.post'), requireApiOperation('efetivo.projects.commercialStatus.post'), asyncHandler(async (req, res) => {
+    const id = validateProjectWriteAccess(req.params.id, req.query, { projectAccessMode: req.apiAuth.credential.projectAccessMode, projectIds: req.apiAuth.projectIds });
+    validateCrmCommercialStatus(req.body);
+    const result = await runMeteredApiOperation(req, {
+      prismaClient, operationId: 'efetivo.projects.commercialStatus.post', requestedRows: 1,
+      filterSummary: { projectId: id },
+      execute: async database => {
+        const body = await upsertCrmCommercialStatus(database, id, req.body);
         return { rows: 1, statusCode: body.outcome === 'CREATED' ? 201 : 200, outcomeCode: body.outcome, body: { ...body, requestId: req.requestId } };
       }
     });

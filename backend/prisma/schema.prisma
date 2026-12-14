@@ -1341,6 +1341,7 @@ model Project {
   documents                  ProjectDocument[]
   presentationCopies         ProjectPresentationCopy[]
   databooks                  ProjectDatabook[]
+  crmCommercialStatus        ProjectCrmCommercialStatus?
 
   @@index([deletedAt])
   @@index([registrationPending])
@@ -1459,6 +1460,32 @@ model CrmProjectMapping {
   createdAt       DateTime @default(now())
   @@unique([sourceSystem, tenantId, environment, prismaMissionId], map: "CrmProjectMapping_namespace_mission_key")
   @@unique([sourceSystem, tenantId, environment, projectId], map: "CrmProjectMapping_namespace_project_key")
+}
+
+// Situação comercial do projeto no CRM (Prisma), enviada depois da criação do projeto:
+// venda perdida, descartada, reaberta, adiada, missão cancelada ou oportunidade excluída. É só
+// um aviso para conferência: não arquiva, não cancela e não altera o projeto.
+model ProjectCrmCommercialStatus {
+  projectId            String    @id
+  project              Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  status               String // WON | LOST | DISCARDED | REOPENED | POSTPONED | CANCELLED | DELETED
+  reason               String?
+  changedAt            DateTime?
+  dealId               String
+  missionId            String?
+  missionNumber        String?
+  externalUrl          String?
+  sourceVersion        String // inteiro crescente por missão no CRM
+  sourceUpdatedAt      DateTime
+  // "Manter projeto": ciência registrada para a situação atual; volta a avisar se a situação mudar.
+  acknowledgedStatus   String?
+  acknowledgedAt       DateTime?
+  acknowledgedByUserId String?
+  lastSyncedAt         DateTime  @default(now())
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  @@index([status])
 }
 
 model CrmOpportunityLinkEvent {

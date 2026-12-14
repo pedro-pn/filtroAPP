@@ -55,7 +55,7 @@ export const API_SCOPES = Object.freeze([
   { code: 'efetivo.projetos.create', domain: 'Planejamento de efetivo', label: 'Criar projetos pelo CRM', description: 'Criação idempotente com os dados mínimos do projeto. Exige acesso a todos os projetos.', sensitivity: 'INTERNAL', status: 'AVAILABLE', dependencies: [] },
   { code: 'acompanhamento.oportunidades.write', domain: 'Acompanhamento e custos', label: 'Enviar oportunidades sinalizadas para planejamento do CRM', description: 'Recebe oportunidades sem número de projeto e vincula o projeto no fechamento. Exige acesso a todos os projetos.', sensitivity: 'INTERNAL', status: 'AVAILABLE', dependencies: ['efetivo.projetos.create'] },
   { code: 'acompanhamento.oportunidades.read', domain: 'Acompanhamento e custos', label: 'Reconciliar planejamento do CRM', description: 'Consulta estados e vínculos de oportunidades, inclusive retiradas e encerradas, no ambiente autorizado. Exige acesso ALL.', sensitivity: 'INTERNAL', status: 'AVAILABLE', dependencies: [] },
-  { code: 'efetivo.projetos.fatos-comerciais.write', domain: 'Planejamento de efetivo', label: 'Enviar fatos comerciais do CRM', description: 'Atualiza fatos comerciais em projetos autorizados com controle de versão.', sensitivity: 'INTERNAL', status: 'AVAILABLE', dependencies: [] },
+  { code: 'efetivo.projetos.fatos-comerciais.write', domain: 'Planejamento de efetivo', label: 'Enviar fatos comerciais do CRM', description: 'Atualiza fatos comerciais e a situação comercial no CRM (perda, descarte, reabertura) em projetos autorizados, com controle de versão.', sensitivity: 'INTERNAL', status: 'AVAILABLE', dependencies: [] },
   { code: 'efetivo.projetos.documentos.write', domain: 'Planejamento de efetivo', label: 'Enviar documentos do CRM', description: 'Envia referências e versões de documentos comerciais de projetos autorizados.', sensitivity: 'INTERNAL', status: 'AVAILABLE', dependencies: [] },
   ...[...new Set(OPERATIONAL_RESOURCES.map(item => item.scope))].filter(code => code !== 'efetivo.projetos.status.read').map(code => {
     const resources = OPERATIONAL_RESOURCES.filter(item => item.scope === code);
@@ -170,6 +170,14 @@ export const API_OPERATIONS = Object.freeze([
     label: 'Enviar fato comercial do Prisma', requiredScopes: ['efetivo.projetos.fatos-comerciais.write'], optionalScopes: [],
     pathParams: ['id'], queryParams: [], supportsPlayground: true,
     bodyExample: { key: 'CONTRACT_SIGNED', status: 'CONFIRMED', reference: 'Contrato 123', occurredOn: '2026-09-30', externalId: 'crm-fact-123', sourceVersion: '1', sourceUpdatedAt: '2026-09-30T12:00:00.000Z' }
+  },
+  {
+    simulation: { strategy: 'rollback', testCase: 'efetivo.projects.commercialStatus.post' },
+    operationId: 'efetivo.projects.commercialStatus.post', openApiOperationId: 'postIntegrationEfetivoCommercialStatus', method: 'POST', path: '/efetivo/projetos/:id/situacao-comercial',
+    label: 'Enviar situação comercial do projeto no Prisma', requiredScopes: ['efetivo.projetos.fatos-comerciais.write'], optionalScopes: [],
+    pathParams: ['id'], queryParams: [], supportsPlayground: true,
+    bodyExample: { status: 'LOST', reason: 'Cliente desistiu da contratação', changedAt: '2026-12-10T12:00:00.000Z', dealId: 'crm-deal-123',
+      missionId: 'crm-mission-123', missionNumber: '05776', externalUrl: 'https://crm.exemplo.com/oportunidades/123', sourceVersion: '2', sourceUpdatedAt: '2026-12-10T12:05:00.000Z' }
   },
   {
     simulation: { strategy: 'rollback', testCase: 'efetivo.projects.document.post' },

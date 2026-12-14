@@ -391,6 +391,7 @@ paths:
                     - efetivo.projects.status.get
                     - efetivo.projects.create
                     - efetivo.projects.commercialFact.post
+                    - efetivo.projects.commercialStatus.post
                     - efetivo.projects.document.post
                     - operational.Collaborator.list
                     - operational.JobRole.list
@@ -1026,6 +1027,40 @@ paths:
       responses:
         '201': { description: Fato criado. }
         '200': {"description":"Simulação validada; nenhuma escrita de domínio persistida. LIVE conserva sua resposta anterior.","headers":{"Preference-Applied":{"$ref":"#/components/headers/PreferenceApplied"}},"content":{"application/json":{"schema":{"$ref":"#/components/schemas/SimulatedWriteResult"}}}}
+        '400': {"$ref":"#/components/responses/SimulatedValidationError"}
+        '401': {"$ref":"#/components/responses/SimulatedInvalidIntegrationToken"}
+        '403': {"$ref":"#/components/responses/SimulatedForbidden"}
+        '404': {"$ref":"#/components/responses/SimulatedNotFound"}
+        '409': {"$ref":"#/components/responses/SimulatedConflict"}
+        '429': {"$ref":"#/components/responses/SimulatedRateLimited"}
+        "501":
+          $ref: "#/components/responses/SimulationNotSupported"
+
+  /integracoes/v1/efetivo/projetos/{id}/situacao-comercial:
+    post:
+      tags: [IntegrationOperational]
+      operationId: postIntegrationEfetivoCommercialStatus
+      summary: Envia a situação comercial do projeto no CRM Prisma
+      description: Informa que a venda do projeto foi perdida, descartada, reaberta, adiada, que a missão foi cancelada ou que a oportunidade foi excluída, ou que voltou a valer (WON). Só gera aviso para conferência no Acompanhamento; não arquiva nem cancela o projeto. A versão é um inteiro crescente por missão. Versão repetida retorna REPLAYED, versão antiga IGNORED_OLDER e conflito na mesma versão retorna 409.
+      security: [{ IntegrationToken: [] }]
+      x-required-scopes: [efetivo.projetos.fatos-comerciais.write]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 100
+        - $ref: "#/components/parameters/PreferValidateOnly"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CrmCommercialStatus' }
+      responses:
+        '201': { description: Primeira situação recebida para o projeto. }
+        '200': {"description":"Situação atualizada, repetida (REPLAYED) ou antiga (IGNORED_OLDER). Em simulação, nenhuma escrita de domínio persistida.","headers":{"Preference-Applied":{"$ref":"#/components/headers/PreferenceApplied"}},"content":{"application/json":{"schema":{"$ref":"#/components/schemas/SimulatedWriteResult"}}}}
         '400': {"$ref":"#/components/responses/SimulatedValidationError"}
         '401': {"$ref":"#/components/responses/SimulatedInvalidIntegrationToken"}
         '403': {"$ref":"#/components/responses/SimulatedForbidden"}
@@ -7024,6 +7059,20 @@ components:
         externalId: { type: string, minLength: 1, maxLength: 180 }
         externalUrl: { type: [string, 'null'], format: uri, description: HTTP(S). }
         sourceVersion: { type: string, minLength: 1, maxLength: 80 }
+        sourceUpdatedAt: { type: string, format: date-time }
+    CrmCommercialStatus:
+      type: object
+      additionalProperties: false
+      required: [status, dealId, sourceVersion, sourceUpdatedAt]
+      properties:
+        status: { type: string, enum: [WON, LOST, DISCARDED, REOPENED, POSTPONED, CANCELLED, DELETED], description: WON limpa o aviso; as demais situações avisam até alguém conferir. }
+        reason: { type: [string, 'null'], maxLength: 500 }
+        changedAt: { type: [string, 'null'], format: date-time, description: Quando a situação mudou no CRM, se conhecido. }
+        dealId: { type: string, minLength: 1, maxLength: 180 }
+        missionId: { type: [string, 'null'], maxLength: 180 }
+        missionNumber: { type: [string, 'null'], maxLength: 40 }
+        externalUrl: { type: [string, 'null'], format: uri, description: HTTPS. }
+        sourceVersion: { type: string, pattern: '^[0-9]{1,18}$', description: Inteiro crescente por missão. }
         sourceUpdatedAt: { type: string, format: date-time }
     CrmProjectDocument:
       type: object
