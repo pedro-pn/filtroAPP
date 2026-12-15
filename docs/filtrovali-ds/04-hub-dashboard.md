@@ -23,7 +23,7 @@ Shell
 
 ## 2. PageHeader
 - Saudação contextual por horário: **"Bom dia/Boa tarde/Boa noite, {primeiro nome}"**
-  (`--text-xl --font-bold`).
+  (`--text-xl --font-semibold`).
 - Subtítulo: data por extenso + resumo curto (`--text-sm --muted`), ex.: "Terça, 19 de agosto —
   3 pendências para hoje".
 - Ação primária à direita: `Button primary` "Novo RDO" (ícone +). Em mobile, esta ação é o
@@ -33,7 +33,7 @@ Shell
 - Grid: `1` (mobile) → `2` (sm) → `4` (lg), gap `--space-4`.
 - Cada KPI = `Card` (`variant="flat"` ou `default`, `padding="md"`) com:
   - Rótulo `--text-sm --muted` (ex.: "RDOs do mês").
-  - Valor grande `--text-2xl --font-bold .tabular`.
+  - Valor grande `--text-2xl --font-semibold .tabular`.
   - Delta/variação com `StatusPill`/seta (`success` = alta boa, `danger` = queda) + comparação
     ("+12% vs. mês anterior").
   - Ícone temático 20px `--muted` (opcional, não decorativo redundante).

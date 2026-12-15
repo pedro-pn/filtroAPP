@@ -50,7 +50,7 @@
     .project-workflow-choice-button.is-selected,
     .project-workflow-equipment-option.is-selected,
     .fv-switch__control input:checked:not(:disabled) + .fv-switch__track,
-    .fv-navigation-item.is-active,
+    .fv-navigation-item.is-active:not([aria-expanded='true']),
     .fv-navigation-subitem.is-active,
     .fv-bottom-bar a.is-active,
     .fv-bottom-bar button.is-active,

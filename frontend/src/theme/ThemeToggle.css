@@ -16,7 +16,6 @@
 }
 
 .fv-theme-toggle:hover:not(:disabled) {
-  border-color: var(--brand);
   background: var(--brand-softer);
   color: var(--brand-hover);
 }

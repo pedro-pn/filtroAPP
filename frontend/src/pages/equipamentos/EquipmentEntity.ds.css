@@ -209,9 +209,9 @@
   min-width: 0;
   min-height: var(--space-10);
   padding: var(--space-2) var(--space-3);
-  border: var(--border-width) solid var(--control-border);
+  border: var(--border-width) solid var(--field-line);
   border-radius: var(--radius-md);
-  background-color: var(--surface);
+  background-color: var(--field-bg);
   color: var(--ink);
 }
 
@@ -222,7 +222,7 @@
   grid-template-columns: minmax(0, 1fr) minmax(90px, 110px);
   align-items: stretch;
 }
-.fv-ds .equip-entity-modal .equip-entity-form :is(input, select, textarea):disabled { background-color: var(--disabled-bg); color: var(--disabled-ink); }
+.fv-ds .equip-entity-modal .equip-entity-form :is(input, select, textarea):disabled { background-color: var(--field-bg); color: var(--disabled-ink); }
 .fv-ds .equip-entity-modal .equip-entity-form input[type='checkbox'] { accent-color: var(--brand); }
 .fv-ds .equip-entity-modal .equip-entity-form :is(.rel-meta, .tech-group-empty) { color: var(--muted); }
 .fv-ds .equip-entity-modal .equip-entity-form .sec { color: var(--ink); }
@@ -319,7 +319,7 @@
 .fv-ds :is(.equip-entity-modal, .equip-config-category-modal) .checklist-item-editor-main > input[type='text'] {
   width: 100%;
   min-width: 0;
-  background: var(--surface);
+  background: var(--field-bg);
   color: var(--ink);
 }
 
@@ -396,7 +396,7 @@
 }
 .operation-step-row .operation-step-camera-count {
   font-size: 12px;
-  font-weight: 800;
+  font-weight: var(--font-semibold);
   line-height: 1;
 }
 .operation-step-row .operation-step-photos {

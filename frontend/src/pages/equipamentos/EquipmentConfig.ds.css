@@ -172,9 +172,9 @@
 .equip-page-v2 .equip-rdo-slots-config .equip-slot-row select {
   min-width: 0;
   min-height: var(--space-10);
-  border: var(--border-width) solid var(--control-border);
+  border: var(--border-width) solid var(--field-line);
   border-radius: var(--radius-md);
-  background-color: var(--surface);
+  background-color: var(--field-bg);
   color: var(--ink);
 }
 
@@ -183,9 +183,9 @@
 .equip-page-v2 :is(.equip-notif-config, .equip-notif-add) .field-group > label { color: var(--muted); }
 .equip-page-v2 :is(.equip-notif-config, .equip-notif-add) :is(input:not([type='checkbox']), select) {
   min-height: var(--space-10);
-  border-color: var(--control-border);
+  border-color: var(--field-line);
   border-radius: var(--radius-md);
-  background-color: var(--surface);
+  background-color: var(--field-bg);
   color: var(--ink);
 }
 .equip-page-v2 :is(.equip-notif-config, .equip-notif-add) :is(input, select):focus-visible {
@@ -193,7 +193,7 @@
   background-color: var(--surface);
 }
 .equip-page-v2 .equip-notif-inline > .fv-button { flex: 0 0 auto; }
-.equip-page-v2 .equip-notif-config .equip-form-actions { border-color: var(--line); }
+.equip-page-v2 .equip-notif-config .equip-form-actions { border-color: var(--line-soft); }
 .equip-page-v2 .equip-notif-item {
   border-color: var(--line);
   border-radius: var(--radius-md);
@@ -284,15 +284,15 @@
   min-width: 0;
   min-height: var(--space-10);
   padding: var(--space-2) var(--space-3);
-  border: var(--border-width) solid var(--control-border);
+  border: var(--border-width) solid var(--field-line);
   border-radius: var(--radius-md);
-  background-color: var(--surface);
+  background-color: var(--field-bg);
   color: var(--ink);
 }
 
 .equip-page-v2 .equip-maintenance-config :is(input, select):disabled,
 .fv-ds .equip-config-form :is(input, select, textarea):disabled {
-  background-color: var(--disabled-bg);
+  background-color: var(--field-bg);
   color: var(--disabled-ink);
 }
 
@@ -300,7 +300,7 @@
 .fv-ds .equip-config-form .field-group > label {
   color: var(--ink);
   font-size: var(--text-sm);
-  font-weight: var(--font-semibold);
+  font-weight: var(--font-medium);
 }
 
 .equip-page-v2 .equip-maintenance-config .field-error,
@@ -316,9 +316,9 @@
 
 .equip-page-v2 .equip-maintenance-config .app-search-input {
   min-height: var(--space-10);
-  border: var(--border-width) solid var(--control-border);
+  border: var(--border-width) solid var(--field-line);
   border-radius: var(--radius-md);
-  background: var(--surface);
+  background: var(--field-bg);
   color: var(--ink);
 }
 
@@ -424,7 +424,7 @@
 .fv-ds .equip-config-form .modal-actions {
   justify-content: flex-end;
   padding-top: var(--space-4);
-  border-top: var(--border-width) solid var(--line);
+  border-top: var(--border-width) solid var(--line-soft);
 }
 
 .fv-ds .equip-config-form .operational-profile-item { gap: var(--space-2); }

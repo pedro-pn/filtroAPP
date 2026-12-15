@@ -58,6 +58,10 @@ raiz da entropia do `base.css` atual (151 cores, ~102 cards, 70 `!important`, 23
     a coluna, use `hideLabel` (o rótulo continua para leitores de tela). A marcação antiga
     (`.tog`/`.tog-sl`/`.tog-row`) foi removida em 07/12/2026; o teste `toggle-switch-standard`
     trava a marcação e o visual.
+18. **Não pese a tela.** Campo sem contorno (tokens `--field-*`), etiqueta sem contorno, cartão
+    sem sombra, peso máximo 600 e texto de apoio em 400. Não coloque linha embaixo de título:
+    o espaço já separa. Entre itens, use `--line-soft`. Aprovado em 15/12/2026; o teste
+    `soft-ui-standard` trava essas regras.
 
 ## Governança
 

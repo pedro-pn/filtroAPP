@@ -11,7 +11,7 @@
   margin: 0 0 var(--space-3);
   color: var(--ink);
   font-size: var(--text-md);
-  font-weight: 700;
+  font-weight: var(--font-semibold);
 }
 
 .stage-notifications-list ul {

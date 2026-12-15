@@ -201,6 +201,9 @@ automática: superfícies, textos, marca e cada família de feedback possuem val
 | `--focus-ring`     | `#30503a` | `#5fa074`               |
 | `--control-border` | `#6b7280` | `#9aa7a0`               |
 
+Desde 15/12/2026 os campos não usam mais `--control-border`: veja os tokens `--field-*` em
+`01-design-tokens.md`.
+
 As famílias `success`, `warning`, `danger` e `info` também têm valores dark próprios para
 foreground, background translúcido e borda. Não reutilizar os valores light em fundo escuro.
 

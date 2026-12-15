@@ -50,7 +50,6 @@ function NavigationSubmenuItem({ item, onNavigate, menuId }: {
         aria-label={item.shortLabel ? item.label : undefined}
         title={item.shortLabel ? item.label : undefined}
         onClick={event => handleSubItemClick(event, item, onNavigate)}>
-        <span className="fv-navigation-subitem__marker" aria-hidden="true" />
         <span className="fv-navigation-item__label">{item.shortLabel || item.label}</span>
         {item.badge !== undefined ? <Badge tone={item.active ? 'brand' : 'neutral'}>{item.badge}</Badge> : null}
       </Link>
@@ -66,7 +65,6 @@ function NavigationSubmenuItem({ item, onNavigate, menuId }: {
           setExpanded(next);
           if (next && !item.active) item.onSelect?.();
         }}>
-        <span className="fv-navigation-subitem__marker" aria-hidden="true" />
         <span className="fv-navigation-item__label">{item.label}</span>
         {item.badge !== undefined ? <Badge tone={item.active ? 'brand' : 'neutral'}>{item.badge}</Badge> : null}
         <AppIcon className="fv-navigation-subitem__chevron" icon={NAVIGATION_CHROME_ICONS.collapse} size="sm" />
@@ -81,7 +79,6 @@ function NavigationSubmenuItem({ item, onNavigate, menuId }: {
                 aria-label={child.shortLabel ? child.label : undefined}
                 title={child.shortLabel ? child.label : undefined}
                 onClick={event => handleSubItemClick(event, child, onNavigate)}>
-                <span className="fv-navigation-subitem__marker" aria-hidden="true" />
                 <span className="fv-navigation-item__label">{child.shortLabel || child.label}</span>
                 {child.badge !== undefined ? <Badge tone={child.active ? 'brand' : 'neutral'}>{child.badge}</Badge> : null}
               </Link>

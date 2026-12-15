@@ -40,7 +40,7 @@ export function ThemeToggle({
       {...props}
       type="button"
       className={[
-        'fv-theme-toggle border-line-strong bg-surface text-ink shadow-e1 rounded-md',
+        'fv-theme-toggle border-transparent bg-transparent text-ink rounded-md',
         className
       ]
         .filter(Boolean)

@@ -71,7 +71,7 @@
 :where(.fv-ds, [data-fv-ds]) .rdo-stats-overview .stats-ov-count-value {
   color: var(--brand-text);
   font-size: var(--text-2xl);
-  font-weight: var(--font-bold);
+  font-weight: var(--font-semibold);
   line-height: var(--leading-2xl);
   font-variant-numeric: tabular-nums;
 }
@@ -524,7 +524,7 @@
   width: 100%;
   color: var(--brand-text);
   font-size: var(--text-2xl);
-  font-weight: var(--font-bold);
+  font-weight: var(--font-semibold);
   line-height: var(--leading-2xl);
   font-variant-numeric: tabular-nums;
 }
@@ -1822,7 +1822,7 @@
   align-self: end;
   color: var(--brand-text);
   font-size: var(--text-2xl);
-  font-weight: var(--font-bold);
+  font-weight: var(--font-semibold);
   line-height: var(--leading-2xl);
   font-variant-numeric: tabular-nums;
 }

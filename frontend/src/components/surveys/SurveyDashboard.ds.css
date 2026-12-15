@@ -213,7 +213,7 @@
   .rdo-nps-dashboard__score
   > strong {
   font-size: var(--text-2xl);
-  font-weight: var(--font-bold);
+  font-weight: var(--font-semibold);
   line-height: var(--leading-2xl);
   font-variant-numeric: tabular-nums;
 }
@@ -629,7 +629,6 @@
   border: var(--border-width) solid var(--line);
   border-radius: var(--radius-lg);
   background: var(--surface);
-  box-shadow: var(--shadow-e1);
 }
 
 :where(.fv-ds, [data-fv-ds])

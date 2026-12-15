@@ -35,7 +35,6 @@
   padding: var(--space-4);
   border-color: var(--line);
   background: var(--surface);
-  box-shadow: var(--shadow-e1);
 }
 
 .efetivo-page-v2 .efetivo-productivity-kpis .fv-metric-card.fv-tone--warning {
@@ -87,7 +86,6 @@
 }
 
 .efetivo-page-v2 .efetivo-productivity-ds .efetivo-reference-badge {
-  border-color: var(--line);
   background: var(--surface-2);
   color: var(--ink);
 }
@@ -198,7 +196,6 @@
   border: var(--border-width) solid var(--line);
   border-radius: var(--radius-lg);
   background: var(--surface-2);
-  box-shadow: var(--shadow-e1);
 }
 
 .efetivo-page-v2 .efetivo-administration-ds .efetivo-admin-tabs button {

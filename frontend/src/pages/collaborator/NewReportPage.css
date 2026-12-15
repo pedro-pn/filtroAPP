@@ -33,7 +33,6 @@
   position: sticky;
   inset-block-start: calc(var(--topbar-h-mobile) + var(--space-2));
   z-index: calc(var(--z-sticky) - 1);
-  box-shadow: var(--shadow-e2);
 }
 
 .rdo-form-stepper .fv-card__body {
@@ -65,12 +64,6 @@
 .rdo-form-card .fv-card__heading,
 .rdo-service-card .fv-card__heading {
   min-width: 0;
-}
-
-.rdo-form-card .fv-card__header,
-.rdo-service-card .fv-card__header {
-  padding-block-end: var(--space-3);
-  border-block-end: var(--border-width) solid var(--line);
 }
 
 .rdo-field-grid,
@@ -123,12 +116,11 @@
   min-width: 0;
   min-height: var(--space-10);
   padding: var(--space-2) var(--space-3);
-  border: var(--border-width) solid var(--control-border);
+  border: var(--border-width) solid var(--field-line);
   border-radius: var(--radius-md);
   outline: 0;
-  background-color: var(--surface);
+  background-color: var(--field-bg);
   color: var(--ink);
-  box-shadow: var(--shadow-e1);
   font-family: var(--font-sans);
   font-size: var(--text-base);
   line-height: var(--leading-base);
@@ -140,7 +132,7 @@
     select:not(.fv-select),
     textarea:not(.fv-textarea)
   ):focus-visible {
-  border-color: var(--line-strong);
+  border-color: var(--field-line);
   outline: var(--focus-ring-width) solid var(--focus-ring);
   outline-offset: var(--focus-ring-offset);
 }
@@ -173,7 +165,7 @@
 
 .rdo-service-only-switch {
   padding-block-end: var(--space-4);
-  border-block-end: var(--border-width) solid var(--line);
+  border-block-end: var(--border-width) solid var(--line-soft);
 }
 
 .rdo-inline-alert,
@@ -201,6 +193,13 @@
   border: var(--border-width) solid var(--line);
   border-radius: var(--radius-md);
   background: var(--surface-2);
+}
+
+/* Lista vazia é só um aviso: sem moldura nem fundo. */
+.rdo-form-page .colab-list:has(> .colab-empty) {
+  padding-inline: 0;
+  border-color: transparent;
+  background: transparent;
 }
 
 .rdo-person-badge {
@@ -252,13 +251,13 @@
 
 .rdo-form-page .rdo-condition-switch {
   padding: var(--space-2) 0;
-  border-block-end: var(--border-width) solid var(--line);
+  border-block-end: var(--border-width) solid var(--line-soft);
 }
 
 /* "Somente turno noturno?" fecha o card de Horários, separado dos campos de horário. */
 .rdo-form-page .rdo-schedule-night-only {
   padding-block-start: var(--space-3);
-  border-block-start: var(--border-width) solid var(--line);
+  border-block-start: var(--border-width) solid var(--line-soft);
 }
 
 .rdo-form-page .collapse-section {
@@ -310,7 +309,6 @@
   display: inline-flex;
   align-items: center;
   padding: var(--space-1) var(--space-2);
-  border: var(--border-width) solid var(--info-line);
   border-radius: var(--radius-sm);
   background: var(--info-bg);
   color: var(--info);
@@ -434,7 +432,6 @@
   padding: var(--space-4);
   border: var(--border-width) solid var(--line-strong);
   background: var(--canvas);
-  box-shadow: var(--shadow-e1);
 }
 
 .rdo-service-card .fv-card__header {
@@ -474,8 +471,6 @@
 
 .rdo-form-page .rdo-service-section__title {
   margin: 0;
-  padding-block-end: var(--space-2);
-  border-block-end: var(--border-width) solid var(--line);
   color: var(--ink);
   font-size: var(--text-sm);
   font-weight: var(--font-semibold);
@@ -864,7 +859,6 @@
   border: var(--border-width) solid var(--line);
   border-radius: var(--radius-lg);
   background: var(--surface);
-  box-shadow: var(--shadow-e3);
 }
 
 :where(.fv-ds, [data-fv-ds]).rdo-service-picker-backdrop {

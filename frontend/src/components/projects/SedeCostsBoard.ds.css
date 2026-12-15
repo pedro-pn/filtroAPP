@@ -79,7 +79,7 @@
   display: grid;
   gap: var(--space-3);
   min-width: 0;
-  border-block-start: var(--border-width) solid var(--line);
+  border-block-start: var(--border-width) solid var(--line-soft);
   padding-block-start: var(--space-4);
 }
 .acp-sede-ds__cost-section h3, .acp-sede-ds__breakdowns h3 { margin: 0; font-size: var(--text-sm); }
@@ -94,9 +94,7 @@
   display: grid;
   gap: var(--space-1);
   min-width: 0;
-  padding: var(--space-2);
-  border-radius: var(--radius-sm);
-  background: var(--surface-2);
+  padding-block: var(--space-1);
 }
 .acp-sede-ds__operation-stats dd { text-align: start; }
 .acp-sede-ds__breakdowns { display: grid; gap: var(--space-4); min-width: 0; }

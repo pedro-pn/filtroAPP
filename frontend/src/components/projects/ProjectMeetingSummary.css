@@ -30,17 +30,17 @@
 .acp-meeting-kpi:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: var(--focus-ring-offset); }
 .acp-meeting-kpi__top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1) var(--space-2); }
 .acp-meeting-kpi__label { color: var(--muted); font-size: var(--text-sm); font-weight: var(--font-semibold); }
-.acp-meeting-kpi__value { font-size: var(--text-2xl); font-weight: var(--font-bold); line-height: 1.1; font-variant-numeric: tabular-nums; }
+.acp-meeting-kpi__value { font-size: var(--text-2xl); font-weight: var(--font-semibold); line-height: 1.1; font-variant-numeric: tabular-nums; }
 .acp-meeting-kpi__value small { margin-inline-start: 2px; color: var(--muted); font-size: var(--text-md); font-weight: var(--font-semibold); }
 .acp-meeting-kpi__sub { color: var(--muted); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
 .acp-meeting-kpi__sub strong { color: var(--ink); font-weight: var(--font-semibold); }
 .acp-meeting-kpi__note { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); color: var(--muted); font-size: var(--text-sm); }
 .acp-meeting-kpi__note strong { color: var(--ink); }
 .acp-meeting-kpi__note.is-over strong { color: var(--danger); }
-.acp-meeting-kpi__weekly { display: grid; gap: var(--space-1); padding-top: var(--space-2); border-top: var(--border-width) dashed var(--line); }
+.acp-meeting-kpi__weekly { display: grid; gap: var(--space-1); padding-top: var(--space-2); border-top: var(--border-width) dashed var(--line-soft); }
 .acp-meeting-kpi__more {
   display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin-top: auto;
-  padding-top: var(--space-2); border-top: var(--border-width) solid var(--line);
+  padding-top: var(--space-2); border-top: var(--border-width) solid var(--line-soft);
   color: var(--brand-text); font-size: var(--text-xs); font-weight: var(--font-semibold);
 }
 .acp-meeting-kpi__more .fv-icon { transition: transform .2s ease; }

@@ -88,12 +88,12 @@
 .acp-cost-ds__fields .fv-field { min-width: 0; }
 .acp-cost-ds__month { max-width: 320px; }
 .acp-cost-ds__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-.acp-cost-ds__subsection { display: grid; gap: var(--space-3); min-width: 0; padding-block-start: var(--space-4); border-block-start: 1px solid var(--line); }
+.acp-cost-ds__subsection { display: grid; gap: var(--space-3); min-width: 0; padding-block-start: var(--space-4); border-block-start: 1px solid var(--line-soft); }
 .acp-cost-ds__subsection h3, .acp-cost-ds__section-title { margin: 0; font-size: var(--text-base); }
-.acp-cost-ds__section-title--divided { padding-block-start: var(--space-4); border-block-start: var(--border-width) solid var(--line); }
+.acp-cost-ds__section-title--divided { padding-block-start: var(--space-4); border-block-start: var(--border-width) solid var(--line-soft); }
 .acp-cost-ds__surface { display: grid; gap: var(--space-3); min-width: 0; padding: var(--space-4); border: var(--border-width) solid var(--line); border-radius: var(--radius-md); background: var(--surface-2); }
 .acp-cost-ds__facts { display: grid; gap: 0; min-width: 0; margin: 0; }
-.acp-cost-ds__fact { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-3); min-width: 0; padding-block: var(--space-2); border-block-end: var(--border-width) solid var(--line); font-size: var(--text-sm); }
+.acp-cost-ds__fact { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-3); min-width: 0; padding-block: var(--space-2); border-block-end: var(--border-width) solid var(--line-soft); font-size: var(--text-sm); }
 .acp-cost-ds__fact:last-child { border-block-end: 0; }
 .acp-cost-ds__fact dt { min-width: 0; color: var(--muted); overflow-wrap: anywhere; }
 .acp-cost-ds__fact dd { min-width: 0; margin: 0; color: var(--ink); font-weight: var(--font-medium); text-align: end; overflow-wrap: anywhere; }

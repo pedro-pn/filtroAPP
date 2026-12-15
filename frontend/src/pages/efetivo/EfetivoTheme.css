@@ -46,9 +46,9 @@
 
 :is(.efetivo-page-v2, .efetivo-dialog, .modal-card.efetivo-modal:not(:where(.project-workflow-modal)), .efetivo-kanban-ghost) :where(input:not([type='checkbox']):not([type='radio']):not(.fv-input), select:not(.fv-select), textarea:not(.fv-textarea)) {
   max-width: 100%;
-  border-color: var(--control-border);
+  border-color: var(--field-line);
   border-radius: var(--radius-md);
-  background-color: var(--surface);
+  background-color: var(--field-bg);
   color: var(--ink);
   font-family: var(--font-sans);
 }
@@ -68,8 +68,8 @@
 }
 
 :is(.efetivo-page-v2, .efetivo-dialog, .modal-card.efetivo-modal:not(:where(.project-workflow-modal))) :where(input:not(.fv-input), select:not(.fv-select), textarea:not(.fv-textarea)):disabled {
-  border-color: var(--disabled-line);
-  background-color: var(--disabled-bg);
+  border-color: var(--field-line);
+  background-color: var(--field-bg);
   color: var(--disabled-ink);
 }
 

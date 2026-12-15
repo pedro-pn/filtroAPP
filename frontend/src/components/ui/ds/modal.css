@@ -61,7 +61,7 @@
 }
 
 :where(.fv-ds, [data-fv-ds]) .fv-modal__header {
-  border-block-end: var(--border-width) solid var(--line);
+  border-block-end: var(--border-width) solid var(--line-soft);
 }
 
 :where(.fv-ds, [data-fv-ds]) .fv-modal__title {
