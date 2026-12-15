@@ -29,7 +29,6 @@
   border: var(--border-width) solid var(--line);
   border-radius: var(--radius-lg);
   background: var(--surface-2);
-  box-shadow: var(--shadow-e1);
 }
 
 .operational-module-page-v2 .operational-module-tabs .nav-tabs {
@@ -115,9 +114,9 @@
 .operational-module-page-v2 .app-search { min-width: 0; }
 .operational-module-page-v2 .app-search-input {
   min-height: var(--space-10);
-  border-color: var(--line);
+  border-color: var(--field-line);
   border-radius: var(--radius-md);
-  background: var(--surface);
+  background: var(--field-bg);
   color: var(--ink);
 }
 
@@ -135,7 +134,6 @@
   border-radius: var(--radius-lg);
   background: var(--surface);
   color: var(--ink);
-  box-shadow: var(--shadow-e1);
 }
 
 .operational-module-page-v2 .operational-module-report-list .report-card:hover,
@@ -166,7 +164,6 @@
   border-color: var(--line);
   border-radius: var(--radius-lg);
   background: var(--surface);
-  box-shadow: var(--shadow-e1);
 }
 .operational-module-page-v2 .operational-maintenance-history-table > .fv-card__body { padding: 0; }
 
@@ -294,7 +291,6 @@
   border-color: var(--line);
   border-radius: var(--radius-lg);
   background: var(--surface);
-  box-shadow: var(--shadow-e1);
 }
 .operational-module-page-v2 .operational-history-mobile-card > .fv-card__body {
   display: grid;

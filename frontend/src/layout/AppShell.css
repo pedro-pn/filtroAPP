@@ -170,14 +170,6 @@
   font-weight: var(--font-semibold);
 }
 
-.fv-navigation-subitem__marker {
-  width: var(--space-1);
-  height: var(--space-1);
-  flex: 0 0 auto;
-  border-radius: var(--radius-pill);
-  background: currentcolor;
-}
-
 .fv-navigation-subitem--toggle {
   width: 100%;
   border: 0;
@@ -239,19 +231,14 @@
 }
 
 .fv-navigation-item.is-active {
-  border-color: var(--line);
   background: var(--brand-soft);
   color: var(--brand-text);
+  font-weight: var(--font-semibold);
 }
 
-.fv-navigation-item.is-active::before {
-  position: absolute;
-  inset-block: var(--space-2);
-  inset-inline-start: calc(var(--space-2) * -1);
-  width: var(--space-1);
-  border-radius: var(--radius-pill);
-  background: var(--brand);
-  content: '';
+/* Com o submenu aberto, só a página atual fica pintada. */
+.fv-navigation-item.is-active[aria-expanded='true'] {
+  background: transparent;
 }
 
 .fv-navigation-item.is-disabled {
@@ -321,7 +308,7 @@
   background: var(--brand-soft);
   color: var(--brand-text);
   font-size: var(--text-xs);
-  font-weight: var(--font-bold);
+  font-weight: var(--font-semibold);
   line-height: var(--leading-xs);
 }
 
@@ -366,7 +353,6 @@
   padding: var(--space-2) var(--space-4);
   border-block-end: var(--border-width) solid var(--line);
   background: var(--surface);
-  box-shadow: var(--shadow-e1);
 }
 
 .fv-topbar__leading,
@@ -429,6 +415,14 @@
   margin-inline-end: var(--space-2);
   color: var(--muted);
   content: '/';
+}
+
+.fv-topbar__breadcrumb a {
+  text-decoration: none;
+}
+
+.fv-topbar__breadcrumb a:hover {
+  text-decoration: underline;
 }
 
 .fv-topbar__search {
@@ -524,7 +518,6 @@
   justify-content: space-between;
   gap: var(--space-3);
   padding: var(--space-2) var(--space-4);
-  border-block-end: var(--border-width) solid var(--line);
 }
 
 .fv-navigation-drawer__header h2 {
@@ -794,7 +787,7 @@
 .fv-page-header h1 {
   color: var(--ink);
   font-size: var(--text-lg);
-  font-weight: var(--font-bold);
+  font-weight: var(--font-semibold);
   line-height: var(--leading-lg);
 }
 

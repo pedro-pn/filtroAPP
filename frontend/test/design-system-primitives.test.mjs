@@ -55,8 +55,9 @@ test('compound fields expose one rounded focus ring owned by the control shell',
   );
   assert.match(
     css,
-    /\.fv-control-shell\[data-readonly='true'\]\s*\{\s*background:\s*var\(--surface\);\s*\}/
+    /\.fv-control-shell\s*\{[^}]*border:[^;]*var\(--field-line\)[^}]*background:\s*var\(--field-bg\)/
   );
+  assert.doesNotMatch(css, /\.fv-control-shell\[data-readonly='true'\]/);
 });
 
 test('card action rows stay on one line without localized horizontal scroll', () => {

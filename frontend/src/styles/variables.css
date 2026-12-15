@@ -151,6 +151,12 @@
   --link: var(--brand);
   --link-hover: var(--brand-hover);
   --control-border: var(--gray-500);
+  /* Campos de preenchimento: fundo suave e sem contorno. Os estados (mouse,
+     foco, desativado) trocam estes tokens em foundation.css. */
+  --field-bg: color-mix(in srgb, var(--brand-text) 7%, transparent);
+  --field-bg-hover: color-mix(in srgb, var(--brand-text) 11%, transparent);
+  --field-line: transparent;
+  --field-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%236b7280' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 
   --success: var(--success-500);
   --success-bg: var(--success-bg-500);
@@ -201,6 +207,12 @@
   --link: var(--brand-text);
   --link-hover: var(--ink);
   --control-border: var(--gray-400);
+  /* Campos de preenchimento: fundo suave e sem contorno. Os estados (mouse,
+     foco, desativado) trocam estes tokens em foundation.css. */
+  --field-bg: color-mix(in srgb, var(--brand-text) 7%, transparent);
+  --field-bg-hover: color-mix(in srgb, var(--brand-text) 11%, transparent);
+  --field-line: transparent;
+  --field-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%239aa7a0' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 
   /* Selected controls keep their own contrast without darkening soft surfaces. */
   --selected-control-bg: var(--brand);
@@ -258,6 +270,12 @@
     --link: var(--brand-hover);
     --link-hover: var(--ink);
     --control-border: var(--gray-400);
+    /* Campos de preenchimento: fundo suave e sem contorno. Os estados (mouse,
+       foco, desativado) trocam estes tokens em foundation.css. */
+    --field-bg: color-mix(in srgb, var(--brand-text) 7%, transparent);
+    --field-bg-hover: color-mix(in srgb, var(--brand-text) 11%, transparent);
+    --field-line: transparent;
+    --field-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%239aa7a0' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 
     --selected-control-bg: var(--brand);
     --selected-control-ink: var(--on-brand);
@@ -295,6 +313,7 @@
   --background: var(--canvas);
   --surface-subtle: var(--surface-2);
   --border: var(--line);
+  --line-soft: color-mix(in srgb, var(--line) 60%, transparent);
   --border-strong: var(--line-strong);
   --text: var(--ink);
   --text-muted: var(--muted);

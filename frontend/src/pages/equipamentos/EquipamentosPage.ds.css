@@ -25,7 +25,6 @@
   border-radius: var(--radius-lg);
   background: var(--surface);
   color: var(--ink);
-  box-shadow: var(--shadow-e1);
 }
 
 .equip-page-v2 :is(.sec, .equip-card-name, .equip-card-head strong) { color: var(--ink); }
@@ -42,9 +41,9 @@
 .equip-page-v2 .equip-categories__toolbar .app-search-input,
 .equip-page-v2 .equip-all-equipment__filters .app-search-input {
   min-height: var(--space-10);
-  border-color: var(--line);
+  border-color: var(--field-line);
   border-radius: var(--radius-md);
-  background: var(--surface);
+  background: var(--field-bg);
   color: var(--ink);
 }
 .equip-page-v2 .equip-categories__empty { color: var(--muted); }
@@ -242,17 +241,15 @@
   grid-template-columns: minmax(13rem, 1fr) repeat(2, minmax(10rem, 14rem));
   align-items: end;
   gap: var(--space-3);
-  border-color: var(--line);
-  background: var(--surface-2);
 }
 .equip-page-v2 .equip-dashboard-filters-title { grid-column: 1 / -1; color: var(--muted); }
 .equip-page-v2 .equip-dashboard-filters .fv-field { min-width: 0; }
 .equip-page-v2 .equip-dashboard-filters .app-search { min-width: 0; }
 .equip-page-v2 .equip-dashboard-filters .app-search-input {
   min-height: var(--space-10);
-  border-color: var(--line);
+  border-color: var(--field-line);
   border-radius: var(--radius-md);
-  background: var(--surface);
+  background: var(--field-bg);
   color: var(--ink);
 }
 .equip-page-v2 .equip-dashboard-filters .fv-select {
@@ -314,7 +311,6 @@
     border-color: var(--line);
     border-radius: var(--radius-lg);
     background: var(--surface-2);
-    box-shadow: var(--shadow-e1);
   }
 
   .equip-page-v2 .equip-nav-group { flex-basis: 100%; padding: var(--space-2) var(--space-2) 0; color: var(--muted); }

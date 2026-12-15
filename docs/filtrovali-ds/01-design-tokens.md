@@ -70,7 +70,8 @@ em light e dark (ver tabela light/dark abaixo).
 | `--surface`       | superfície de cartões, modais, tabelas                        |
 | `--surface-2`     | superfície secundária (cabeçalho de tabela, chips, hover)     |
 | `--line`          | borda/divisória padrão                                        |
-| `--line-strong`   | borda de maior contraste (inputs em foco, separadores fortes) |
+| `--line-soft`     | divisória entre itens da mesma lista ou formulário (60% da `--line`) |
+| `--line-strong`   | borda de maior contraste (hover de cartão, separadores fortes) |
 | `--ink`           | texto primário                                                |
 | `--muted`         | texto secundário/legendas/placeholder                         |
 | `--inverse`       | texto/ícone sobre fundos fortes neutros                       |
@@ -95,7 +96,7 @@ em light e dark (ver tabela light/dark abaixo).
 
 - `*` (base): texto/ícone e borda de ênfase.
 - `*-bg`: preenchimento de fundo (alert, badge, linha destacada).
-- `*-line`: borda de contorno do bloco.
+- `*-line`: borda de contorno do bloco (alertas). Etiquetas não têm contorno.
 
 Botões destrutivos usam ainda `--danger-hover` e `--on-danger`. Esses tokens são
 específicos por tema para que o estado hover e o conteúdo do botão mantenham contraste AA.
@@ -112,7 +113,21 @@ específicos por tema para que o estado hover e o conteúdo do botão mantenham 
 | ------------------ | -------------------------------------------------------- |
 | `--link`           | texto de link; possui valor dark próprio para atingir AA |
 | `--link-hover`     | hover/focus visual do texto de link                      |
-| `--control-border` | limite perceptível de inputs/selects nos dois temas      |
+| `--control-border` | hover do botão secundário; não usar em campos            |
+
+### Campos de preenchimento
+
+| Token              | Significado                                                       |
+| ------------------ | ----------------------------------------------------------------- |
+| `--field-bg`       | preenchimento suave do campo (7% de `--brand-text`)               |
+| `--field-bg-hover` | o mesmo preenchimento com o mouse em cima (11%)                   |
+| `--field-line`     | contorno do campo; transparente por padrão                        |
+| `--field-chevron`  | setinha única de `select` e combobox                              |
+
+Hover, foco, erro e desativado trocam **apenas esses tokens**, em `foundation.css`. Um campo novo
+usa `border: 1px solid var(--field-line)` e `background-color: var(--field-bg)` e herda todos
+os estados. Campos diretamente sobre o fundo da página ficam brancos com `--line`: inclua o
+contêiner na lista de `foundation.css`, sem redesenhar o campo.
 
 ### Estados e efeitos funcionais
 
@@ -160,8 +175,8 @@ específicos por tema para que o estado hover e o conteúdo do botão mantenham 
 | ----------------- | ----- | ------------------------------------ |
 | `--font-regular`  | 400   | corpo                                |
 | `--font-medium`   | 500   | labels, botões, ênfase leve          |
-| `--font-semibold` | 600   | títulos de card, cabeçalho de tabela |
-| `--font-bold`     | 700   | título de página, número de KPI      |
+| `--font-semibold` | 600   | títulos, KPIs, cabeçalho de tabela e todo destaque |
+| `--font-bold`     | 700   | não usar nas telas; mantido só por compatibilidade |
 
 ### Regras de line-height
 
@@ -223,7 +238,7 @@ específicos por tema para que o estado hover e o conteúdo do botão mantenham 
 | Token         | Valor                            | Uso                                  |
 | ------------- | -------------------------------- | ------------------------------------ |
 | `--shadow-e0` | `none`                           | superfícies planas, linhas de tabela |
-| `--shadow-e1` | `0 1px 2px rgba(16,21,18,.06)`   | cards, inputs                        |
+| `--shadow-e1` | `0 1px 2px rgba(16,21,18,.06)`   | botão secundário, aba selecionada    |
 | `--shadow-e2` | `0 4px 12px rgba(16,21,18,.08)`  | dropdown, popover, menu, toast       |
 | `--shadow-e3` | `0 16px 40px rgba(16,21,18,.16)` | modais, bottom sheet                 |
 

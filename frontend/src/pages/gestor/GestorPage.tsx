@@ -2838,7 +2838,7 @@ export function GestorPage() {
   function renderEquipeTab() {
     return (
       <section className="rdo-admin-section rdo-team" id="rdo-manager-team-results" aria-label="Gestão da equipe">
-        <Card className="rdo-team-workspace" padding="md" elevation="sm">
+        <Card className="rdo-team-workspace" padding="md">
           <div className="rdo-admin-tabs" role="tablist" aria-label="Seções da equipe" onKeyDown={handleHorizontalTabListKeyDown}>
             <button
               id="rdo-team-tab-collaborators"

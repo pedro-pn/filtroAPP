@@ -99,7 +99,7 @@
 .fv-modal.acp-mission-reports-modal .rdo-manager-report-type-row {
   display: flex;
   min-width: 0;
-  border-bottom: var(--border-width) solid var(--line);
+  border-bottom: var(--border-width) solid var(--line-soft);
 }
 
 .fv-modal.acp-mission-reports-modal .report-type-header {

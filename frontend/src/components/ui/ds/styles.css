@@ -280,11 +280,10 @@
   align-items: center;
   gap: var(--space-2);
   padding: 0 var(--fv-control-padding);
-  border: var(--border-width) solid var(--control-border);
+  border: var(--border-width) solid var(--field-line);
   border-radius: var(--radius-md);
-  background: var(--surface);
+  background: var(--field-bg);
   color: var(--ink);
-  box-shadow: var(--shadow-e1);
 }
 
 :where(.fv-ds, [data-fv-ds]) .fv-control-shell--sm {
@@ -302,13 +301,8 @@
   --fv-control-padding: var(--space-5);
 }
 
-:where(.fv-ds, [data-fv-ds])
-  .fv-control-shell:hover:not([data-disabled='true']) {
-  border-color: var(--line-strong);
-}
-
 :where(.fv-ds, [data-fv-ds]) .fv-control-shell:focus-within {
-  border-color: var(--line-strong);
+  border-color: var(--field-line);
   outline: var(--focus-ring-width) solid var(--focus-ring);
   outline-offset: var(--focus-ring-offset);
 }
@@ -324,10 +318,6 @@
 
 :where(.fv-ds, [data-fv-ds]) .fv-control-shell[data-invalid='true']:focus-within {
   outline-color: var(--danger);
-}
-
-:where(.fv-ds, [data-fv-ds]) .fv-control-shell[data-readonly='true'] {
-  background: var(--surface);
 }
 
 :where(.fv-ds, [data-fv-ds]) .fv-control-shell__adornment,
@@ -407,8 +397,8 @@
 
 :where(.fv-ds, [data-fv-ds]) .fv-control-shell[data-disabled='true'] {
   --fv-autofill-bg: var(--disabled-bg);
-  border-color: var(--disabled-line);
-  background: var(--fv-autofill-bg);
+  border-color: var(--field-line);
+  background: var(--field-bg);
   color: var(--disabled-ink);
   cursor: not-allowed;
 }
@@ -460,12 +450,11 @@
   min-height: calc(var(--space-16) + var(--space-4));
   padding: var(--space-3) var(--space-4);
   resize: vertical;
-  border: var(--border-width) solid var(--control-border);
+  border: var(--border-width) solid var(--field-line);
   border-radius: var(--radius-md);
   outline: 0;
-  background: var(--surface);
+  background: var(--field-bg);
   color: var(--ink);
-  box-shadow: var(--shadow-e1);
   font-family: var(--font-sans);
   font-size: var(--text-md);
   line-height: var(--leading-md);
@@ -479,12 +468,8 @@
   padding: var(--space-4) var(--space-5);
 }
 
-:where(.fv-ds, [data-fv-ds]) .fv-textarea:hover:not(:disabled) {
-  border-color: var(--line-strong);
-}
-
 :where(.fv-ds, [data-fv-ds]) .fv-textarea:focus-visible {
-  border-color: var(--line-strong);
+  border-color: var(--field-line);
   outline: var(--focus-ring-width) solid var(--focus-ring);
   outline-offset: var(--focus-ring-offset);
 }
@@ -506,15 +491,15 @@
 }
 
 :where(.fv-ds, [data-fv-ds]) .fv-textarea:disabled {
-  border-color: var(--disabled-line);
-  background: var(--disabled-bg);
+  border-color: var(--field-line);
+  background: var(--field-bg);
   color: var(--disabled-ink);
   cursor: not-allowed;
 }
 
 /* Reusable semantic tone contract */
 :where(.fv-ds, [data-fv-ds]) .fv-tone--neutral {
-  --fv-tone-bg: var(--surface-2);
+  --fv-tone-bg: color-mix(in srgb, var(--ink) 7%, transparent);
   --fv-tone-ink: var(--ink);
   --fv-tone-line: var(--line-strong);
 }
@@ -557,7 +542,7 @@
   align-items: center;
   gap: var(--space-1);
   padding: 2px var(--space-2);
-  border: var(--border-width) solid var(--fv-tone-line);
+  border: var(--border-width) solid transparent;
   border-radius: var(--radius-sm);
   background: var(--fv-tone-bg);
   color: var(--fv-tone-ink);
@@ -743,7 +728,6 @@
   border-radius: var(--radius-lg);
   background: var(--surface);
   color: var(--ink);
-  box-shadow: var(--shadow-e1);
   font: inherit;
   text-align: start;
   text-decoration: none;
@@ -779,13 +763,11 @@
   appearance: none;
   transition:
     border-color var(--duration-fast) var(--ease-standard),
-    background-color var(--duration-fast) var(--ease-standard),
-    box-shadow var(--duration-fast) var(--ease-standard);
+    background-color var(--duration-fast) var(--ease-standard);
 }
 
 :where(.fv-ds, [data-fv-ds]) .fv-card--interactive:hover {
   border-color: var(--line-strong);
-  box-shadow: var(--shadow-e2);
 }
 
 :where(.fv-ds, [data-fv-ds]) .fv-card--interactive:focus-visible {
@@ -872,7 +854,7 @@
   align-items: center;
   gap: var(--space-2);
   padding-block-start: var(--space-4);
-  border-block-start: var(--border-width) solid var(--line);
+  border-block-start: var(--border-width) solid var(--line-soft);
 }
 
 /* MetricCard */
@@ -887,7 +869,6 @@
   border-radius: var(--radius-lg);
   background: var(--surface);
   color: var(--ink);
-  box-shadow: var(--shadow-e1);
 }
 
 :where(.fv-ds, [data-fv-ds]) .fv-metric-card__icon {
@@ -921,7 +902,7 @@
 :where(.fv-ds, [data-fv-ds]) .fv-metric-card__value {
   color: var(--ink);
   font-size: var(--text-xl);
-  font-weight: var(--font-bold);
+  font-weight: var(--font-semibold);
   line-height: var(--leading-xl);
   overflow-wrap: anywhere;
 }

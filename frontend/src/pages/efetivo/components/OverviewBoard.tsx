@@ -127,8 +127,8 @@ export function OverviewBoard({ date, jobRoleId, onNavigate }: {
         actions={<Button variant="link" size="sm" onClick={() => onNavigate('calendario', { date })}>Ver calendário</Button>}
       >
         {data.byRole.length ? <div className="efetivo-role-grid">{data.byRole.map(role => (
-          <article className="efetivo-role-card" key={role.jobRoleId} style={{ borderTopColor: role.calendarColor }}>
-            <header><strong>{role.jobRoleName}</strong>{role.deficit ? <Badge tone="warning">Déficit {role.deficit}</Badge> : <Badge tone="success">Coberta</Badge>}</header>
+          <article className="efetivo-role-card" key={role.jobRoleId}>
+            <header><strong><span className="efetivo-role-dot" style={{ background: role.calendarColor }} aria-hidden="true" />{role.jobRoleName}</strong>{role.deficit ? <Badge tone="warning">Déficit {role.deficit}</Badge> : <Badge tone="success">Coberta</Badge>}</header>
             <dl><div><dt>Demanda</dt><dd>{role.demand}</dd></div><div><dt>Alocados</dt><dd>{role.allocated}</dd></div><div><dt>Livres</dt><dd>{role.free}</dd></div><div><dt>Indisponíveis</dt><dd>{role.unavailable}</dd></div></dl>
             <small>Utilização 90d: {percentage(role.plannedUtilization90d ?? null)}</small>
           </article>

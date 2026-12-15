@@ -26,7 +26,6 @@
   background: var(--surface);
   border-color: var(--line);
   border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-e1);
 }
 .efetivo-page-v2 .efetivo-period-kpis .fv-metric-card.fv-tone--warning {
   background: var(--warning-bg);
@@ -115,7 +114,6 @@
   border-color: var(--line);
   background: var(--surface);
   color: var(--ink);
-  box-shadow: var(--shadow-e1);
 }
 
 :where(.fv-ds, [data-fv-ds]).efetivo-page-v2 .placeholder-copy {
@@ -152,7 +150,6 @@
   border: var(--border-width) solid var(--line);
   border-radius: var(--radius-lg);
   background: var(--surface-2);
-  box-shadow: var(--shadow-e1);
 }
 
 :where(.fv-ds, [data-fv-ds]) .efetivo-section-nav__item {
@@ -304,7 +301,6 @@
 
 :where(.fv-ds, [data-fv-ds]) .efetivo-utilization-card__values span {
   padding: var(--space-1) var(--space-2);
-  border: var(--border-width) solid var(--line);
   border-radius: var(--radius-pill);
   background: var(--surface-2);
   color: var(--muted);
@@ -356,6 +352,7 @@
   color: var(--muted);
   font-size: var(--text-xs);
   line-height: var(--leading-xs);
+  font-weight: var(--font-regular);
 }
 
 :where(.fv-ds, [data-fv-ds]) .efetivo-overview-card__heading strong {
@@ -434,7 +431,7 @@
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-1);
   padding-block-start: var(--space-2);
-  border-block-start: var(--border-width) solid var(--line);
+  border-block-start: var(--border-width) solid var(--line-soft);
 }
 
 .efetivo-page-v2 .project-workflow-card-summary-next dt {
@@ -517,7 +514,6 @@
 
 :where(.fv-ds, [data-fv-ds]) .efetivo-availability-card {
   border-radius: var(--radius-md);
-  box-shadow: var(--shadow-e1);
 }
 
 @media (min-width: 1024px) {
@@ -763,7 +759,7 @@
 .efetivo-page-v2 .efetivo-calendar-grid > button.tooltip-align-end .efetivo-calendar-tooltip { left: auto; right: 0; }
 .efetivo-page-v2 .efetivo-calendar-grid.view-month > button:nth-last-child(-n+7) .efetivo-calendar-tooltip { top: auto; bottom: calc(100% + 4px); }
 .efetivo-page-v2 .efetivo-calendar-grid > button:is(:hover, :focus-visible) .efetivo-calendar-tooltip { display: grid; gap: var(--space-2); }
-.efetivo-page-v2 .efetivo-calendar-tooltip__heading { font-weight: 700; text-transform: capitalize; }
+.efetivo-page-v2 .efetivo-calendar-tooltip__heading { font-weight: var(--font-semibold); text-transform: capitalize; }
 .efetivo-page-v2 .efetivo-calendar-tooltip__busy { display: grid; gap: var(--space-1); padding: var(--space-2); border-radius: var(--radius-sm); background: var(--brand-softer); }
 .efetivo-page-v2 .efetivo-calendar-tooltip__busy > strong { color: var(--brand-text); }
 .efetivo-page-v2 .efetivo-calendar-tooltip__busy > span { display: grid; gap: 1px; }

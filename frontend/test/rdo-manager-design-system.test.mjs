@@ -288,7 +288,7 @@ test('manager mobile composition keeps metrics in one row, fits approved metrics
   );
   assert.match(
     pageCss,
-    /\.rdo-manager-listing[\s\S]*?\.fv-mobile-list__item[\s\S]*?> \.fv-card:not\(\.fv-card--selected\)\s*\{[\s\S]*?border-color:\s*var\(--line-strong\)[\s\S]*?background:\s*var\(--surface-2\)[\s\S]*?box-shadow:\s*var\(--shadow-e1\)/
+    /\.rdo-manager-listing[\s\S]*?\.fv-mobile-list__item[\s\S]*?> \.fv-card:not\(\.fv-card--selected\)\s*\{[\s\S]*?border-color:\s*var\(--line-strong\)[\s\S]*?background:\s*var\(--surface-2\)/
   );
   assert.match(
     pageCss,

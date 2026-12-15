@@ -49,6 +49,66 @@ html {
   --focus-ring-offset: var(--field-focus-ring-offset);
 }
 
+/* Campos de preenchimento: cada módulo desenha o campo com --field-bg e
+   --field-line; os estados mudam só os tokens, no próprio campo. */
+:where(.field-invalid, .fv-control-shell[data-invalid='true'], [aria-invalid='true']) {
+  --field-bg: color-mix(in srgb, var(--surface) 90%, var(--danger) 10%);
+  --field-bg-hover: var(--field-bg);
+  --field-line: var(--danger);
+}
+
+@media (hover: hover) {
+  :where(
+    input,
+    select,
+    textarea,
+    .fv-control-shell,
+    .app-combobox-control,
+    .texto-formatado__area
+  ):hover {
+    --field-bg: var(--field-bg-hover);
+  }
+}
+
+:where(
+  input,
+  select,
+  textarea,
+  .fv-control-shell,
+  .app-combobox-control,
+  .texto-formatado__area
+):is(:focus, :focus-within) {
+  --field-bg: var(--surface);
+  --field-line: var(--focus-ring);
+}
+
+:where(
+  :is(input, select, textarea):disabled,
+  .fv-control-shell[data-disabled='true'],
+  .texto-formatado[data-disabled] .texto-formatado__area
+) {
+  --field-bg: transparent;
+  --field-line: var(--line);
+}
+
+/* Direto sobre o fundo da página, o preenchimento suave some: o campo fica
+   branco, com uma linha clara. */
+:where(
+  .rdo-manager-listing__filters,
+  .rdo-manager-projects__filters,
+  .rdo-archived-projects__filters,
+  .rdo-admin-page__filters,
+  .rdo-nps__filters,
+  .acp-projects__search-actions,
+  .allocation-review-toolbar,
+  .rdo-service-section,
+  .fv-data-table__mobile-sort:not(:is(.fv-card, .page-card, .fv-modal) *)
+) {
+  --field-bg: var(--surface);
+  --field-bg-hover: var(--surface-2);
+  --field-line: var(--line);
+}
+
 /* Native fields and standalone textareas do not use the DS control shell. Override
    the browser's rectangular autofill paint through the field's rounded edge. */
 :where(

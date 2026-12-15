@@ -14,7 +14,6 @@
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   background: var(--surface);
-  box-shadow: var(--shadow-e1);
 }
 
 .stock-page-v2 .stock-panel-header {
@@ -33,10 +32,6 @@
 }
 
 .stock-page-v2 :is(.stock-summary-filters, .stock-movement-filters, .nps-tab-toolbar) {
-  padding: var(--space-3);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--surface-2);
   gap: var(--space-3);
   margin-bottom: var(--space-4);
 }
@@ -53,9 +48,9 @@
 .stock-page-v2 .app-search { min-width: 0; width: 100%; }
 .stock-page-v2 :is(.stock-summary-filters, .stock-movement-filters) .app-combobox-control input {
   min-height: var(--space-10);
-  border: 1px solid var(--line);
+  border: 1px solid var(--field-line);
   border-radius: var(--radius-md);
-  background: var(--surface);
+  background: var(--field-bg);
   color: var(--ink);
   font: inherit;
   font-size: var(--text-sm);
@@ -73,9 +68,9 @@
 .fv-ds .stock-dialog :is(select:not(.fv-select), input:not(.fv-input):not([type='checkbox']):not([type='radio']):not([type='file']), textarea:not(.fv-textarea)) {
   width: 100%;
   min-height: var(--space-10);
-  border: 1px solid var(--line);
+  border: 1px solid var(--field-line);
   border-radius: var(--radius-md);
-  background-color: var(--surface);
+  background-color: var(--field-bg);
   color: var(--ink);
   font: inherit;
   font-size: var(--text-sm);
@@ -180,7 +175,6 @@
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   background: var(--surface);
-  box-shadow: var(--shadow-e1);
 }
 
 .stock-page-v2 .stock-entity-card > .admin-toolbar { margin: 0; align-items: flex-start; }
@@ -249,7 +243,6 @@
     border: 1px solid var(--line);
     border-radius: var(--radius-md);
     background: var(--surface);
-    box-shadow: var(--shadow-e1);
   }
   .stock-page-v2 .stock-table-wrap > .equip-table > tbody > tr > td {
     display: flex;

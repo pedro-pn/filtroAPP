@@ -113,8 +113,8 @@ Toolbar de ações vira barra fixa inferior no fluxo de formulários longos (ver
 
 **Finalidade.** Entrada de texto de linha única (texto, e-mail, número, data, hora, senha).
 
-**Aparência.** Altura 40px (`md`), fundo `--surface`, borda `--line` (`--radius-md`),
-texto `--text-md`, placeholder `--muted`. **`font-size: 16px` no mobile** para evitar zoom do
+**Aparência.** Altura 40px (`md`), fundo `--field-bg`, **sem contorno nem sombra**
+(`--field-line`, `--radius-md`), texto `--text-md`, placeholder `--muted`. **`font-size: 16px` no mobile** para evitar zoom do
 iOS — uniforme, não só em `type=time`.
 
 **Anatomia.** `label` (sempre visível, `--text-sm --font-medium`) → campo →
@@ -173,7 +173,7 @@ type InputProps = {
 
 **Finalidade.** Escolha de um valor em lista curta/média fechada.
 
-**Aparência.** Idêntica ao Input (mesma altura/borda/radius) + chevron `--muted` à direita.
+**Aparência.** Idêntica ao Input (mesma altura/fundo/radius) + chevron `--muted` à direita.
 Opções em popover com `--shadow-e2`, item ativo em `--brand-soft`.
 
 **Variantes.** `select` (nativo estilizado, listas curtas) · `combobox` (com busca, listas
@@ -250,10 +250,10 @@ Resultados anunciados via região `aria-live="polite"` (contagem).
 
 **Finalidade.** Agrupar conteúdo relacionado. **Substitui as ~102 variações de card** do CSS atual.
 
-**Aparência.** `--surface`, borda `--line`, `--radius-lg`, `--shadow-e1`, padding conforme prop.
+**Aparência.** `--surface`, borda `--line`, `--radius-lg`, **sem sombra**, padding conforme prop.
 Slots: `header` (título + ação/menu), `body`, `footer`.
 
-**Variantes.** `default` · `interactive` (hover eleva para `--shadow-e2`, cursor pointer —
+**Variantes.** `default` · `interactive` (hover com borda `--line-strong`, cursor pointer —
 usado em cards de módulo/lista clicável) · `flat` (`--shadow-e0`, para grids internos) ·
 `accent` (faixa/realce de status via token — usar com parcimônia).
 
@@ -263,7 +263,8 @@ usado em cards de módulo/lista clicável) · `flat` (`--shadow-e0`, para grids 
 (borda `--brand`, fundo `--brand-softer`) · loading (Skeleton dentro do body).
 
 **Comportamento.** Se clicável, o card inteiro é um `<button>`/`<a>` acessível. `header` e
-`footer` são opcionais. Não empilhar sombras (um card não contém outro elevado).
+`footer` são opcionais. Sombra fica só no que flutua (modal, menu, toast, barra fixa, item
+arrastado).
 
 **Props.**
 
@@ -291,11 +292,11 @@ Não aninhar controles interativos dentro de um card clicável (evitar clique am
 
 **Finalidade.** Rótulo curto de categoria/contagem/atributo. (Ver `StatusPill` para _status_ de fluxo.)
 
-**Aparência.** Pílula `--radius-sm`, `--text-xs --font-medium`, `padding 2px 8px`, borda 1px,
+**Aparência.** Pílula `--radius-sm`, `--text-xs --font-medium`, `padding 2px 8px`, sem contorno,
 `dot` opcional (bolinha `bg-current`).
 
 **Variantes (tone).** `neutral` (`--surface-2`/`--muted`) · `brand` (`--brand-soft`/`--brand`) ·
-`success` · `warning` · `danger` · `info` — cada feedback usa `*-bg` / `*` / `*-line`.
+`success` · `warning` · `danger` · `info` — cada feedback usa `*-bg` / `*`.
 
 **Tamanhos.** único (xs). Para contagem em nav, versão circular mínima (`--space-4` de altura).
 
@@ -612,7 +613,7 @@ direita `--line`. Topo: logo/nome. Grupos rotulados ("Principal", "Módulos"). I
 20px + label + `Badge` de contagem opcional. Rodapé: Suporte, Configurações, perfil.
 
 **Estados do item.** default · hover (`--brand-softer`) · **ativo** (`--brand-soft`, texto/
-ícone `--brand`, indicador à esquerda) · focus-visible · disabled (sem permissão).
+ícone `--brand`, peso 600; com o submenu aberto, só o subitem atual fica pintado) · focus-visible · disabled (sem permissão).
 
 **Comportamento.** `expanded`/`collapsed` (persistido). Item ativo derivado da rota. Grupos
 colapsáveis opcionais. Não rola com o conteúdo (fixa). Camada `--z-sidebar`.
@@ -711,7 +712,7 @@ sempre presentes. O BottomSheet tem foco contido, fecha com Escape e devolve o f
 **Finalidade.** Cabeçalho **de conteúdo** de cada página (abaixo da TopBar): título, subtítulo,
 ações primárias da tela.
 
-**Aparência.** Título `--text-xl --font-bold` + subtítulo/descrição `--text-sm --muted` à
+**Aparência.** Título `--text-xl --font-semibold` + subtítulo/descrição `--text-sm --muted` à
 esquerda; cluster de ações à direita (Button primary + secundárias). Espaço inferior `--space-6`.
 
 **Variantes.** `default` · `withTabs` (abas abaixo) · `withFilters` (barra de filtros integrada).

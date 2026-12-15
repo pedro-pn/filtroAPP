@@ -17,7 +17,6 @@
   border: var(--border-width) solid var(--line);
   border-radius: var(--radius-lg);
   background: var(--surface-2);
-  box-shadow: var(--shadow-e1);
 }
 
 :where(.fv-ds, [data-fv-ds]) .rdo-section-navigation__item {
@@ -136,7 +135,6 @@
   border-color: var(--line);
   background: var(--surface);
   color: var(--ink);
-  box-shadow: var(--shadow-e1);
 }
 
 :where(.fv-ds, [data-fv-ds]) .rdo-manager-metrics {
@@ -441,7 +439,7 @@
   display: flex;
   min-width: 0;
   align-items: center;
-  border-block-end: var(--border-width) solid var(--line);
+  border-block-end: var(--border-width) solid var(--line-soft);
 }
 
 :where(.fv-ds, [data-fv-ds])
@@ -540,7 +538,7 @@
   gap: var(--space-3);
   margin-block: var(--space-2);
   padding-block: var(--space-2);
-  border-block: var(--border-width) solid var(--line);
+  border-block: 0;
 }
 
 :where(.fv-ds, [data-fv-ds]) .rdo-manager-project-group .report-batch-count {
@@ -901,7 +899,6 @@
   border: var(--border-width) solid var(--line);
   border-radius: var(--radius-lg);
   background: var(--surface);
-  box-shadow: var(--shadow-e1);
 }
 
 :where(.fv-ds, [data-fv-ds]).rdo-nps .rdo-nps__group-header {
@@ -1557,7 +1554,6 @@
   gap: 0;
   overflow: clip;
   padding: 0;
-  box-shadow: var(--shadow-e1);
 }
 
 :where(.fv-ds, [data-fv-ds]) .rdo-project-card--archived > .fv-card__header {
@@ -1737,7 +1733,6 @@
 
 :where(.fv-ds, [data-fv-ds]) .rdo-active-project-card--expanded {
   border-color: var(--line-strong);
-  box-shadow: var(--shadow-e2);
 }
 
 :where(.fv-ds, [data-fv-ds]) .rdo-active-project-card > .fv-card__header {
@@ -2167,8 +2162,8 @@
 :where(.fv-ds, [data-fv-ds]).rdo-manager-projects-page
   :where(.admin-inline-form, .rdo-manager-projects__legacy-form)
   :where(input:not([type='checkbox']), select, textarea) {
-  border-color: var(--line-strong);
-  background-color: var(--surface);
+  border-color: var(--field-line);
+  background-color: var(--field-bg);
   color: var(--ink);
 }
 
@@ -2248,7 +2243,7 @@
   :where(.rdo-project-edit-form, .rdo-manager-projects__legacy-form)
   .project-sequence-field
   > input {
-  background: var(--surface-2);
+  background: var(--field-bg);
 }
 
 :where(.fv-ds, [data-fv-ds]).rdo-manager-projects-page .project-service-report-signers {
@@ -2346,9 +2341,7 @@
     .rdo-project-edit-form
     select {
     padding-inline-end: var(--space-6);
-    background-position:
-      calc(100% - var(--space-3)) 50%,
-      calc(100% - var(--space-2)) 50%;
+    background-position: right var(--space-1) center;
   }
 
   :where(.fv-ds, [data-fv-ds]).rdo-manager-projects-page
@@ -2500,8 +2493,8 @@
   :is(.rdo-manager-manual-report-dialog, .rdo-manager-survey-editor-dialog)
   .field-group
   :where(input:not([type='checkbox']), select, textarea) {
-  border-color: var(--line-strong);
-  background-color: var(--surface);
+  border-color: var(--field-line);
+  background-color: var(--field-bg);
   color: var(--ink);
 }
 
@@ -2605,7 +2598,6 @@
   border-color: var(--line);
   background: var(--surface);
   color: var(--ink);
-  box-shadow: var(--shadow-e1);
 }
 
 :where(.fv-ds, [data-fv-ds])
@@ -2799,7 +2791,7 @@
   align-items: center;
   gap: var(--space-3);
   padding-block: var(--space-2);
-  border-block: var(--border-width) solid var(--line);
+  border-block: 0;
 }
 
 :where(.fv-ds, [data-fv-ds])
@@ -2912,9 +2904,9 @@
     min-height: var(--space-8);
     flex: 1 1 auto;
     padding: var(--space-1) var(--space-2);
-    border-color: var(--control-border);
+    border-color: var(--field-line);
     border-radius: var(--radius-sm);
-    background: var(--surface);
+    background: var(--field-bg);
     color: var(--ink);
     font-size: var(--text-xs);
     line-height: var(--leading-xs);
@@ -3183,7 +3175,7 @@
   background: var(--brand-soft);
   color: var(--brand-text);
   font-size: var(--text-xs);
-  font-weight: var(--font-bold);
+  font-weight: var(--font-semibold);
   line-height: var(--leading-xs);
 }
 
@@ -3504,7 +3496,7 @@
   background: var(--brand-soft);
   color: var(--brand-text);
   font-size: var(--text-xs);
-  font-weight: var(--font-bold);
+  font-weight: var(--font-semibold);
   line-height: var(--leading-xs);
 }
 
@@ -3608,7 +3600,6 @@
   border: var(--border-width) solid var(--line);
   border-radius: var(--radius-lg);
   background: var(--surface);
-  box-shadow: var(--shadow-e1);
 }
 
 :where(.fv-ds, [data-fv-ds]) .rdo-admin-form--nested {
@@ -3644,8 +3635,8 @@
 }
 
 :where(.fv-ds, [data-fv-ds]) .rdo-admin-form :where(input, select, textarea) {
-  border-color: var(--line-strong);
-  background-color: var(--surface);
+  border-color: var(--field-line);
+  background-color: var(--field-bg);
   color: var(--ink);
 }
 
@@ -4330,7 +4321,6 @@
     > .fv-card:not(.fv-card--selected) {
     border-color: var(--line-strong);
     background: var(--surface-2);
-    box-shadow: var(--shadow-e1);
   }
 
   :where(.fv-ds, [data-fv-ds]):is(
@@ -4622,6 +4612,14 @@
     border: 0;
     background: transparent;
     box-shadow: none;
+  }
+
+  /* No celular a seção perde o cartão: os campos ficam sobre o fundo da página. */
+  :where(.fv-ds, [data-fv-ds])
+    :where(.rdo-users__filters, .rdo-admin-section .fv-data-table__mobile-sort) {
+    --field-bg: var(--surface);
+    --field-bg-hover: var(--surface-2);
+    --field-line: var(--line);
   }
 
   :where(.fv-ds, [data-fv-ds]) .rdo-manager-metrics .fv-metric-card {

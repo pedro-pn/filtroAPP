@@ -67,7 +67,6 @@
   border-color: var(--line);
   background: var(--surface);
   color: var(--ink);
-  box-shadow: var(--shadow-e1);
 }
 
 :where(.fv-ds, [data-fv-ds]).rdo-role-page .report-card:hover {
@@ -209,7 +208,6 @@
   border: var(--border-width) solid var(--line);
   border-radius: var(--radius-lg);
   background: var(--surface-2);
-  box-shadow: var(--shadow-e1);
 }
 
 :where(.fv-ds, [data-fv-ds]) .rdo-section-navigation__item {
@@ -313,7 +311,7 @@
   display: flex;
   min-width: 0;
   align-items: center;
-  border-block-end: var(--border-width) solid var(--line);
+  border-block-end: var(--border-width) solid var(--line-soft);
 }
 
 :where(.fv-ds, [data-fv-ds]) .rdo-role-report-listing .rdo-manager-report-type-row > .report-type-header {
@@ -352,7 +350,7 @@
   gap: var(--space-3);
   margin-block: var(--space-2);
   padding-block: var(--space-2);
-  border-block: var(--border-width) solid var(--line);
+  border-block: 0;
 }
 
 :where(.fv-ds, [data-fv-ds]) .rdo-role-listing__batch-toolbar > .admin-form-actions {
@@ -624,7 +622,6 @@
   border-radius: var(--radius-lg);
   background: var(--surface);
   color: var(--ink);
-  box-shadow: var(--shadow-e1);
 }
 
 :where(.fv-ds, [data-fv-ds]).rdo-client-page .client-report-header,
@@ -702,9 +699,9 @@
 :where(.fv-ds, [data-fv-ds]).rdo-client-page .client-report-actions textarea {
   width: 100%;
   min-height: calc(var(--space-12) * 2);
-  border-color: var(--line-strong);
+  border-color: var(--field-line);
   border-radius: var(--radius-md);
-  background: var(--surface);
+  background: var(--field-bg);
   color: var(--ink);
 }
 
@@ -732,7 +729,6 @@
   border-radius: var(--radius-lg);
   background: var(--surface);
   color: var(--ink);
-  box-shadow: var(--shadow-e1);
 }
 
 :where(.fv-ds, [data-fv-ds]).rdo-coordinator-page .nps-tab-content {

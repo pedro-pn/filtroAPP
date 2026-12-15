@@ -136,7 +136,6 @@
   border: 1px solid var(--line);
   border-radius: var(--r);
   background: var(--surface);
-  box-shadow: var(--shadow);
 }
 
 .operational-schedule-summary > div.is-overdue {
@@ -252,26 +251,22 @@
 }
 
 .operational-schedule-status.status-overdue {
-  border-color: var(--danger);
   background: var(--danger-bg);
   color: var(--danger);
 }
 
 .operational-schedule-status.status-due-today {
-  border-color: var(--warning-line);
   background: var(--warning-bg);
   color: var(--warning);
 }
 
 .operational-schedule-status.status-upcoming {
-  border-color: var(--line);
   background: var(--surface-2);
   color: var(--brand-text);
 }
 
 .operational-schedule-status.status-no-history,
 .operational-schedule-status.status-unconfigured {
-  border-color: var(--line);
   background: var(--surface-2);
   color: var(--mu);
 }
@@ -446,7 +441,7 @@
 .operational-equipment-data dt {
   color: var(--mu);
   font-size: 11px;
-  font-weight: 700;
+  font-weight: var(--font-semibold);
 }
 
 .operational-equipment-data dd {
@@ -571,7 +566,7 @@
 .operational-review-card dt,
 .operational-detail-list dt {
   color: var(--mu);
-  font-weight: 700;
+  font-weight: var(--font-semibold);
 }
 
 .operational-review-card dd,
