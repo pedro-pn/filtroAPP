@@ -69,216 +69,119 @@ async page => {
     await page.getByRole('dialog', { name: 'Qual serviço foi executado hoje?' }).getByRole('button', { name: 'Não houve serviço hoje', exact: true }).click();
     await page.locator('#rdo-description').waitFor();
   };
-  const dialog = () => page.getByRole('dialog', { name: 'Revisar sugestão de standby', exact: true });
-  const alert = () => page.locator('.standby-suggestion');
-  const responsibility = name => dialog().getByRole('radio', { name: new RegExp(`^${name}`) });
-  // Toda pausa exige a escolha de responsabilidade; "cliente" mantém o comportamento original (standby no RDO).
-  const pickClient = () => responsibility('Por conta do cliente').check();
-  const assertBreakLayout = async () => {
-    const fits = await dialog().locator('.standby-break-question').evaluateAll(groups => groups.every(group => {
-      const box = group.getBoundingClientRect();
-      return [...group.querySelectorAll('.standby-break-question__option')].every(option => {
-        const label = option.querySelector('span').getBoundingClientRect();
-        const radio = option.querySelector('input').getBoundingClientRect();
-        return label.left >= box.left && label.right <= box.right && radio.width <= 24 && label.width > 100;
-      });
-    }));
-    assert(fits, 'As opções e seus textos devem caber dentro da pergunta de intervalo');
-  };
+  const dialog = () => page.getByRole('dialog', { name: 'Paradas nas anotações', exact: true });
+  const notice = () => page.locator('.standby-suggestion');
+  const total = () => dialog().locator('.standby-totals__sum dd').innerText();
+  const submitButton = () => page.getByRole('button', { name: 'Enviar relatório', exact: true });
+  const button = name => dialog().getByRole('button', { name, exact: true });
+  const submitted = () => page.waitForURL(url => !url.pathname.includes('/relatorio/novo'));
+  const fitsViewport = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
 
+  // Colaborador: aviso logo abaixo da anotação, cancelar, dispensar. A dispensa não esconde a sugestão do revisor.
   await page.setViewportSize({ width: 1365, height: 1000 });
   await newForm();
   const original = 'Equipe parada das 08:00 às 10:00 aguardando liberação.';
   await page.locator('#rdo-description').fill(original);
-  await alert().waitFor();
-  assert((await alert().innerText()).includes('02:00'), 'A sugestão durante a digitação deve calcular duas horas');
-  await page.getByRole('button', { name: 'Enviar relatório', exact: true }).click();
+  await notice().waitFor();
+  assert((await notice().innerText()).includes('Parada: 2h'), 'A sugestão durante a digitação deve calcular duas horas');
+  const field = await page.locator('#rdo-description').boundingBox();
+  const box = await notice().boundingBox();
+  assert(box.y >= field.y + field.height && box.y - field.y - field.height < 120, 'O aviso fica logo abaixo da anotação');
+  await submitButton().click();
   await dialog().waitFor();
   assert(requests.filter(item => item.path === '/api/rdo/reports').length === 0, 'O diálogo deve preceder o envio');
-  await dialog().getByRole('button', { name: 'Voltar ao relatório', exact: true }).click();
+  await button('Fechar').click();
   assert(await page.locator('#rdo-description').inputValue() === original, 'Cancelar mantém o texto original');
-  await page.getByRole('button', { name: 'Enviar relatório', exact: true }).click();
-  await dialog().getByRole('button', { name: 'Continuar sem aplicar', exact: true }).click();
-  await page.waitForURL(url => !url.pathname.includes('/relatorio/novo'));
-  assert(savedReport.specialConditions.standby === false, 'Ignorar não deve preencher o standby');
-  assert(savedReport.dailyDescription === original, 'O texto segue salvo para análise pelo revisor');
+  await submitButton().click();
+  await button('Não foi pausa').click();
+  await submitted();
+  assert(savedReport.specialConditions.standby === false, 'Dispensar não deve preencher o standby');
+  assert(!savedReport.specialConditions.standbySuggestionReview, 'A dispensa do colaborador não vale como revisão');
 
+  // Revisor: reencontra a sugestão, corrige o horário e aprova.
   role = 'MANAGER';
-  await page.goto(`${origin}/rdo/gestor/relatorio/standby-report`);
-  await alert().waitFor();
-  await page.getByRole('button', { name: 'Revisar sugestão', exact: true }).click();
-  assert(await dialog().getByLabel('Tempo total das pausas', { exact: true }).inputValue() === '02:00', 'O revisor reencontra a sugestão ignorada');
-  await dialog().getByLabel('Não incluiu o intervalo', { exact: true }).check();
-  await dialog().getByLabel('Motivo sugerido', { exact: true }).fill('Aguardando liberação da área pelo cliente.');
-  await page.screenshot({ path: 'output/playwright/standby-review-desktop.png' });
   await page.setViewportSize({ width: 390, height: 844 });
-  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'O diálogo deve caber no celular');
-  await page.screenshot({ path: 'output/playwright/standby-review-mobile.png' });
-  await pickClient();
-  await dialog().getByRole('button', { name: 'Aplicar standby', exact: true }).click();
-  await alert().waitFor({ state: 'hidden' });
+  await page.goto(`${origin}/rdo/gestor/relatorio/standby-report`);
+  await page.locator('.standby-balloon').getByRole('button', { name: 'Ver', exact: true }).click();
+  await notice().getByRole('button', { name: 'Conferir', exact: true }).click();
+  await button('Corrigir').click();
+  await dialog().getByLabel('Fim', { exact: true }).fill('09:45');
+  assert(await total() === '1h45', 'Corrigir o horário refaz o total');
+  assert(await fitsViewport(), 'O diálogo deve caber no celular');
+  await page.screenshot({ path: 'output/playwright/standby-dialog-mobile.png' });
+  await button('Confirmar').click();
+  await notice().waitFor({ state: 'detached' });
+  await page.setViewportSize({ width: 1365, height: 1000 });
   await page.getByRole('button', { name: 'Salvar e Aprovar', exact: true }).click();
   await page.waitForURL(url => !url.pathname.includes('/relatorio/standby-report'));
-  assert(savedReport.specialConditions.standby === true, 'A aprovação deve salvar o standby aceito');
-  assert(savedReport.specialConditions.standbyDetails.total === '02:00', 'O total aceito deve chegar ao servidor');
-  assert(savedReport.specialConditions.standbyDetails.motivo === 'Aguardando liberação da área pelo cliente.', 'O motivo editado deve chegar ao servidor');
-  assert(savedReport.dailyDescription === original, 'Aplicar não deve apagar a anotação original');
+  assert(savedReport.specialConditions.standbyDetails.total === '01:45', 'O horário corrigido deve chegar ao servidor');
+  assert(savedReport.specialConditions.standbyDetails.motivo === original, 'O motivo é o texto do colaborador');
+  assert(savedReport.dailyDescription === original, 'Confirmar não deve alterar a anotação original');
   assert(requests.some(item => item.path.endsWith('/status') && item.body.status === 'APPROVED'), 'O fluxo deve concluir a aprovação');
 
-  // Fresh reviewer session: apply directly during submission, with the latest dialog values.
-  savedReport = { ...structuredClone(emptyReport), dailyDescription: 'Parada por 2 horas.', services: [] };
-  await page.setViewportSize({ width: 1365, height: 1000 });
-  await page.goto(`${origin}/rdo/gestor/relatorio/standby-report`);
-  await alert().waitFor();
-  await page.getByRole('button', { name: 'Salvar e Aprovar', exact: true }).click();
-  await dialog().getByLabel('Tempo total das pausas', { exact: true }).fill('01:45');
-  await dialog().getByLabel('Motivo sugerido', { exact: true }).fill('Tempo conferido pelo revisor.');
-  await pickClient();
-  await dialog().getByRole('button', { name: 'Aplicar e continuar', exact: true }).click();
-  await page.waitForURL(url => !url.pathname.includes('/relatorio/standby-report'));
-  assert(savedReport.specialConditions.standbyDetails.total === '01:45', 'Enviar no mesmo evento deve incluir o total ajustado');
-
-  // Service observations alone must generate the suggestion, including legacy report data.
+  // Observação de serviço também gera a sugestão; o "não" do revisor fica gravado e não volta a perguntar.
   savedReport = { ...structuredClone(emptyReport), services: [{ id: 'svc-1', serviceType: 'mecanica', system: 'Sistema',
     startTime: '10:00', endTime: '17:00', finalized: false,
     extraData: { equipmentId: 'EQ-1', 'Equipamento(s)': 'EQ-1', material: 'Aço', etapas: ['Preparação'], Observações: 'Parados das 08:00 às 10:00 por falta de energia.' } }] };
   await page.goto(`${origin}/rdo/gestor/relatorio/standby-report`);
-  await alert().waitFor();
-  await page.getByRole('button', { name: 'Revisar sugestão', exact: true }).click();
-  assert((await dialog().innerText()).includes('Observações do serviço 1'), 'As observações de serviço devem ser analisadas');
-  await dialog().getByRole('button', { name: 'Voltar ao relatório', exact: true }).click();
-  await page.getByRole('button', { name: 'Ignorar sugestão', exact: true }).click();
   await page.getByRole('button', { name: 'Salvar', exact: true }).click();
+  await button('Não foi pausa').click();
   await page.getByText('Relatório atualizado.', { exact: true }).waitFor();
   assert(savedReport.specialConditions.standby === false, 'Dispensar e salvar deve preservar o standby desmarcado');
-
-  // An unclear pause never invents a duration; the user can supply the missing total.
-  savedReport = { ...structuredClone(emptyReport), dailyDescription: 'Equipe parada aguardando material.' };
-  await page.goto(`${origin}/rdo/gestor/relatorio/standby-report`);
-  await page.getByRole('button', { name: 'Revisar sugestão', exact: true }).click();
-  assert(await dialog().getByLabel('Tempo total das pausas', { exact: true }).inputValue() === '', 'Sem horários, o total deve ficar vazio');
-  assert(await dialog().getByRole('button', { name: 'Aplicar standby', exact: true }).isDisabled(), 'Aplicar exige um total válido');
-  await dialog().getByLabel('Tempo total das pausas', { exact: true }).fill('00:45');
-  await pickClient();
-  await dialog().getByRole('button', { name: 'Aplicar standby', exact: true }).click();
-  await alert().waitFor({ state: 'hidden' });
-
-  role = 'COLLABORATOR';
-  await newForm();
-  await page.locator('#rdo-description').fill('Parados por 2 horas.');
-  await page.getByRole('button', { name: 'Enviar relatório', exact: true }).click();
-  await dialog().getByLabel('Tempo total das pausas', { exact: true }).fill('01:50');
-  await dialog().getByLabel('Motivo sugerido', { exact: true }).fill('Tempo conferido pelo colaborador.');
-  await pickClient();
-  await dialog().getByRole('button', { name: 'Aplicar e continuar', exact: true }).click();
-  await page.waitForURL(url => !url.pathname.includes('/relatorio/novo'));
-  assert(savedReport.specialConditions.standbyDetails.total === '01:50', 'O envio inicial inclui o total aceito no diálogo');
-  assert(savedReport.specialConditions.standbyDetails.motivo === 'Tempo conferido pelo colaborador.', 'O envio inicial inclui o motivo editado');
-
-  // A clock range needs explicit meal overlap confirmation; a stated total does not.
-  await newForm();
-  const textWithLunch = 'A equipe ficou parada aguardando serviço entre as 10h e 13h atividade ocorreu normal depois';
-  await page.locator('#rdo-description').fill(textWithLunch);
-  await page.getByRole('button', { name: 'Enviar relatório', exact: true }).click();
-  await dialog().waitFor();
-  const total = dialog().getByLabel('Tempo total das pausas', { exact: true });
-  const apply = dialog().getByRole('button', { name: 'Aplicar e continuar', exact: true });
-  assert(await total.inputValue() === '03:00', 'Entre as 10h e 13h representa 3h brutas');
-  assert(await apply.isDisabled(), 'Desconto exige confirmação explícita');
-  await dialog().getByLabel('Sim, incluiu todo o intervalo (01:00)', { exact: true }).check();
-  assert(await total.inputValue() === '02:00', '3h menos 1h de almoço deve sugerir 2h');
-  await dialog().getByLabel('Não incluiu o intervalo', { exact: true }).check();
-  assert(await total.inputValue() === '03:00', 'Sem sobreposição, o tempo deve permanecer 3h');
-  await dialog().getByLabel('Incluiu apenas parte do intervalo', { exact: true }).check();
-  assert(await apply.isDisabled(), 'Uma sobreposição parcial exige sua duração');
-  await dialog().getByLabel('Tempo do intervalo dentro da paralisação', { exact: true }).fill('00:30');
-  assert(await total.inputValue() === '02:30', 'Descontar apenas 30min deve sugerir 2h30');
-  await dialog().getByLabel('Tempo do intervalo dentro da paralisação', { exact: true }).fill('01:30');
-  assert(await apply.isDisabled(), 'O desconto não pode exceder a 1h de almoço cadastrada');
-  await dialog().getByLabel('Sim, incluiu todo o intervalo (01:00)', { exact: true }).check();
-  assert(await dialog().getByLabel('Motivo sugerido', { exact: true }).inputValue() === `${textWithLunch}.`, 'O motivo é só o texto do colaborador, sem prefixo nem a frase do desconto');
-  await assertBreakLayout();
-  await page.screenshot({ path: 'output/playwright/standby-break-desktop.png' });
-  await page.setViewportSize({ width: 390, height: 844 });
-  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'A confirmação de intervalo deve caber no celular');
-  await assertBreakLayout();
-  await page.screenshot({ path: 'output/playwright/standby-break-mobile.png' });
-  await pickClient();
-  await apply.click();
-  await page.waitForURL(url => !url.pathname.includes('/relatorio/novo'));
-  assert(savedReport.specialConditions.standbyDetails.total === '02:00', 'O servidor deve receber o tempo líquido');
-  assert(savedReport.specialConditions.standbySuggestionReview.deductedBreakMinutes === 60, 'A confirmação do desconto deve ser persistida');
-  assert(savedReport.dailyDescription === textWithLunch, 'O período original deve permanecer nas anotações');
-  assert(savedReport.specialConditions.standbyDetails.motivo === `${textWithLunch}.`, 'O motivo salvo não leva o desconto do intervalo');
-
-  role = 'MANAGER';
   await page.goto(`${origin}/rdo/gestor/relatorio/standby-report`);
   await page.locator('#rdo-description').waitFor();
-  assert(await alert().count() === 0, 'O revisor não deve receber novamente o período cujo desconto já foi aceito');
+  await page.waitForTimeout(500);
+  assert(await notice().count() === 0, 'A resposta do revisor vale ao reabrir');
 
+  // Sem horário: o envio segue em silêncio, e o revisor informa início e fim no próprio formulário.
   role = 'COLLABORATOR';
   await newForm();
-  await page.locator('#rdo-description').fill('A equipe ficou aguardando por 5h.');
-  await page.getByRole('button', { name: 'Enviar relatório', exact: true }).click();
-  await dialog().waitFor();
-  assert(await dialog().locator('.standby-break-question').count() === 0, 'Um total de 5h não deve perguntar sobre desconto');
-  assert(await dialog().getByLabel('Tempo total das pausas', { exact: true }).inputValue() === '05:00', 'A duração escrita deve permanecer em 5h');
-  await pickClient();
-  await dialog().getByRole('button', { name: 'Aplicar e continuar', exact: true }).click();
-  await page.waitForURL(url => !url.pathname.includes('/relatorio/novo'));
-  assert(savedReport.specialConditions.standbyDetails.total === '05:00', 'As 5h explícitas não recebem desconto de almoço');
+  await page.locator('#rdo-description').fill('Equipe parada aguardando material.');
+  await notice().getByLabel('Início da parada', { exact: true }).waitFor();
+  await submitButton().click();
+  await submitted();
+  assert(savedReport.specialConditions.standby === false, 'Pausa sem horário não preenche o standby');
+  role = 'MANAGER';
+  await page.goto(`${origin}/rdo/gestor/relatorio/standby-report`);
+  await notice().getByLabel('Início da parada', { exact: true }).fill('14:00');
+  await notice().getByLabel('Fim da parada', { exact: true }).fill('14:45');
+  await notice().getByRole('button', { name: 'Usar horário', exact: true }).click();
+  assert((await page.locator('.standby-notice').innerText()).includes('Pausa registrada: 45 min'), 'O horário informado registra a pausa sem diálogo');
 
+  // Almoço das 12h às 13h sai sem perguntar; duração escrita não recebe desconto; só almoço não é pausa.
+  role = 'COLLABORATOR';
+  for (const [text, shown, saved] of [
+    ['A equipe ficou parada aguardando serviço entre as 10h e 13h atividade ocorreu normal depois', '2h', '02:00'],
+    ['A equipe ficou aguardando por 5h.', '5h', '05:00']
+  ]) {
+    await newForm();
+    await page.locator('#rdo-description').fill(text);
+    await submitButton().click();
+    await dialog().waitFor();
+    assert(await dialog().getByRole('radio').count() === 0, 'O almoço não gera pergunta');
+    assert(await total() === shown, `Total esperado: ${shown}`);
+    await button('Confirmar e enviar').click();
+    await submitted();
+    assert(savedReport.specialConditions.standbyDetails.total === saved, `O servidor deve receber ${saved}`);
+  }
   await newForm();
   await page.locator('#rdo-description').fill('Equipe parada entre as 12h e 13h.');
-  await page.getByRole('button', { name: 'Enviar relatório', exact: true }).click();
-  await dialog().getByLabel('Sim, incluiu todo o intervalo (01:00)', { exact: true }).check();
-  assert(await dialog().getByLabel('Tempo total das pausas', { exact: true }).inputValue() === '00:00', 'Uma pausa só de almoço deve resultar em zero standby');
-  await dialog().getByRole('button', { name: 'Confirmar sem standby', exact: true }).click();
-  await page.waitForURL(url => !url.pathname.includes('/relatorio/novo'));
-  assert(savedReport.specialConditions.standby === false, 'Se todo o período era intervalo, o standby fica desmarcado');
-  role = 'MANAGER';
-  await page.goto(`${origin}/rdo/gestor/relatorio/standby-report`);
-  await page.locator('#rdo-description').waitFor();
-  assert(await alert().count() === 0, 'A confirmação de zero standby deve ser respeitada ao reabrir');
+  await submitButton().click();
+  await submitted();
+  assert(savedReport.specialConditions.standby === false, 'Uma parada que é só o almoço não vira standby');
 
-  // Responsabilidade: falha nossa é identificada pelo texto e vai só para o registro interno.
-  role = 'COLLABORATOR';
+  // Cliente e nossa conta na mesma anotação: cada parte no seu registro, sem dividir à mão.
   await newForm();
-  await page.locator('#rdo-description').fill('Equipe parada por 2 horas devido a falha na bomba.');
-  await page.getByRole('button', { name: 'Enviar relatório', exact: true }).click();
+  await page.locator('#rdo-description').fill('Parados das 08:00 às 10:00 aguardando PT. Parados das 14:00 às 15:00 por falha na bomba.');
+  await submitButton().click();
   await dialog().waitFor();
-  assert(await responsibility('Por nossa conta').isChecked(), 'Falha na bomba deve sugerir pausa por nossa conta');
-  assert((await dialog().innerText()).includes('Identificado automaticamente'), 'A sugestão automática deve ser explicada');
-  await page.screenshot({ path: 'output/playwright/standby-responsibility-desktop.png' });
-  await dialog().getByRole('button', { name: 'Registrar pausa e continuar', exact: true }).click();
-  await page.waitForURL(url => !url.pathname.includes('/relatorio/novo'));
-  assert(savedReport.specialConditions.standby === false, 'Pausa por nossa conta não vira standby do RDO');
-  assert(savedReport.specialConditions.internalStandby === true, 'Pausa por nossa conta é registrada internamente');
-  assert(savedReport.specialConditions.internalStandbyDetails.total === '02:00', 'O tempo interno chega ao servidor');
-
-  // Sem pista no texto, o colaborador precisa escolher; "parte de cada" divide o total.
-  await newForm();
-  await page.locator('#rdo-description').fill('Parados por 3 horas.');
-  await page.getByRole('button', { name: 'Enviar relatório', exact: true }).click();
-  await dialog().waitFor();
-  await dialog().getByLabel('Motivo sugerido', { exact: true }).fill('PT atrasou e depois a bomba falhou.');
-  const applySplit = dialog().getByRole('button', { name: 'Aplicar e continuar', exact: true });
-  assert(await applySplit.isDisabled(), 'Sem causa identificada, a responsabilidade é obrigatória');
-  await responsibility('Parte de cada').check();
-  assert(await applySplit.isDisabled(), 'Parte de cada exige o tempo por nossa conta');
-  await dialog().getByLabel('Tempo por nossa conta', { exact: true }).fill('03:00');
-  assert(await applySplit.isDisabled(), 'O tempo por nossa conta deve ser menor que o total');
-  await dialog().getByLabel('Tempo por nossa conta', { exact: true }).fill('01:00');
-  await page.setViewportSize({ width: 390, height: 844 });
-  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'A pergunta de responsabilidade deve caber no celular');
-  await page.screenshot({ path: 'output/playwright/standby-responsibility-mobile.png' });
-  await page.setViewportSize({ width: 1365, height: 1000 });
-  await applySplit.click();
-  await page.waitForURL(url => !url.pathname.includes('/relatorio/novo'));
-  assert(savedReport.specialConditions.standbyDetails.total === '02:00', 'O restante entra como standby do cliente');
+  assert((await dialog().innerText()).includes('Por nossa conta'), 'Falha na bomba deve sair como nossa conta');
+  await page.screenshot({ path: 'output/playwright/standby-dialog-desktop.png' });
+  await button('Confirmar e enviar').click();
+  await submitted();
+  assert(savedReport.specialConditions.standbyDetails.total === '02:00', 'Só a parte do cliente vira standby do RDO');
   assert(savedReport.specialConditions.internalStandbyDetails.total === '01:00', 'A parte nossa fica no registro interno');
-  return { passed: true, scenarios: ['live suggestion', 'cancel', 'skip and reviewer rediscovery', 'edit and approve',
-    'apply on approval', 'legacy service notes', 'dismiss and save', 'unclear duration', 'mobile', 'apply on initial submission',
-    'entre as 10h e 13h', 'full lunch overlap', 'no lunch overlap', 'partial lunch overlap', 'invalid overlap',
-    'net total and receipt persist', 'explicit 5h unchanged', 'only meal and zero standby', 'review respects accepted discount', 'internal pause detected', 'split responsibility'] };
+  return { passed: true, scenarios: ['live notice', 'cancel', 'collaborator dismissal and reviewer rediscovery', 'balloon', 'fix time and approve',
+    'legacy service notes', 'reviewer dismissal persists', 'silent submission without time', 'inline time', 'automatic lunch',
+    'explicit 5h unchanged', 'only lunch', 'client and internal pauses'] };
 }

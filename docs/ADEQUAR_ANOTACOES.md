@@ -142,17 +142,16 @@ O negrito (`**`) foi removido do `exemplos-relatorio.md`, e os três resultados 
 <data>" também onde a versão aprovada não tem título, imitando o exemplo 1, o único com essa linha. Recomendação:
 remover essa linha do exemplo 1 (a data já está no RDO, e o exemplo das instruções a omite).
 
-## Sugestão de standby por IA (2026-12-01)
+## Sugestão de standby por IA (2026-12-01, refeita em 2026-12-16)
 
-A sugestão de standby do RDO (aviso "Pausas identificadas" e revisão antes de enviar/salvar) usa a mesma chave e o
+A sugestão de standby do RDO (aviso abaixo de Atividades do dia e diálogo "Paradas nas anotações") usa a mesma chave e o
 mesmo modelo. O GPT só **extrai** as pausas das anotações; as contas continuam no frontend, em código determinístico
-(`frontend/src/utils/standbySuggestion.ts`): união de horários sobrepostos, meia-noite, resumo do total, pergunta sobre
-o desconto do intervalo e limite da jornada.
+(`frontend/src/utils/standbySuggestion.ts`, `standbyTotals.ts` e `standbyTime.ts`).
 
 - **Rotas:** `GET /api/rdo/standby-analise/config` (`{ disponivel }`) e `POST /api/rdo/standby-analise` com
   `{ fontes: [{ indice, nome, texto }], jornada: { diurna, noturna } }`, que devolve `{ pausas: [{ fonte, trecho,
-  inicio, fim, duracaoMinutos, diaInteiro, resumoDoTotal, tempoIncerto, continuacao, responsabilidade }] }`.
-  Acesso: `rdo:manager`, `rdo:coordinator` e `rdo:collaborator` (cliente não).
+  inicio, fim, inicioOrigem, fimOrigem, duracaoMinutos, diaInteiro, resumoDoTotal, tempoIncerto, continuacao,
+  responsabilidade }] }`. Acesso: `rdo:manager`, `rdo:coordinator` e `rdo:collaborator` (cliente não).
 - **Formato da resposta:** JSON simples (`json_object`), com o formato descrito nas instruções e validado pelo backend.
   Com `json_schema` estrito, cada chamada levava de 5,6 a 14 s (avaliação real de 2026-12-01), enquanto o "Adequar",
   no mesmo modelo e esforço, respondia em 1,3 a 2,4 s. O esquema estrito segue disponível só para comparação
@@ -160,38 +159,43 @@ o desconto do intervalo e limite da jornada.
   estiver na **entrada** (nas instruções não basta); por isso a entrada começa com "Anotações do RDO em JSON…"
   (`entradaDoModelo`). Se a API ainda recusar o JSON simples com 400, o backend repete a chamada uma vez com o esquema
   estrito e registra `{"evento":"standby_formato_recusado","status":…,"codigoOpenai":…,"param":…}`.
-- **Continuação:** frases que só detalham, explicam a consequência ou descrevem a espera da mesma parada ("as
-  atividades foram paralisadas preventivamente", "a equipe permaneceu aguardando a normalização") vêm com
-  `continuacao: true`. Elas entram nos trechos e no motivo, mas não somam tempo nem impedem o preenchimento do total.
-  O backend só aceita continuação com trecho literal, sem tempo próprio e depois de outra pausa.
-- **Responsabilidade:** a revisão pergunta, de forma obrigatória, se a pausa foi **Por conta do cliente**, **Por nossa
-  conta** ou **Parte de cada** (informando o tempo por nossa conta), já pré-selecionando pela `responsabilidade`
-  sugerida. Só a parte do cliente entra como standby do RDO. A parte por nossa conta fica em
+- **Fim da pausa:** as anotações são lidas como linha do tempo, porque quase nunca trazem a retomada por extenso.
+  `fimOrigem` diz de onde veio o fim: `escrito`; `deduzido` (o próximo horário que mostra avanço ou mudança de
+  situação); ou `fim_do_turno` (nada indica retomada: `fim` vem vazio e o frontend usa a saída do turno em que a pausa
+  começou). Se o texto relata outra atividade depois, sem horário, o fim do turno **não** é assumido: fica só o início,
+  e a pessoa informa o fim. Orientação e hipótese ("em caso de novo alarme, interromper") não são pausa.
+- **Continuação:** frases que só detalham, explicam a consequência ou descrevem a espera da mesma parada vêm com
+  `continuacao: true`. Elas entram no texto da parada, mas não somam tempo. O backend só aceita continuação com trecho
+  literal e depois de outra pausa.
+- **Responsabilidade:** é da pausa, não do total. Só é `nossa_conta` o problema com equipamento, ferramenta ou material
+  nosso, ou acidente com a nossa equipe; todo o resto é `cliente`. No diálogo dá para trocar, em "Corrigir". Só a parte
+  do cliente entra como standby do RDO. A parte por nossa conta fica em
   `specialConditions.internalStandby`/`internalStandbyDetails`: controle interno, fora do DOCX/PDF e do Data Book e
   removida das respostas ao perfil cliente (`backend/src/lib/reports/internal-pause.js`).
-- **Total parcial:** se alguma pausa não tem tempo (ex.: "posteriormente… as atividades foram paralisadas", sem
-  horário de retorno), o total sugerido soma só as pausas com horário ou duração e a revisão avisa para completar. O
-  total só fica vazio quando nenhuma pausa tem tempo. Recibos v1 continuam conferidos pela regra antiga.
-- **Pausa sem horário nem duração (2026-12-07):** quando nenhum trecho tem tempo, enviar/salvar não abre a revisão:
-  aparece um balão sugerindo a pausa e o envio segue sem preencher o standby (o aviso no formulário continua com
-  "Revisar sugestão", e o revisor reencontra a sugestão se o standby ficar vazio). A sugestão de remover o standby
-  continua abrindo a revisão (`standbySuggestionWithoutTime`). No celular, a revisão é um diálogo centralizado e
-  compacto, não mais em tela cheia.
-- **Standby já cadastrado (2026-12-09):** com standby (do cliente ou por nossa conta) já preenchido, pausa sem horário
-  nem duração escritos nas anotações ("a equipe ficou em standby", "parados o dia todo") não gera aviso, balão nem
-  revisão, no envio ou fora dele: o cadastro vale, tenha vindo do colaborador ou de uma revisão anterior. Isso vale
-  também quando a IA lê a frase como o dia inteiro, e quando a pausa sem tempo é acrescentada depois da revisão (os
-  horários e durações revisados continuam valendo; mudar um deles reabre). Horário ou duração escritos acima do
-  cadastrado continuam pedindo conferência. Se uma revisão confirmou "sem standby" e a anotação passou a citar só
-  pausa sem tempo, vale o balão. O diálogo compacto (espaçamento e textos de apoio menores, até 85% da altura da tela) vale também
-  no computador.
+- **Contas** (`standbyTotals`): horários sobrepostos contam uma vez (na sobreposição vale a nossa conta); o almoço é
+  sempre das 12h às 13h e sai sozinho, no limite do intervalo informado; a janta gera **uma** pergunta ("A janta foi
+  durante uma parada?"), obrigatória e só quando há parada com horário no turno da noite. Duração escrita ("parados por
+  5h") não recebe desconto. Se o texto cita um total diferente da soma, ele aparece como nota. Passar da jornada só
+  avisa. Uma parada que é só o almoço não gera sugestão.
+- **Aviso no formulário** (`StandbyNotice`): aparece abaixo de Atividades do dia assim que a pausa é identificada, com
+  o total e os horários. Pausa única sem horário pergunta início e fim ali mesmo. Se o aviso nasce fora da tela (ao
+  abrir o relatório, ou em uma observação de serviço no RDO novo), um balão leva até ele e some depois de visto.
+- **Ao enviar/salvar:** não há balão. Pausa com tempo ainda sem resposta abre o diálogo antes; pausa sem horário nem
+  duração segue em silêncio (`standbySuggestionWithoutTime`), e o revisor ainda vê o aviso.
+- **"Não foi pausa":** do revisor, grava o recibo com standby desmarcado e a mesma anotação não volta a perguntar. Do
+  colaborador, só fecha a pergunta: o revisor ainda vê a sugestão.
+- **Standby já cadastrado (2026-12-09):** com standby (do cliente ou por nossa conta) preenchido à mão, pausa sem tempo
+  escrito não gera aviso nem diálogo: o cadastro vale. Desde 2026-12-16 isso inclui tempo só deduzido ou aproximado.
+  Horário ou duração escritos acima do cadastrado continuam pedindo conferência. Pausa sem tempo acrescentada depois de
+  uma revisão também não a reabre.
 - **Quando chama:** 2 s depois que as anotações ou a jornada param de mudar, e na hora de enviar/salvar (no máximo 20 s
   de espera; depois disso, ou com erro, vale a identificação local por palavras-chave). Mesmo conteúdo = mesmo
   resultado: cache de 30 min no backend (qualquer usuário) e cache da sessão no navegador.
 - **Sem `OPENAI_API_KEY`**, com teto de orçamento atingido ou com a OpenAI fora do ar, a sugestão continua funcionando
-  pela identificação local (menos precisa: só reconhece horários no formato "das X às Y").
-- **Validação da resposta** (`normalizarPausas`): pausa de fonte inexistente é descartada; trecho que não aparece na
-  anotação ou horário inválido viram "tempo incerto", e o usuário informa o total.
+  pela identificação local (`standbyText.ts`), que também deduz o fim pela linha do tempo, com menos precisão.
+- **Validação da resposta** (`normalizarPausas`): pausa de fonte inexistente ou sem apoio no texto é descartada; horário
+  que não está escrito na anotação é marcado como deduzido, nunca como escrito. "Cerca de 2 horas" vira estimativa (`tempoIncerto`), que a pessoa
+  confere.
 - **Limites:** 20 análises por minuto por usuário; limite diário próprio por usuário (`OPENAI_USER_DAILY_CALLS`, contado
   à parte das adequações); tetos globais de tokens compartilhados com a adequação; 4.000 caracteres por anotação e
   16.000 no total.
@@ -210,10 +214,11 @@ o desconto do intervalo e limite da jornada.
 - **Logs:** `{"evento":"standby_analisado","formato":…,"pausas":…,"tokensEntrada":…}` e
   `{"evento":"standby_analise_falhou","codigo":…,"status":…,"codigoOpenai":…,"param":…}`, sem o texto. No servidor:
   `docker compose -f docker-compose.prod.yml logs backend | grep standby_`.
-- **Avaliação real:** `cd backend && npm run openai:avaliar-standby -- --confirmar` (11 anotações de teste, uma chamada
+- **Avaliação real:** `cd backend && npm run openai:avaliar-standby -- --confirmar` (17 anotações de teste, uma chamada
   cada, inclusive "queda de energia às 22h57, com restabelecimento às 02h05" e um caso com continuação). Com
   `--comparar`, roda cada caso também com o `json_schema` estrito e mostra acertos e tempo mediano/máximo de cada
   formato. Resultado de 2026-12-01 com `json_schema`: 10/10 casos, de 5,6 a 14 s por chamada.
+  As instruções de 2026-12-16 (fim deduzido e fim do turno) ainda não foram avaliadas com a IA real.
 
 ## Arquivos
 
@@ -232,7 +237,9 @@ o desconto do intervalo e limite da jornada.
     `src/pages/ReportDetailPage.tsx`, `src/components/reports/ServiceFields.tsx`,
     `src/components/reports/ManualReportOperationalFields.tsx` e `src/components/databook/DatabookRevisaoForm.tsx`
   - Standby: `src/api/standbyAnalysis.ts`, `src/hooks/useStandbySuggestion.tsx`, `src/utils/standbySuggestion.ts`,
-    `src/components/reports/StandbySuggestionReview.tsx`, `test/rdo-standby-suggestion.test.mjs`
+    `src/utils/standbyText.ts`, `src/utils/standbyTime.ts`, `src/utils/standbyTotals.ts`, `src/utils/standbyReceipt.ts`,
+    `src/components/reports/StandbyNotice.tsx`, `src/components/reports/StandbyDialog.tsx`,
+    `test/rdo-standby-suggestion.test.mjs`
   - `test/adequar-anotacao.test.mjs`, `test/browser/adequar-anotacao.{html,tsx}`
 
 Banco de dados: a adequação e a análise de standby não gravam anotações nem resultados. Só os tetos de uso são contados

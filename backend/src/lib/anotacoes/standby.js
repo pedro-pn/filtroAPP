@@ -8,8 +8,8 @@ import { createKeyedTtlCache } from '../ttl-cache.js';
 import { traduzirErro } from './adequar.js';
 
 // Identificação de pausas (standby) nas anotações do RDO pelo GPT. O modelo só EXTRAI as pausas
-// (trecho, horários, duração e responsabilidade); somas, sobreposições e desconto de intervalo
-// continuam no frontend, em código determinístico. Nada é gravado aqui: o colaborador/revisor
+// (trecho, horários, duração e responsabilidade); o horário de saída do turno, as somas, as
+// sobreposições e o desconto de intervalo continuam no frontend, em código determinístico. Nada é gravado aqui: o colaborador/revisor
 // confere a sugestão na tela e decide se aplica.
 
 export const MAX_CARACTERES_FONTE = 4000;
@@ -22,6 +22,8 @@ const cacheResultados = createKeyedTtlCache(30 * 60 * 1000, 500);
 
 export const INSTRUCOES_STANDBY = `Você analisa anotações de campo de um Relatório Diário de Obra (RDO) de uma empresa de
 filtragem e limpeza industrial e identifica PAUSAS: períodos em que a equipe ficou parada ou impedida de trabalhar.
+O colaborador confere cada pausa na tela antes de ela valer. Por isso, quando o texto não disser o horário exato,
+deduza o mais provável pelos outros horários escritos, em vez de deixar a pausa sem tempo.
 
 A mensagem do usuário traz uma linha de apresentação seguida de um JSON com:
 - "jornada": horários do turno diurno e, se houver, do noturno (HH:MM; "intervalo" é a duração do almoço/janta). Quando o RDO tem somente turno noturno, "diurna" vem null.
@@ -32,47 +34,65 @@ O que É pausa (registre):
 - standby, equipe parada/paralisada, aguardando ou esperando (liberação, PT, APR, documentação, material, cliente,
   andaime, acesso, frente de serviço, guindaste...), serviço interrompido ou suspenso;
 - eventos que impedem o trabalho mesmo sem a palavra "parada": queda ou falta de energia, apagão, chuva/tempestade,
-  alerta de raios, evacuação, falha ou quebra de equipamento, acidente/incidente.
+  alerta de raios, detecção de gás, evacuação, falha ou quebra de equipamento, acidente/incidente.
   Ex.: "queda de energia às 22h57, com restabelecimento às 02h05" é uma pausa de 22:57 a 02:05.
 
 O que NÃO é pausa (não registre):
 - almoço, janta, refeição, café, descanso e DDS, mesmo com horário;
 - espera técnica do próprio processo: cura, secagem, reação, decantação, tempo de contato, estabilização;
 - negações ("não houve paradas", "sem paralisações", "não ficamos parados");
-- pausas de outro dia (ontem, dia anterior, amanhã), previstas, hipotéticas ou condicionais ("se houver parada");
-- horários de início/término da jornada ou de atividades executadas normalmente.
+- orientações, regras e hipóteses ("em caso de novo alarme, a atividade deverá ser interrompida", "se houver parada");
+- pausas de outro dia (ontem, dia anterior, amanhã) ou previstas;
+- horários de início/término da jornada ou de atividades executadas normalmente;
+- frases que só relatam um fato, sem dizer que a equipe parou ou esperou ("foi identificado vazamento na contenção"), e
+  avisos de que a continuidade depende de algo ("a continuidade está condicionada à liberação").
+
+Leia as anotações como uma linha do tempo. O começo e o fim de uma pausa costumam estar em frases diferentes, e uma
+mesma pausa pode ser citada várias vezes: registre-a UMA única vez, com o começo da primeira citação.
+
+Fim da pausa, nesta ordem ("fimOrigem" diz qual regra foi usada):
+1. "escrito": o texto diz quando o trabalho voltou ou quando a causa acabou ("retorno às 15h30", "energia restabelecida às 02h05").
+2. "deduzido": o texto não diz quando voltou, mas um horário escrito depois mostra que o trabalho andou ou que a
+   causa foi tratada (medição refeita, liberação, conserto, troca, atividade em andamento, outra atividade da equipe).
+   O fim é o primeiro desses horários. Frases que dizem que a atividade continuava parada ("às 16h20, seguia
+   suspensa") não encerram a pausa.
+   Ex.: "Às 13h10, atividade paralisada por alarme de gás. Às 14h25, a segurança refez a medição. Às 16h, retirada em
+   andamento" é uma pausa de 13:10 a 14:25.
+3. "fim_do_turno": depois do começo da pausa, o texto não relata retomada nem outra atividade da equipe. A pausa vai
+   até o fim do turno: deixe "fim" null, mesmo que haja um horário em que ela seguia suspensa.
+   Ex.: "Às 15h, atividade paralisada pela chuva. Às 16h20, seguia suspensa" é uma pausa das 15:00 até o fim do turno.
+4. Se, durante a pausa, a equipe fez outra atividade (organização, montagem, apoio) sem horário escrito, a pausa vai
+   até o último horário em que o texto diz que ela seguia parada ("deduzido"). Sem esse horário, use "fim" e
+   "fimOrigem" null.
 
 Para cada pausa:
-- "fonte": o "indice" da anotação onde ela aparece. Se a mesma pausa estiver repetida em mais de uma fonte,
-  registre-a uma única vez.
-- "trecho": cópia LITERAL do trecho da anotação que descreve a pausa (de preferência a frase inteira), sem reescrever.
-- "inicio" e "fim": horários em HH:MM (24 h) quando o texto indicar o começo e o fim, mesmo em frases diferentes
-  ("parada às 14h ... retorno às 15h30"). Se atravessar a meia-noite, mantenha os horários como escritos
-  (fim menor que início). Use os horários da jornada só quando o texto disser "desde o início da jornada" ou "até o
-  fim do expediente". Sem os dois horários, use null em ambos.
-- "duracaoMinutos": só quando o texto der a duração sem horários ("por 2 horas" = 120, "uma hora e meia" = 90);
-  caso contrário, null.
+- "fonte": o "indice" da anotação onde ela aparece. Se a mesma pausa estiver em mais de uma fonte, registre-a uma vez.
+- "trecho": cópia LITERAL da frase da anotação que diz que a equipe parou e por quê, sem reescrever e sem juntar frases
+  separadas.
+- "inicio": HH:MM (24 h). Se o texto só disser até quando ("aguardando liberação até 10h30"), use a entrada da
+  jornada. Sem nenhuma indicação de horário, null.
+- "fim": HH:MM (24 h), conforme as regras acima. Se atravessar a meia-noite, mantenha os horários como escritos (fim
+  menor que início).
+- "duracaoMinutos": só quando o texto der a duração sem horários ("por 2 horas" = 120, "uma hora e meia" = 90,
+  "cerca de 2 horas" = 120); caso contrário, null.
 - "diaInteiro": true quando a equipe ficou parada o dia todo/a jornada inteira.
 - "resumoDoTotal": true quando o trecho apenas informa o total de pausas já descritas separadamente
   ("total de standby: 2h").
-- "tempoIncerto": true quando o tempo for aproximado ("cerca de", "aproximadamente") ou não der para saber quanto
-  durou; nunca invente horários ou durações.
-- "responsabilidade": "cliente" quando a causa é do cliente ou externa a nós (liberação, PT, APR, documentação,
-  condições da planta, energia, chuva, acesso, andaime, integração); "nossa_conta" quando a causa é nossa (falha ou
-  quebra do nosso equipamento, acidente, falta de ferramenta/EPI/insumo nosso, atraso da nossa equipe);
-  "indefinida" quando o texto não permite saber.
-- "continuacao": true quando o trecho NÃO é uma nova parada, e sim a consequência, o detalhamento ou a espera da
-  pausa ANTERIOR da lista, sem horário ou duração próprios. Ex.: depois de "queda de energia às 22h57, com
-  restabelecimento às 02h05", as frases "as atividades foram paralisadas preventivamente" e "a equipe permaneceu
-  aguardando a normalização da condição" são continuação: o tempo é o da pausa anterior (inicio, fim e
-  duracaoMinutos ficam null; tempoIncerto false). Se o trecho tiver horário ou duração próprios, ou descrever outro
-  período, é uma pausa nova (continuacao false). Frases que só relatam um fato, sem dizer que a equipe parou ou
-  esperou (ex.: "foi identificado vazamento na contenção"), não são pausa.
+- "tempoIncerto": true quando o horário ou a duração escritos forem aproximados ("cerca de", "aproximadamente"). Mesmo
+  assim, preencha o valor citado.
+- "responsabilidade": "nossa_conta" SOMENTE quando a causa for problema com equipamento, ferramenta ou material nosso
+  (falha, quebra, falta) ou acidente/incidente com a nossa equipe. Em todos os outros casos, inclusive quando o texto
+  não disser a causa, "cliente" (liberação, PT, APR, documentação, condições da planta, gás, energia, chuva, acesso...).
+- "continuacao": true quando o trecho só acrescenta a causa ou a consequência da pausa ANTERIOR da lista, sem ser uma
+  nova parada. Ex.: depois de "queda de energia às 22h57, com restabelecimento às 02h05", a frase "as atividades foram
+  paralisadas preventivamente" é continuação (inicio, fim, fimOrigem e duracaoMinutos null). Frase que apenas repete que
+  a atividade seguia parada não precisa ser registrada.
 
 Responda somente com um objeto JSON, sem texto fora dele, neste formato (uma entrada por pausa, na ordem do texto):
 {"pausas": [{"fonte": 0, "trecho": "...", "inicio": "HH:MM" ou null, "fim": "HH:MM" ou null,
-"duracaoMinutos": número inteiro ou null, "diaInteiro": false, "resumoDoTotal": false, "tempoIncerto": false,
-"continuacao": false, "responsabilidade": "cliente" | "nossa_conta" | "indefinida"}]}
+"fimOrigem": "escrito" | "deduzido" | "fim_do_turno" | null, "duracaoMinutos": número inteiro ou null,
+"diaInteiro": false, "resumoDoTotal": false, "tempoIncerto": false, "continuacao": false,
+"responsabilidade": "cliente" | "nossa_conta"}]}
 Se não houver nenhuma pausa, responda {"pausas": []}.`;
 
 const SCHEMA_RESPOSTA = {
@@ -85,18 +105,19 @@ const SCHEMA_RESPOSTA = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['fonte', 'trecho', 'inicio', 'fim', 'duracaoMinutos', 'diaInteiro', 'resumoDoTotal', 'tempoIncerto', 'continuacao', 'responsabilidade'],
+        required: ['fonte', 'trecho', 'inicio', 'fim', 'fimOrigem', 'duracaoMinutos', 'diaInteiro', 'resumoDoTotal', 'tempoIncerto', 'continuacao', 'responsabilidade'],
         properties: {
           fonte: { type: 'integer' },
           trecho: { type: 'string' },
           inicio: { type: ['string', 'null'] },
           fim: { type: ['string', 'null'] },
+          fimOrigem: { type: ['string', 'null'], enum: ['escrito', 'deduzido', 'fim_do_turno', null] },
           duracaoMinutos: { type: ['integer', 'null'] },
           diaInteiro: { type: 'boolean' },
           resumoDoTotal: { type: 'boolean' },
           tempoIncerto: { type: 'boolean' },
           continuacao: { type: 'boolean' },
-          responsabilidade: { type: 'string', enum: ['cliente', 'nossa_conta', 'indefinida'] }
+          responsabilidade: { type: 'string', enum: ['cliente', 'nossa_conta'] }
         }
       }
     }
@@ -160,46 +181,81 @@ function vazio(valor) {
   return valor === null || valor === undefined || valor === '' || valor === 'null';
 }
 
-/** Comparação tolerante a acentos, caixa, espaços e pontuação. */
+/** Comparação tolerante a acentos, caixa, espaços, pontuação e sobrescritos (H₂S = H2S). */
 function dobrar(texto) {
-  return String(texto || '').normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  return String(texto || '').normalize('NFKD').replace(/\p{Diacritic}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+/** O horário aparece na anotação (21h15, 21:15, 8h, 8 horas, "entre 8 e 10", meio-dia)? Senão, foi deduzido. */
+function horarioEscrito(texto, valor) {
+  const [horas, minutos] = valor.split(':').map(Number);
+  const dobrado = dobrar(texto);
+  if (minutos === 0 && ((horas === 12 && /\bmeio dia\b/.test(dobrado)) || (horas === 0 && /\bmeia noite\b/.test(dobrado)))) return true;
+  const hh = `(?<!\\d)0?${horas}`;
+  const mm = String(minutos).padStart(2, '0');
+  if (new RegExp(`${hh}\\s*(?:h|hs|hrs?|horas?)?\\s*(?:e\\s*)?${mm}(?!\\d)`).test(dobrado)) return true;
+  if (minutos === 30 && new RegExp(`${hh}\\s*(?:h|horas?)?\\s*e meia\\b`).test(dobrado)) return true;
+  return minutos === 0 && new RegExp(`${hh}(?:\\s*(?:h|hs|hrs?|horas?)\\b|(?!\\s*\\d|\\d))`).test(dobrado);
 }
 
 /**
- * Valida a resposta do modelo contra as fontes enviadas. Pausas de fontes inexistentes são descartadas;
- * trecho que não aparece na anotação ou horário inválido viram "tempo incerto" (o usuário informa o tempo).
+ * Trecho da anotação que corresponde ao devolvido pelo modelo. Ele às vezes junta duas frases ou corrige a grafia: nesse
+ * caso vale a frase da anotação com mais palavras em comum. Null quando nada na anotação sustenta o trecho.
+ */
+function trechoDaAnotacao(trecho, texto) {
+  if (dobrar(texto).includes(dobrar(trecho))) return trecho;
+  const palavras = new Set(dobrar(trecho).split(' '));
+  let melhor = null;
+  for (const frase of texto.split(/[;\n]+|[.!?](?=\s|$)/)) {
+    const daFrase = dobrar(frase).split(' ').filter(Boolean);
+    const comuns = daFrase.filter(palavra => palavras.has(palavra)).length;
+    if (comuns >= 3 && comuns / daFrase.length >= 0.6 && comuns > (melhor?.comuns ?? 0)) melhor = { frase: frase.trim(), comuns };
+  }
+  return melhor?.frase ?? null;
+}
+
+/**
+ * Valida a resposta do modelo contra as fontes enviadas. Pausas sem apoio na anotação são descartadas. Horário que não
+ * está escrito continua valendo, marcado como deduzido, e pausa só com o começo mantém o começo: o usuário confere na
+ * tela. "fim_do_turno" vai sem horário, porque a saída do turno é calculada no frontend.
  */
 export function normalizarPausas(resposta, fontes) {
   const pausas = Array.isArray(resposta?.pausas) ? resposta.pausas : [];
-  const textos = new Map(fontes.map(fonte => [fonte.indice, dobrar(fonte.texto)]));
+  const textos = new Map(fontes.map(fonte => [fonte.indice, fonte.texto]));
   const resultado = [];
   let anterior = false;
   for (const item of pausas.slice(0, MAX_PAUSAS)) {
     const pausa = item && typeof item === 'object' ? { ...item, fonte: Number(item.fonte) } : null;
     if (!pausa || !textos.has(pausa.fonte)) continue;
-    const trecho = String(pausa.trecho || '').trim().slice(0, 600);
+    const texto = textos.get(pausa.fonte);
+    const trecho = trechoDaAnotacao(String(pausa.trecho || '').trim().slice(0, 600), texto);
     if (!trecho) continue;
-    const literal = textos.get(pausa.fonte).includes(dobrar(trecho));
-    const inicio = hora(pausa.inicio);
-    const fim = hora(pausa.fim);
-    const comIntervalo = Boolean(inicio && fim && inicio !== fim);
+    let inicio = hora(pausa.inicio);
+    let fim = hora(pausa.fim);
     const minutos = vazio(pausa.duracaoMinutos) ? null : Number(pausa.duracaoMinutos);
     const duracao = Number.isInteger(minutos) && minutos > 0 && minutos < 1440 ? minutos : null;
-    const informouHorario = !vazio(pausa.inicio) || !vazio(pausa.fim);
-    // Continuação só vale com trecho literal, sem tempo próprio e depois de outra pausa; senão, é uma pausa comum.
-    const continuacao = pausa.continuacao === true && anterior && literal && !informouHorario && vazio(pausa.duracaoMinutos)
+    // Continuação só vale depois de outra pausa e sem tempo próprio. Um horário isolado ("às 16h20, seguia suspensa")
+    // não é tempo próprio.
+    const continuacao = pausa.continuacao === true && anterior && !(inicio && fim) && vazio(pausa.duracaoMinutos)
       && pausa.diaInteiro !== true && pausa.resumoDoTotal !== true;
+    if (continuacao || inicio === fim) { inicio = null; fim = null; }
+    const ateOFimDoTurno = Boolean(inicio) && pausa.fimOrigem === 'fim_do_turno';
+    if (ateOFimDoTurno || !inicio) fim = null;
+    const comHorario = Boolean(inicio && (fim || ateOFimDoTurno));
     resultado.push({
       fonte: pausa.fonte,
       trecho,
-      inicio: comIntervalo ? inicio : null,
-      fim: comIntervalo ? fim : null,
-      duracaoMinutos: comIntervalo ? null : duracao,
+      inicio,
+      fim,
+      inicioOrigem: !inicio ? null : horarioEscrito(texto, inicio) ? 'escrito' : 'deduzido',
+      fimOrigem: ateOFimDoTurno ? 'fim_do_turno' : !fim ? null
+        : pausa.fimOrigem !== 'deduzido' && horarioEscrito(texto, fim) ? 'escrito' : 'deduzido',
+      duracaoMinutos: comHorario || continuacao ? null : duracao,
       diaInteiro: !continuacao && pausa.diaInteiro === true,
       resumoDoTotal: !continuacao && pausa.resumoDoTotal === true,
-      tempoIncerto: !continuacao && (pausa.tempoIncerto === true || !literal || (informouHorario && !comIntervalo && duracao === null)),
+      tempoIncerto: !continuacao && pausa.tempoIncerto === true,
       continuacao,
-      responsabilidade: ['cliente', 'nossa_conta'].includes(pausa.responsabilidade) ? pausa.responsabilidade : 'indefinida'
+      responsabilidade: pausa.responsabilidade === 'nossa_conta' ? 'nossa_conta' : 'cliente'
     });
     anterior = true;
   }

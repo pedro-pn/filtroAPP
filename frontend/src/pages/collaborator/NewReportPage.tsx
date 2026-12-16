@@ -263,6 +263,7 @@ function SiteRdoFormPage() {
     enabled: !effectiveServiceOnly,
     disabled: isSubmitting,
     reviewer: canReview,
+    submitLabel: 'enviar',
     onApply: fields => useRdoStore.setState(fields)
   });
   const steps = effectiveServiceOnly ? serviceOnlySteps : rdoSteps;
@@ -1197,7 +1198,7 @@ function SiteRdoFormPage() {
 
         <div className="rdo-form-stage" inert={isSubmitting}>
 
-        {standbyReview.review}
+        {standbyReview.overlays}
 
         {step === 0 ? (
         <div className={`rdo-form-grid rdo-form-grid--header ${effectiveServiceOnly ? 'is-service-only' : ''}`}>
@@ -1590,6 +1591,7 @@ function SiteRdoFormPage() {
               onChange={event => setHeaderField('dailyDescription', event.target.value)}
             />
             <AdequarAnotacaoButton valor={dailyDescription} campo="Atividades do dia" onAplicar={texto => setHeaderField('dailyDescription', texto)} />
+            {standbyReview.notice}
           </div>
         </Card>
 
