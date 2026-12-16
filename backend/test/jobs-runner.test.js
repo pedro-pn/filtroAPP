@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { JOB_RUN_STATUS, acquireJobLock, runTrackedJob } from '../src/lib/jobs/runner.js';
+import { JOB_RUN_STATUS, acquireJobLock, isDatabaseUnavailableError, reportJobFailure, runTrackedJob } from '../src/lib/jobs/runner.js';
+import { createAlertThrottle, sendOperationalErrorEmail } from '../src/lib/operations/alert-email.js';
+import { captureOperationalError } from '../src/lib/operations/error-tracking.js';
 
 function fakePrismaClient() {
   const locks = new Map();
@@ -184,4 +186,56 @@ test('sondagem só suprime execução com false explícito e não interfere nos 
   await runTrackedJob('legacy-probe', async () => { calls++; }, { prismaClient: client });
   assert.equal(calls, 2);
   assert.equal(client.runs.size, 2);
+});
+
+test('falhas de conexão do pg sem código são reconhecidas como banco indisponível', () => {
+  for (const error of [
+    new Error('timeout exceeded when trying to connect'),
+    new Error('Connection terminated due to connection timeout'),
+    Object.assign(new Error('down'), { code: 'P1001' }),
+    Object.assign(new Error('Server has closed the connection.'), { code: 'P1017' })
+  ]) assert.equal(isDatabaseUnavailableError(error), true, error.message);
+
+  for (const error of [
+    new Error('mail service unavailable'),
+    // Falha de rede de um serviço externo não é queda do banco.
+    new TypeError('fetch failed', { cause: Object.assign(new Error('connect'), { code: 'ECONNREFUSED' }) }),
+    new Error('Omie: timeout exceeded when trying to connect to the API'),
+    Object.assign(new Error('Unique constraint failed'), { code: 'P2002' }),
+    null
+  ]) assert.equal(isDatabaseUnavailableError(error), false, error?.message);
+});
+
+test('banco sem conexão gera um único e-mail para todos os jobs, sem culpar um deles', async () => {
+  const sent = [];
+  const pending = [];
+  const throttle = createAlertThrottle({ windowMs: 30 * 60_000, nowFn: () => 0 });
+  const capture = (error, options) => {
+    const result = captureOperationalError(error, {
+      ...options,
+      webhookUrl: '',
+      emailSender: payload => sendOperationalErrorEmail(payload, {
+        recipients: ['operacao@example.test'],
+        throttle,
+        sendMailFn: async message => { sent.push(message); }
+      })
+    });
+    pending.push(result);
+    return result;
+  };
+  const reportFailure = (error, context) => reportJobFailure(error, { ...context, capture });
+  const client = fakePrismaClient();
+  client.jobLock.updateMany = async () => { throw new Error('timeout exceeded when trying to connect'); };
+
+  for (const name of ['pontomais-sync', 'conecta-rh', 'assinaturas:invite-emails']) {
+    await assert.rejects(runTrackedJob(name, async () => {}, { prismaClient: client, reportFailure }), /timeout exceeded/);
+  }
+  await Promise.all(pending);
+
+  assert.equal(pending.length, 3);
+  assert.equal(sent.length, 1);
+  assert.match(sent[0].text, /Origem: job\.database-unavailable/);
+  assert.match(sent[0].text, /Job: todos/);
+  assert.match(sent[0].html, /Banco de dados indisponível ou sem conexão livre/);
+  assert.doesNotMatch(sent[0].text, /pontomais-sync/);
 });
