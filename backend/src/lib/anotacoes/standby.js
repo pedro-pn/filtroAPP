@@ -23,7 +23,8 @@ const cacheResultados = createKeyedTtlCache(30 * 60 * 1000, 500);
 export const INSTRUCOES_STANDBY = `Você analisa anotações de campo de um Relatório Diário de Obra (RDO) de uma empresa de
 filtragem e limpeza industrial e identifica PAUSAS: períodos em que a equipe ficou parada ou impedida de trabalhar.
 O colaborador confere cada pausa na tela antes de ela valer. Por isso, quando o texto não disser o horário exato,
-deduza o mais provável pelos outros horários escritos, em vez de deixar a pausa sem tempo.
+deduza o mais provável pelos outros horários escritos, em vez de deixar a pausa sem tempo. Deduzir é usar horários do
+texto: nunca invente um horário, nem use a entrada da jornada como começo só porque o texto não diz quando foi.
 
 A mensagem do usuário traz uma linha de apresentação seguida de um JSON com:
 - "jornada": horários do turno diurno e, se houver, do noturno (HH:MM; "intervalo" é a duração do almoço/janta). Quando o RDO tem somente turno noturno, "diurna" vem null.
@@ -70,12 +71,15 @@ Para cada pausa:
 - "trecho": cópia LITERAL da frase da anotação que diz que a equipe parou e por quê, sem reescrever e sem juntar frases
   separadas.
 - "inicio": HH:MM (24 h). Se o texto só disser até quando ("aguardando liberação até 10h30"), use a entrada da
-  jornada. Sem nenhuma indicação de horário, null.
+  jornada. Se o texto não disser quando a pausa começou, null, mesmo que ele diga quanto tempo ela durou.
 - "fim": HH:MM (24 h), conforme as regras acima. Se atravessar a meia-noite, mantenha os horários como escritos (fim
   menor que início).
-- "duracaoMinutos": só quando o texto der a duração sem horários ("por 2 horas" = 120, "uma hora e meia" = 90,
-  "cerca de 2 horas" = 120); caso contrário, null.
-- "diaInteiro": true quando a equipe ficou parada o dia todo/a jornada inteira.
+- "duracaoMinutos": só quando o texto der a duração sem dizer a hora em que a pausa começou ("por 2 horas" = 120, "uma
+  hora e meia" = 90, "cerca de 2 horas" = 120). Nesse caso, "inicio", "fim" e "fimOrigem" são null.
+  Ex.: "Chegada às 07h. A bomba falhou e ficamos parados por 40 minutos" é uma pausa de 40 minutos, sem horários.
+  Se o texto der o começo e a duração ("às 14h paramos por 2 horas"), calcule o fim (16:00, "deduzido") e deixe
+  "duracaoMinutos" null. Nos demais casos, null.
+- "diaInteiro": true quando a equipe ficou parada o dia todo/a jornada inteira ("inicio", "fim" e "fimOrigem" null).
 - "resumoDoTotal": true quando o trecho apenas informa o total de pausas já descritas separadamente
   ("total de standby: 2h").
 - "tempoIncerto": true quando o horário ou a duração escritos forem aproximados ("cerca de", "aproximadamente"). Mesmo
@@ -186,6 +190,9 @@ function dobrar(texto) {
   return String(texto || '').normalize('NFKD').replace(/\p{Diacritic}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 }
 
+const HORAS_POR_EXTENSO = ['zero', 'uma', 'duas', 'tres', 'quatro', 'cinco', 'seis', 'sete', 'oito', 'nove', 'dez', 'onze', 'doze',
+  'treze', 'quatorze', 'quinze', 'dezesseis', 'dezessete', 'dezoito', 'dezenove', 'vinte', 'vinte e uma', 'vinte e duas', 'vinte e tres'];
+
 /** O horário aparece na anotação (21h15, 21:15, 8h, 8 horas, "entre 8 e 10", meio-dia)? Senão, foi deduzido. */
 function horarioEscrito(texto, valor) {
   const [horas, minutos] = valor.split(':').map(Number);
@@ -193,9 +200,23 @@ function horarioEscrito(texto, valor) {
   if (minutos === 0 && ((horas === 12 && /\bmeio dia\b/.test(dobrado)) || (horas === 0 && /\bmeia noite\b/.test(dobrado)))) return true;
   const hh = `(?<!\\d)0?${horas}`;
   const mm = String(minutos).padStart(2, '0');
+  if (minutos === 0 && new RegExp(`\\b(?:as|a|das|ate|desde|entre|e) ${HORAS_POR_EXTENSO[horas]}\\b`).test(dobrado)) return true;
   if (new RegExp(`${hh}\\s*(?:h|hs|hrs?|horas?)?\\s*(?:e\\s*)?${mm}(?!\\d)`).test(dobrado)) return true;
   if (minutos === 30 && new RegExp(`${hh}\\s*(?:h|horas?)?\\s*e meia\\b`).test(dobrado)) return true;
   return minutos === 0 && new RegExp(`${hh}(?:\\s*(?:h|hs|hrs?|horas?)\\b|(?!\\s*\\d|\\d))`).test(dobrado);
+}
+
+const CITA_DURACAO = /\b(?:\d+ ?(?:h|hs|hrs?|min)|horas?|minutos?)\b/;
+const CITA_PERIODO = /\b(?:manha|tarde|noite|madrugada|almoco|janta|turno|jornada|expediente)\b/;
+
+function emMinutos(valor) {
+  const [horas, minutos] = valor.split(':').map(Number);
+  return horas * 60 + minutos;
+}
+
+function somarMinutos(valor, minutos) {
+  const total = (emMinutos(valor) + minutos) % 1440;
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
 }
 
 /**
@@ -217,7 +238,9 @@ function trechoDaAnotacao(trecho, texto) {
 /**
  * Valida a resposta do modelo contra as fontes enviadas. Pausas sem apoio na anotação são descartadas. Horário que não
  * está escrito continua valendo, marcado como deduzido, e pausa só com o começo mantém o começo: o usuário confere na
- * tela. "fim_do_turno" vai sem horário, porque a saída do turno é calculada no frontend.
+ * tela. A exceção é quando nada no texto situa a pausa no dia: o modelo às vezes põe a entrada do turno como começo de
+ * "parados por uma hora e meia", e um horário inventado desconta almoço ou janta indevidos. Aí fica só a duração.
+ * "fim_do_turno" vai sem horário, porque a saída do turno é calculada no frontend.
  */
 export function normalizarPausas(resposta, fontes) {
   const pausas = Array.isArray(resposta?.pausas) ? resposta.pausas : [];
@@ -233,13 +256,24 @@ export function normalizarPausas(resposta, fontes) {
     let inicio = hora(pausa.inicio);
     let fim = hora(pausa.fim);
     const minutos = vazio(pausa.duracaoMinutos) ? null : Number(pausa.duracaoMinutos);
-    const duracao = Number.isInteger(minutos) && minutos > 0 && minutos < 1440 ? minutos : null;
+    let duracao = Number.isInteger(minutos) && minutos > 0 && minutos < 1440 ? minutos : null;
+    const trechoDobrado = dobrar(trecho);
+    const citaDuracao = CITA_DURACAO.test(trechoDobrado);
+    const semHorarioNoTexto = Boolean(inicio) && !horarioEscrito(texto, inicio) && !(fim && horarioEscrito(texto, fim));
+    if (semHorarioNoTexto && (pausa.diaInteiro === true || duracao || citaDuracao || !CITA_PERIODO.test(trechoDobrado))) {
+      if (!duracao && citaDuracao && fim && fim !== inicio) duracao = (emMinutos(fim) - emMinutos(inicio) + 1440) % 1440;
+      inicio = null;
+      fim = null;
+    }
     // Continuação só vale depois de outra pausa e sem tempo próprio. Um horário isolado ("às 16h20, seguia suspensa")
     // não é tempo próprio.
-    const continuacao = pausa.continuacao === true && anterior && !(inicio && fim) && vazio(pausa.duracaoMinutos)
+    const continuacao = pausa.continuacao === true && anterior && !(inicio && fim) && !duracao
       && pausa.diaInteiro !== true && pausa.resumoDoTotal !== true;
     if (continuacao || inicio === fim) { inicio = null; fim = null; }
-    const ateOFimDoTurno = Boolean(inicio) && pausa.fimOrigem === 'fim_do_turno';
+    // "Às 14h paramos por 2 horas": com começo e duração, o fim é conta.
+    const fimPelaDuracao = Boolean(inicio && duracao) && (!fim || pausa.fimOrigem === 'fim_do_turno');
+    if (fimPelaDuracao) fim = somarMinutos(inicio, duracao);
+    const ateOFimDoTurno = Boolean(inicio) && !fimPelaDuracao && pausa.fimOrigem === 'fim_do_turno';
     if (ateOFimDoTurno || !inicio) fim = null;
     const comHorario = Boolean(inicio && (fim || ateOFimDoTurno));
     resultado.push({
@@ -249,7 +283,7 @@ export function normalizarPausas(resposta, fontes) {
       fim,
       inicioOrigem: !inicio ? null : horarioEscrito(texto, inicio) ? 'escrito' : 'deduzido',
       fimOrigem: ateOFimDoTurno ? 'fim_do_turno' : !fim ? null
-        : pausa.fimOrigem !== 'deduzido' && horarioEscrito(texto, fim) ? 'escrito' : 'deduzido',
+        : !fimPelaDuracao && pausa.fimOrigem !== 'deduzido' && horarioEscrito(texto, fim) ? 'escrito' : 'deduzido',
       duracaoMinutos: comHorario || continuacao ? null : duracao,
       diaInteiro: !continuacao && pausa.diaInteiro === true,
       resumoDoTotal: !continuacao && pausa.resumoDoTotal === true,

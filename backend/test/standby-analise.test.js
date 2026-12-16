@@ -165,6 +165,7 @@ test('instruções: fim deduzido, parada até o fim do turno, hipótese fora e c
   assert.match(INSTRUCOES_STANDBY, /outra atividade da equipe/);
   assert.match(INSTRUCOES_STANDBY, /em caso de novo alarme/);
   assert.match(INSTRUCOES_STANDBY, /"nossa_conta" SOMENTE quando a causa for problema com equipamento[\s\S]*acidente\/incidente com a nossa equipe/);
+  assert.match(INSTRUCOES_STANDBY, /nunca invente um horário/);
   assert.doesNotMatch(INSTRUCOES_STANDBY, /indefinida/);
 });
 
@@ -215,6 +216,37 @@ test('horário que não está na anotação vale, marcado como deduzido; formas 
   assert.deepEqual(origem('Parados da meia-noite às 1h40', '00:00', '01:40'), ['escrito', 'escrito']);
   assert.deepEqual(origem('Aguardando liberação da área até 10h30', '07:00', '10:30'), ['deduzido', 'escrito']);
   assert.deepEqual(origem('Paramos às 14h por 2 horas', '14:00', '16:00'), ['escrito', 'deduzido']);
+});
+
+test('só a duração no texto: horário inventado pelo modelo é descartado e fica o tempo', () => {
+  const ler = (texto, patch, trecho = texto) => {
+    const [p] = normalizarPausas({ pausas: [pausa({ trecho, ...patch })] }, [{ indice: 0, texto }]);
+    return [p.inicio, p.fim, p.fimOrigem, p.duracaoMinutos, p.diaInteiro];
+  };
+  // Respostas reais da avaliação de 2026-12-16: a entrada do turno virou o começo da pausa.
+  assert.deepEqual(ler('A bomba de flushing apresentou falha e ficamos parados por uma hora e meia até o reparo.',
+    { inicio: '07:00', fim: '08:30', fimOrigem: 'deduzido' }), [null, null, null, 90, false]);
+  assert.deepEqual(ler('Equipe parada por cerca de 2 horas aguardando guindaste.',
+    { inicio: '07:00', fim: '09:00', fimOrigem: 'deduzido', tempoIncerto: true }), [null, null, null, 120, false]);
+  // Com 6 horas, o horário inventado passaria pelas 12h e descontaria um almoço que o texto não cita.
+  assert.deepEqual(ler('Parados por 6 horas sem energia.', { inicio: '07:00', fim: '13:00', duracaoMinutos: 360 }), [null, null, null, 360, false]);
+  assert.deepEqual(ler('Parados por 3 horas sem energia.', { inicio: '22:30', fim: '01:30', fimOrigem: 'deduzido' }), [null, null, null, 180, false]);
+  // Nem horário nem duração: não vira "da entrada até o fim do turno". O formulário pergunta.
+  assert.deepEqual(ler('A equipe ficou parada aguardando liberação da área.', { inicio: '07:00', fimOrigem: 'fim_do_turno' }), [null, null, null, null, false]);
+  assert.deepEqual(ler('Equipe parada o dia todo aguardando liberação.', { inicio: '07:00', fimOrigem: 'fim_do_turno', diaInteiro: true }), [null, null, null, null, true]);
+  // Parte do dia citada no texto sustenta a dedução.
+  assert.deepEqual(ler('Equipe parada a tarde toda aguardando material.', { inicio: '13:00', fimOrigem: 'fim_do_turno' }), ['13:00', null, 'fim_do_turno', null, false]);
+});
+
+test('começo escrito e duração: o fim é calculado, também na virada do dia', () => {
+  const ler = (texto, patch) => {
+    const [p] = normalizarPausas({ pausas: [pausa({ trecho: texto, ...patch })] }, [{ indice: 0, texto }]);
+    return [p.inicio, p.fim, p.inicioOrigem, p.fimOrigem, p.duracaoMinutos];
+  };
+  assert.deepEqual(ler('Às 14h paramos por 2 horas aguardando a PT.', { inicio: '14:00', duracaoMinutos: 120 }), ['14:00', '16:00', 'escrito', 'deduzido', null]);
+  assert.deepEqual(ler('Às 23h30 paramos por 1h40.', { inicio: '23:30', duracaoMinutos: 100, fimOrigem: 'fim_do_turno' }), ['23:30', '01:10', 'escrito', 'deduzido', null]);
+  // Horário por extenso também é horário escrito.
+  assert.deepEqual(ler('Parados das oito às dez horas.', { inicio: '08:00', fim: '10:00', fimOrigem: 'escrito' }), ['08:00', '10:00', 'escrito', 'escrito', null]);
 });
 
 test('tempo aproximado mantém o valor citado', () => {

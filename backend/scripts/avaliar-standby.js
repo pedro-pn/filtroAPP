@@ -13,8 +13,8 @@ if (!process.argv.includes('--confirmar')) {
 const diurna = { entrada: '07:00', saida: '17:00', intervalo: '01:00' };
 const noturna = { entrada: '19:00', saida: '07:00', intervalo: '01:00' };
 
-// `esperado`: pausas que devem sair, na ordem ([inicio, fim], [inicio, 'fim_do_turno'], { duracao } ou
-// { diaInteiro }); [] = nenhuma. `responsabilidade`: uma para todas ou uma lista, na ordem.
+// `esperado`: pausas que devem sair, na ordem ([inicio, fim], [inicio, 'fim_do_turno'], { duracao },
+// { diaInteiro } ou { semTempo }); [] = nenhuma. `responsabilidade`: uma para todas ou uma lista, na ordem.
 const casos = [
   { texto: 'Houve uma queda de energia elétrica às 22h57, com restabelecimento às 02h05;', noturno: true,
     esperado: [['22:57', '02:05']], responsabilidade: 'cliente' },
@@ -54,7 +54,11 @@ const casos = [
   { texto: 'Às 08h30 a nossa bomba de flushing travou e o serviço parou. Às 09h40 a bomba foi substituída. Das 14h às 15h30 aguardamos a PT.',
     esperado: [['08:30', '09:40'], ['14:00', '15:30']], responsabilidade: ['nossa_conta', 'cliente'] },
   { texto: 'Parados das 10h às 11h após acidente com um colaborador da nossa equipe.', esperado: [['10:00', '11:00']], responsabilidade: 'nossa_conta' },
-  { texto: 'Equipe parada por cerca de 2 horas aguardando guindaste.', esperado: [{ duracao: 120 }], responsabilidade: 'cliente' }
+  { texto: 'Equipe parada por cerca de 2 horas aguardando guindaste.', esperado: [{ duracao: 120 }], responsabilidade: 'cliente' },
+  // Só a duração, ou nem isso: nenhum horário pode ser inventado, nem o da entrada do turno.
+  { texto: 'Chegada às 07h e DDS às 07h15. A equipe ficou parada por 40 minutos aguardando o guindaste.', esperado: [{ duracao: 40 }], responsabilidade: 'cliente' },
+  { texto: 'A equipe ficou parada aguardando liberação da área.', esperado: [{ semTempo: true }], responsabilidade: 'cliente' },
+  { texto: 'Às 14h paramos por 2 horas aguardando a PT.', esperado: [['14:00', '16:00']], responsabilidade: 'cliente' }
 ];
 
 function confere(todas, esperado) {
@@ -65,6 +69,7 @@ function confere(todas, esperado) {
     const p = pausas[i];
     if (Array.isArray(item)) return p.inicio === item[0] && (item[1] === 'fim_do_turno' ? p.fimOrigem === item[1] : p.fim === item[1]);
     if (item.duracao) return p.duracaoMinutos === item.duracao;
+    if (item.semTempo) return !p.inicio && !p.fim && !p.duracaoMinutos && !p.diaInteiro;
     return p.diaInteiro === true;
   });
 }
