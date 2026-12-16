@@ -714,8 +714,8 @@ Com `OPERATIONS_ALERT_EMAILS` preenchido, o backend e o worker enviam e-mail
 pelo mesmo SMTP/OAuth2 dos demais e-mails do sistema para:
 
 - erros HTTP 5xx, `unhandledRejection` e exceções não tratadas da API e do worker;
-- falhas de jobs recorrentes (com o banco fora do ar, as falhas de todos os jobs
-  viram um único alerta);
+- falhas de jobs recorrentes (com o banco fora do ar ou sem conexão livre, as falhas de
+  todos os jobs viram um único alerta, com a origem `job.database-unavailable`);
 - o job `operational-alert-check`, quando `OPERATIONS_ALERT_JOB_ENABLED=true`: ele
   consulta o mesmo status do painel e avisa qualquer ponto de atenção (backup local
   ou externo com falha ou velho, restore, deploy com falha ou volta, jobs parados ou

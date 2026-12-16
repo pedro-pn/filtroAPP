@@ -123,15 +123,20 @@ async function recordSkippedJobRun(name, {
 // Avisa a equipe (webhook/e-mail, conforme configurado) sem atrasar nem
 // alterar o fluxo do job: o erro continua sendo relançado para o chamador.
 const DATABASE_UNAVAILABLE_CODES = new Set(['P1001', 'P1002', 'P1017', 'ECONNREFUSED']);
+// O pg-pool lança estes como Error puro, sem código: pool sem conexão livre no
+// prazo e banco que não responde à conexão.
+const DATABASE_UNAVAILABLE_MESSAGE = /^(?:timeout exceeded when trying to connect|connection terminated due to connection timeout)$/i;
 
-function isDatabaseUnavailableError(error) {
-  return error?.name === 'PrismaClientInitializationError' || DATABASE_UNAVAILABLE_CODES.has(error?.code);
+export function isDatabaseUnavailableError(error) {
+  return error?.name === 'PrismaClientInitializationError'
+    || DATABASE_UNAVAILABLE_CODES.has(error?.code)
+    || DATABASE_UNAVAILABLE_MESSAGE.test(String(error?.message || '').trim());
 }
 
-export function reportJobFailure(error, { name, logger }) {
+export function reportJobFailure(error, { name, logger, capture = captureOperationalError }) {
   // Com o banco fora, todos os jobs falham juntos: agrupa num único alerta.
   const databaseDown = isDatabaseUnavailableError(error);
-  captureOperationalError(error, {
+  capture(error, {
     source: databaseDown ? 'job.database-unavailable' : `job.${name}`,
     context: { job: databaseDown ? 'todos' : name }
   }).catch(captureError => {

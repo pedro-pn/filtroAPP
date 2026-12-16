@@ -143,7 +143,7 @@ export function panelUrl(config = env) {
 
 const ERROR_SOURCE_LABELS = {
   'backend.http': 'Requisição HTTP (API)',
-  'job.database-unavailable': 'Banco de dados indisponível'
+  'job.database-unavailable': 'Banco de dados indisponível ou sem conexão livre'
 };
 
 function errorSourceLabel(source) {

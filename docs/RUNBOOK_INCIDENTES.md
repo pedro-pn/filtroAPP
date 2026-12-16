@@ -113,6 +113,18 @@ du -sh /root/backups/filtrovali/* 2>/dev/null | sort -h | tail
     "SELECT usename, application_name, state, count(*) FROM pg_stat_activity GROUP BY 1,2,3 ORDER BY 4 DESC;"
   ```
 
+- **Gravação em disco travada na VPS** (alerta `job.database-unavailable` com espaço livre; o
+  `/health` pode seguir verde, porque só lê): o Postgres fica preso ao gravar. Confirme com:
+
+  ```bash
+  dmesg -T | grep "blocked for more than"                 # postgres, dockerd, journald presos
+  sar -u; sar -q                                          # %iowait alto e coluna "blocked"
+  journalctl -t qemu-ga --since today | grep fsfreeze     # snapshot/backup do provedor
+  ```
+
+  Se o kernel mostra processos presos e o disco quase sem tráfego, a causa está no
+  armazenamento do provedor: abra chamado com o horário em UTC. Os jobs voltam sozinhos quando
+  a gravação é liberada; reiniciar contêiner não adianta, o `dockerd` também fica preso.
 - **Banco não sobe** (arquivo corrompido, volume perdido): não apague o volume
   `filtrovali_pgdata`; restaure em paralelo (seção 4) e só troque depois de conferir.
 - Depois que o banco voltar: `dcp up -d backend worker` e confira a seção 0.
