@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 
 import env from '../../../config/env.js';
+import { formatCnpj } from '../../cnpj.js';
 import { buildProjectWorkflowStageAdvanceEmailTemplate } from '../../email-templates.js';
 import { runTrackedJob } from '../../jobs/runner.js';
 import { getMissingMailerConfig, outboundEmailsEnabled, sendMail } from '../../mailer.js';
@@ -287,7 +288,7 @@ export async function processProjectWorkflowStageNotifications({
     orderBy: { createdAt: 'asc' },
     take: limit,
     include: {
-      project: { select: { id: true, code: true, name: true, clientName: true } },
+      project: { select: { id: true, code: true, name: true, clientName: true, clientCnpj: true } },
       subscription: { select: { ...subscriptionSelect, unsubscribeToken: true } }
     }
   });
@@ -331,6 +332,7 @@ export async function processProjectWorkflowStageNotifications({
       projectCode: row.project?.code || '',
       projectName: row.project?.name || '',
       clientName: row.project?.clientName || '',
+      clientCnpj: formatCnpj(row.project?.clientCnpj),
       fromStageLabel: row.fromStage ? PROJECT_WORKFLOW_STAGE_LABELS[row.fromStage] || row.fromStage : '',
       toStageLabel: PROJECT_WORKFLOW_STAGE_LABELS[row.toStage] || row.toStage,
       remobilization: row.remobilization,

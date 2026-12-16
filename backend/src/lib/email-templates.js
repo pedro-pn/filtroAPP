@@ -264,6 +264,7 @@ export function buildProjectWorkflowStageAdvanceEmailTemplate({
   projectCode,
   projectName,
   clientName,
+  clientCnpj,
   fromStageLabel,
   toStageLabel,
   remobilization = false,
@@ -286,6 +287,7 @@ export function buildProjectWorkflowStageAdvanceEmailTemplate({
   const intro = `${greeting} O projeto ${safeProjectLabel} ${escapeHtml(cycleText)}entrou na etapa <strong>${safeToStage}</strong> na Evolução do Efetivo.`;
   const rows = [
     clientName ? ['Cliente', clientName] : null,
+    clientCnpj ? ['CNPJ do cliente', clientCnpj] : null,
     ['Projeto', projectLabel],
     fromStageLabel ? ['Etapa anterior', fromStageLabel] : null,
     ['Nova etapa', toStageLabel],

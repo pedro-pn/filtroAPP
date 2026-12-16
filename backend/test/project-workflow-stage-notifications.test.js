@@ -85,7 +85,10 @@ function fakeClient({ subscriptions = [], notifications = [], users = [] } = {})
         state.created.push(...data);
         return { count: data.length };
       },
-      findMany: async ({ where }) => state.notifications.filter(row => row.status === where.status && row.nextAttemptAt <= where.nextAttemptAt.lte),
+      findMany: async ({ where, include }) => {
+        state.pendingInclude = include;
+        return state.notifications.filter(row => row.status === where.status && row.nextAttemptAt <= where.nextAttemptAt.lte);
+      },
       update: async ({ where, data }) => {
         state.updates.push({ id: where.id, data });
         const row = state.notifications.find(item => item.id === where.id);
@@ -180,7 +183,7 @@ function pendingNotification(overrides = {}) {
     attempts: 0,
     nextAttemptAt: new Date('2026-12-11T12:00:00Z'),
     createdAt: new Date('2026-12-11T12:00:00Z'),
-    project: { id: 'project-1', code: '5846', name: 'Parada geral', clientName: 'Cliente A' },
+    project: { id: 'project-1', code: '5846', name: 'Parada geral', clientName: 'Cliente A', clientCnpj: '12345678000195' },
     subscription: subscription(),
     ...overrides
   };
@@ -204,12 +207,26 @@ test('worker envia o aviso com link de desativação e cabeçalho de um clique',
   assert.match(message.html, /Desativar estas notificações/);
   assert.match(message.html, new RegExp(`https://app.example.com/notificacoes/evolucao/${TOKEN}`));
   assert.match(message.html, /https:\/\/app.example.com\/efetivo\?section=evolucao&amp;projeto=project-1/);
+  assert.equal(client.state.pendingInclude.project.select.clientCnpj, true);
+  assert.match(message.text, /Cliente: Cliente A\nCNPJ do cliente: 12\.345\.678\/0001-95\nProjeto: 5846 - Parada geral/);
+  assert.match(message.html, /<strong>CNPJ do cliente:<\/strong> 12\.345\.678\/0001-95/);
   assert.match(message.text, /Etapa anterior: Preparação/);
   assert.match(message.text, /Movido por: Gestor X/);
   assert.match(message.text, /nas etapas: Mobilização, Em execução/);
   assert.equal(message.headers['List-Unsubscribe'], `<https://app.example.com/api/efetivo/notificacoes-evolucao/${TOKEN}/desativar>`);
   assert.equal(message.headers['List-Unsubscribe-Post'], 'List-Unsubscribe=One-Click');
   assert.equal(client.state.updates[0].data.status, 'SENT');
+});
+
+test('projeto sem CNPJ cadastrado envia o aviso sem a linha do CNPJ', async () => {
+  const client = fakeClient({
+    notifications: [pendingNotification({ project: { id: 'project-1', code: '5846', name: 'Parada geral', clientName: 'Cliente A', clientCnpj: '' } })]
+  });
+  const messages = [];
+  await processProjectWorkflowStageNotifications({ client, mailer: async message => messages.push(message), now: new Date('2026-12-11T12:01:00Z'), missingMailerConfig: [] });
+  assert.equal(messages.length, 1);
+  assert.match(messages[0].text, /Cliente: Cliente A\nProjeto: 5846 - Parada geral/);
+  assert.doesNotMatch(messages[0].text + messages[0].html, /CNPJ/);
 });
 
 test('cadastro desativado ou sem a etapa depois do avanço descarta o aviso', async () => {
