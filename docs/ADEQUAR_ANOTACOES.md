@@ -194,8 +194,10 @@ mesmo modelo. O GPT só **extrai** as pausas das anotações; as contas continua
 - **Sem `OPENAI_API_KEY`**, com teto de orçamento atingido ou com a OpenAI fora do ar, a sugestão continua funcionando
   pela identificação local (`standbyText.ts`), que também deduz o fim pela linha do tempo, com menos precisão.
 - **Validação da resposta** (`normalizarPausas`): pausa de fonte inexistente ou sem apoio no texto é descartada; horário
-  que não está escrito na anotação é marcado como deduzido, nunca como escrito. "Cerca de 2 horas" vira estimativa (`tempoIncerto`), que a pessoa
-  confere.
+  que não está escrito na anotação é marcado como deduzido, nunca como escrito. Se nada no texto situa a pausa no
+  dia ("parados por uma hora e meia"), o horário é descartado e fica só a duração: um começo inventado na entrada do
+  turno descontaria almoço ou janta indevidos. Com começo e duração escritos, o backend calcula o fim.
+  "Cerca de 2 horas" vira estimativa (`tempoIncerto`), que a pessoa confere.
 - **Limites:** 20 análises por minuto por usuário; limite diário próprio por usuário (`OPENAI_USER_DAILY_CALLS`, contado
   à parte das adequações); tetos globais de tokens compartilhados com a adequação; 4.000 caracteres por anotação e
   16.000 no total.
@@ -214,11 +216,13 @@ mesmo modelo. O GPT só **extrai** as pausas das anotações; as contas continua
 - **Logs:** `{"evento":"standby_analisado","formato":…,"pausas":…,"tokensEntrada":…}` e
   `{"evento":"standby_analise_falhou","codigo":…,"status":…,"codigoOpenai":…,"param":…}`, sem o texto. No servidor:
   `docker compose -f docker-compose.prod.yml logs backend | grep standby_`.
-- **Avaliação real:** `cd backend && npm run openai:avaliar-standby -- --confirmar` (17 anotações de teste, uma chamada
+- **Avaliação real:** `cd backend && npm run openai:avaliar-standby -- --confirmar` (20 anotações de teste, uma chamada
   cada, inclusive "queda de energia às 22h57, com restabelecimento às 02h05" e um caso com continuação). Com
   `--comparar`, roda cada caso também com o `json_schema` estrito e mostra acertos e tempo mediano/máximo de cada
   formato. Resultado de 2026-12-01 com `json_schema`: 10/10 casos, de 5,6 a 14 s por chamada.
-  As instruções de 2026-12-16 (fim deduzido e fim do turno) ainda não foram avaliadas com a IA real.
+  Resultado de 2026-12-16, com as instruções de fim deduzido e `json_object`: 15/17, tempo mediano de 1,9 s e máximo
+  de 4,3 s. Os dois divergentes tinham só a duração no texto e vieram com horário inventado a partir da entrada do
+  turno; a correção e os três casos novos ainda não foram avaliados com a IA real.
 
 ## Arquivos
 
