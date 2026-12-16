@@ -507,6 +507,7 @@ function ManagerRdoEditor({ report }: { report: ReportSummary }) {
     enabled: report.reportType === 'RDO' && !serviceReportMode && !manualReport && !readOnly,
     disabled: isSaving,
     reviewer: canReview,
+    submitLabel: 'salvar',
     onApply: fields => setForm(current => ({ ...current, ...fields }))
   });
 
@@ -965,7 +966,7 @@ function ManagerRdoEditor({ report }: { report: ReportSummary }) {
     <form className="rdo-form-stage rdo-edit-form" noValidate onSubmit={handleSubmit} aria-busy={isSaving}>
       {readOnly ? <Alert tone="warning">{TEXT.signedLocked}</Alert> : null}
 
-      {standbyReview.review}
+      {standbyReview.overlays}
 
       <Card className="rdo-form-card rdo-form-card--identification" title={TEXT.generalInfo}>
         <div className="rdo-field-grid rdo-field-grid--identification rdo-edit-general-grid">
@@ -1338,6 +1339,7 @@ function ManagerRdoEditor({ report }: { report: ReportSummary }) {
               onChange={event => setField('dailyDescription', event.target.value)}
             />
             <AdequarAnotacaoButton valor={form.dailyDescription} campo="Atividades do dia" disabled={readOnly} onAplicar={texto => setField('dailyDescription', texto)} />
+            {standbyReview.notice}
           </div>
         </Card>
 

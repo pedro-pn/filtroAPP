@@ -16,8 +16,8 @@ const jornada = { diurna: { entrada: '07:00', saida: '19:00', intervalo: '01:00'
 const quedaDeEnergia = 'Houve uma queda de energia elétrica às 22h57, com restabelecimento às 02h05;';
 
 function pausa(patch = {}) {
-  return { fonte: 0, trecho: '', inicio: null, fim: null, duracaoMinutos: null, diaInteiro: false,
-    resumoDoTotal: false, tempoIncerto: false, continuacao: false, responsabilidade: 'indefinida', ...patch };
+  return { fonte: 0, trecho: '', inicio: null, fim: null, fimOrigem: null, duracaoMinutos: null, diaInteiro: false,
+    resumoDoTotal: false, tempoIncerto: false, continuacao: false, responsabilidade: 'cliente', ...patch };
 }
 function respostaFalsa(pausas, extra = {}) {
   return { status: 'completed', model: 'gpt-6-luna', output_text: JSON.stringify({ pausas }),
@@ -59,10 +59,11 @@ test.beforeEach(() => {
 
 test('queda de energia com restabelecimento: chamada em JSON simples, anotações só no input', async () => {
   const openai = openaiFalso(() => respostaFalsa([pausa({
-    trecho: 'Houve uma queda de energia elétrica às 22h57, com restabelecimento às 02h05', inicio: '22:57', fim: '02:05', responsabilidade: 'cliente'
+    trecho: 'Houve uma queda de energia elétrica às 22h57, com restabelecimento às 02h05', inicio: '22:57', fim: '02:05', fimOrigem: 'escrito', responsabilidade: 'cliente'
   })]));
   const r = await analisarStandby({ fontes: [{ indice: 0, nome: 'Atividades do dia', texto: quedaDeEnergia }], jornada }, { usuarioId: 'u1', openai });
-  assert.deepEqual(r.pausas, [pausa({ trecho: 'Houve uma queda de energia elétrica às 22h57, com restabelecimento às 02h05', inicio: '22:57', fim: '02:05', responsabilidade: 'cliente' })]);
+  assert.deepEqual(r.pausas, [pausa({ trecho: 'Houve uma queda de energia elétrica às 22h57, com restabelecimento às 02h05', inicio: '22:57', fim: '02:05',
+    inicioOrigem: 'escrito', fimOrigem: 'escrito', responsabilidade: 'cliente' })]);
   const [p] = openai.chamadas;
   assert.equal(p.store, false);
   assert.equal(p.instructions, INSTRUCOES_STANDBY);
@@ -159,41 +160,83 @@ test('teto de orçamento, resposta incompleta ou inválida viram erro padronizad
   await assert.rejects(analisarStandby(entrada('d'), { openai: openaiFalso(() => { throw new Error('boom'); }) }), e => e.status === 502 && !/boom/.test(e.message));
 });
 
-test('normalização: fonte inexistente é descartada; trecho fora da anotação ou horário inválido exigem conferência', () => {
+test('instruções: fim deduzido, parada até o fim do turno, hipótese fora e cliente como responsabilidade padrão', () => {
+  assert.match(INSTRUCOES_STANDBY, /"fim_do_turno"/);
+  assert.match(INSTRUCOES_STANDBY, /outra atividade da equipe/);
+  assert.match(INSTRUCOES_STANDBY, /em caso de novo alarme/);
+  assert.match(INSTRUCOES_STANDBY, /"nossa_conta" SOMENTE quando a causa for problema com equipamento[\s\S]*acidente\/incidente com a nossa equipe/);
+  assert.doesNotMatch(INSTRUCOES_STANDBY, /indefinida/);
+});
+
+test('normalização: pausa sem apoio na anotação é descartada; horário inválido mantém o que for aproveitável', () => {
   const fontes = [{ indice: 0, texto: 'Equipe parada das 8h às 10h aguardando PT. Choveu forte, paramos por 1 hora.' }, { indice: 3, texto: 'Bomba travou.' }];
   const r = normalizarPausas({ pausas: [
     pausa({ fonte: 7, trecho: 'inexistente', duracaoMinutos: 60 }),
-    pausa({ trecho: 'equipe parada das 8h as 10h aguardando PT', inicio: '8:00', fim: '10:00', responsabilidade: 'cliente' }),
+    pausa({ trecho: 'equipe parada das 8h as 10h aguardando PT', inicio: '8:00', fim: '10:00', fimOrigem: 'escrito' }),
     pausa({ trecho: 'Choveu forte, paramos por 1 hora', duracaoMinutos: 60, responsabilidade: 'qualquer' }),
     pausa({ fonte: 3, trecho: 'Parada inventada de 3 horas', duracaoMinutos: 180, responsabilidade: 'nossa_conta' }),
     pausa({ trecho: 'Equipe parada das 8h', inicio: '08:00', fim: '25:00' }),
     pausa({ trecho: 'paramos por 1 hora', duracaoMinutos: 2000 })
   ] }, fontes);
-  assert.equal(r.length, 5);
-  assert.deepEqual([r[0].inicio, r[0].fim, r[0].tempoIncerto, r[0].responsabilidade], ['08:00', '10:00', false, 'cliente']);
-  assert.deepEqual([r[1].duracaoMinutos, r[1].tempoIncerto, r[1].responsabilidade], [60, false, 'indefinida']);
-  assert.equal(r[2].tempoIncerto, true); // trecho não existe na anotação
-  assert.deepEqual([r[3].inicio, r[3].fim, r[3].tempoIncerto], [null, null, true]); // horário inválido
-  assert.deepEqual([r[4].duracaoMinutos, r[4].tempoIncerto], [null, false]);
+  assert.equal(r.length, 4); // a fonte 7 não existe e a "parada inventada" não está na anotação
+  assert.deepEqual([r[0].inicio, r[0].fim, r[0].inicioOrigem, r[0].fimOrigem, r[0].responsabilidade], ['08:00', '10:00', 'escrito', 'escrito', 'cliente']);
+  assert.deepEqual([r[1].duracaoMinutos, r[1].responsabilidade], [60, 'cliente']); // sem causa clara, cliente
+  assert.deepEqual([r[2].inicio, r[2].fim, r[2].fimOrigem], ['08:00', null, null]); // o começo não se perde
+  assert.equal(r[3].duracaoMinutos, null);
   assert.deepEqual(normalizarPausas(null, fontes), []);
 });
 
-test('continuação: vale só sem tempo próprio, com trecho literal e depois de outra pausa', () => {
+test('linha do tempo: fim deduzido por outro horário, parada até o fim do turno e trecho que junta duas frases', () => {
+  // Mesma estrutura de um RDO real (horários e valores fictícios): as retomadas não estão escritas.
+  const texto = '*Às 21h15, a atividade foi paralisada devido à detecção de gás H₂S no interior do tanque. A equipe foi retirada da frente de trabalho;\n'
+    + '*Às 23h05, o bombeiro compareceu ao local e realizou novas medições. Em caso de novo alarme, a atividade deverá ser interrompida;\n'
+    + '*Às 03h20, a atividade foi paralisada devido aos ventos e às descargas atmosféricas;\n'
+    + '*Às 05h10, a atividade permaneceu suspensa devido à chuva intensa.';
+  const r = normalizarPausas({ pausas: [
+    pausa({ trecho: 'Às 21h15, a atividade foi paralisada devido à detecção de gás H2S no interior do tanque', inicio: '21:15', fim: '23:05', fimOrigem: 'deduzido' }),
+    pausa({ trecho: 'Às 03h20, a atividade foi paralisada devido aos ventos e às descargas atmosféricas Às 05h10, permaneceu suspensa', inicio: '03:20', fim: '05:10', fimOrigem: 'fim_do_turno' }),
+    pausa({ trecho: 'Às 05h10, a atividade permaneceu suspensa devido à chuva intensa', inicio: '05:10', continuacao: true })
+  ] }, [{ indice: 0, texto }]);
+  assert.deepEqual([r[0].inicio, r[0].fim, r[0].inicioOrigem, r[0].fimOrigem], ['21:15', '23:05', 'escrito', 'deduzido']);
+  // A saída do turno é calculada no frontend: aqui vai só a origem.
+  assert.deepEqual([r[1].inicio, r[1].fim, r[1].fimOrigem], ['03:20', null, 'fim_do_turno']);
+  assert.equal(r[1].trecho, '*Às 03h20, a atividade foi paralisada devido aos ventos e às descargas atmosféricas');
+  assert.deepEqual([r[2].continuacao, r[2].inicio, r[2].fim], [true, null, null]);
+});
+
+test('horário que não está na anotação vale, marcado como deduzido; formas escritas são reconhecidas', () => {
+  const origem = (texto, inicio, fim) => {
+    const [p] = normalizarPausas({ pausas: [pausa({ trecho: texto, inicio, fim, fimOrigem: 'escrito' })] }, [{ indice: 0, texto }]);
+    return [p.inicioOrigem, p.fimOrigem];
+  };
+  assert.deepEqual(origem('Parados entre 8 e 10 aguardando PT', '08:00', '10:00'), ['escrito', 'escrito']);
+  assert.deepEqual(origem('Parados das 8 horas às 9 e meia', '08:00', '09:30'), ['escrito', 'escrito']);
+  assert.deepEqual(origem('Parados do meio-dia às 13:15', '12:00', '13:15'), ['escrito', 'escrito']);
+  assert.deepEqual(origem('Parados da meia-noite às 1h40', '00:00', '01:40'), ['escrito', 'escrito']);
+  assert.deepEqual(origem('Aguardando liberação da área até 10h30', '07:00', '10:30'), ['deduzido', 'escrito']);
+  assert.deepEqual(origem('Paramos às 14h por 2 horas', '14:00', '16:00'), ['escrito', 'deduzido']);
+});
+
+test('tempo aproximado mantém o valor citado', () => {
+  const texto = 'Equipe aguardando liberação por cerca de 2 horas.';
+  const [p] = normalizarPausas({ pausas: [pausa({ trecho: texto, duracaoMinutos: 120, tempoIncerto: true })] }, [{ indice: 0, texto }]);
+  assert.deepEqual([p.duracaoMinutos, p.tempoIncerto], [120, true]);
+});
+
+test('continuação: vale só sem tempo próprio e depois de outra pausa', () => {
   const texto = 'Às 14h10 houve queda de energia, com restabelecimento às 15h40; foi identificado vazamento de vapor; '
     + 'as atividades foram paralisadas preventivamente; a equipe permaneceu aguardando a normalização.';
   const r = normalizarPausas({ pausas: [
     pausa({ trecho: 'as atividades foram paralisadas preventivamente', continuacao: true }),
-    pausa({ fonte: '0', trecho: 'Às 14h10 houve queda de energia, com restabelecimento às 15h40', inicio: '14:10', fim: '15:40', responsabilidade: 'cliente' }),
+    pausa({ fonte: '0', trecho: 'Às 14h10 houve queda de energia, com restabelecimento às 15h40', inicio: '14:10', fim: '15:40' }),
     pausa({ trecho: 'as atividades foram paralisadas preventivamente', continuacao: true, tempoIncerto: true, inicio: 'null', fim: '' }),
     pausa({ trecho: 'a equipe permaneceu aguardando a normalização', continuacao: true, duracaoMinutos: '30' }),
-    pausa({ trecho: 'a equipe ficou parada esperando o técnico', continuacao: true })
+    pausa({ trecho: 'o técnico demorou', continuacao: true })
   ] }, [{ indice: 0, texto }]);
-  assert.deepEqual(r.map(p => p.continuacao), [false, false, true, false, false]);
-  assert.equal(r[0].tempoIncerto, false); // sem pausa anterior: pausa comum, sem tempo (o frontend pede o total)
+  assert.deepEqual(r.map(p => p.continuacao), [false, false, true, false]);
   assert.equal(r[1].fonte, 0);
   assert.deepEqual([r[2].inicio, r[2].fim, r[2].tempoIncerto], [null, null, false]);
-  assert.deepEqual([r[3].duracaoMinutos, r[3].tempoIncerto], [30, false]); // duração própria: pausa nova
-  assert.equal(r[4].tempoIncerto, true); // trecho que não está na anotação nunca vira continuação
+  assert.equal(r[3].duracaoMinutos, 30); // duração própria: pausa nova
 });
 
 test('logs registram só métricas, nunca o texto das anotações', async () => {

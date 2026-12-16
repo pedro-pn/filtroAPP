@@ -1,0 +1,333 @@
+/* Aviso de parada abaixo de Atividades do dia. */
+.standby-notice {
+  min-width: 0;
+}
+
+.standby-notice:not(:empty) {
+  margin-block-start: var(--space-3);
+}
+
+.standby-notice p {
+  margin: 0;
+}
+
+/* Ícone, texto e ação na mesma linha também no celular. */
+.standby-notice .fv-alert {
+  flex-wrap: nowrap;
+}
+
+.standby-registered {
+  align-items: center;
+  padding-block: var(--space-2);
+}
+
+.standby-registered .fv-alert__description {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: var(--space-3);
+}
+
+.standby-notice__status {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+
+.standby-notice__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-block-start: var(--space-3);
+}
+
+.standby-notice__times {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 160px));
+  gap: var(--space-3);
+  margin-block-start: var(--space-3);
+}
+
+.standby-notice__times .field-group,
+.standby-pause__edit .field-group {
+  margin: 0;
+}
+
+/* Balão: some quando o aviso aparece na tela. Fica acima da barra inferior do celular e abaixo dos diálogos. */
+.standby-balloon {
+  position: fixed;
+  z-index: var(--z-bottombar);
+  inset-block-end: var(--space-6);
+  inset-inline-start: 50%;
+  display: flex;
+  width: max-content;
+  max-width: calc(100vw - var(--space-8));
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  border: var(--border-width) solid var(--warning-line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-e3);
+  color: var(--ink);
+  font-size: var(--text-base);
+  line-height: var(--leading-base);
+  transform: translateX(-50%);
+}
+
+@media (max-width: 767.98px) {
+  .standby-balloon {
+    inset-block-end: calc(var(--bottombar-h) + var(--space-4) + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* Diálogo curto, centralizado também no celular: fica claro que é uma pergunta sobre o relatório. */
+.standby-dialog {
+  max-height: min(85dvh, calc(100dvh - var(--space-6)));
+}
+
+.standby-dialog :is(.fv-modal__header, .fv-modal__footer) {
+  padding-block: var(--space-3);
+}
+
+.standby-dialog .fv-modal__title {
+  font-size: var(--text-md);
+  line-height: var(--leading-md);
+}
+
+.standby-dialog .fv-modal__body {
+  padding: var(--space-3) var(--space-4);
+}
+
+.standby-dialog__content {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-3);
+  font-size: var(--text-base);
+  line-height: var(--leading-base);
+}
+
+.standby-dialog p {
+  margin: 0;
+}
+
+.standby-dialog .standby-dialog__lead {
+  font-size: var(--text-base);
+  font-weight: var(--font-semibold);
+  line-height: var(--leading-base);
+}
+
+.standby-dialog .standby-dialog__note {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+
+.standby-dialog__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.standby-dialog__actions {
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.standby-dialog__actions > button {
+  --fv-button-padding: var(--space-2);
+
+  white-space: normal;
+}
+
+.standby-pause {
+  min-width: 0;
+  padding-block: var(--space-3) var(--space-1);
+  border-block-start: var(--border-width) solid var(--line);
+}
+
+.standby-pause:first-child {
+  padding-block-start: 0;
+  border-block-start: 0;
+}
+
+.standby-pause[data-off] :is(.standby-pause__row > strong, .standby-pause__time, .standby-pause__text, .fv-badge) {
+  opacity: 0.5;
+}
+
+.standby-pause__row {
+  display: flex;
+  min-height: 28px;
+  align-items: center;
+  gap: var(--space-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.standby-pause__row > strong {
+  font-size: var(--text-md);
+  font-weight: var(--font-semibold);
+}
+
+.standby-pause__time {
+  flex: 1 1 auto;
+  color: var(--muted);
+}
+
+/* O texto pode ser longo: três linhas bastam para reconhecer a parada, e ele continua inteiro na anotação. */
+.standby-pause__text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow-wrap: anywhere;
+}
+
+.standby-pause__meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+
+.standby-pause__meta > button {
+  margin-inline-start: auto;
+}
+
+.standby-pause__edit {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin-block: var(--space-1) var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+}
+
+.standby-pause__edit > :not(.field-group) {
+  grid-column: 1 / -1;
+}
+
+.standby-pause__edit > p {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+
+.standby-dialog p[role='alert'] {
+  color: var(--danger);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+
+.standby-question {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.standby-question legend {
+  margin-block-end: var(--space-2);
+  padding: 0;
+  font-weight: var(--font-semibold);
+}
+
+.standby-question__options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.standby-question__options > label {
+  position: relative;
+  display: grid;
+  cursor: pointer;
+}
+
+.standby-question__options input[type='radio'] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  cursor: pointer;
+  opacity: 0;
+}
+
+.standby-question__options span {
+  display: grid;
+  min-height: 44px;
+  padding-inline: var(--space-2);
+  border: var(--border-width) solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  font-weight: var(--font-medium);
+  place-items: center;
+  text-align: center;
+}
+
+/* Os tokens de seleção só existem no tema escuro; no claro, vale o fundo suave da marca. */
+.standby-question__options input:checked + span {
+  border-color: var(--selected-control-line, var(--brand));
+  background: var(--selected-control-bg, var(--brand-soft));
+  color: var(--selected-control-ink, var(--brand-text));
+}
+
+.standby-question__options input:focus-visible + span {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.standby-question[data-invalid] .standby-question__options span {
+  border-color: var(--danger);
+}
+
+.standby-question > p {
+  margin-block-start: var(--space-1);
+}
+
+.standby-totals {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding-block-start: var(--space-3);
+  border-block-start: var(--border-width) solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+
+.standby-totals > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  color: var(--muted);
+}
+
+.standby-totals dd {
+  margin: 0;
+  white-space: nowrap;
+}
+
+.standby-totals > .standby-totals__sum {
+  align-items: baseline;
+  color: var(--ink);
+  font-weight: var(--font-semibold);
+}
+
+.standby-totals__sum > dd {
+  font-size: var(--text-xl);
+  font-weight: var(--font-semibold);
+  line-height: var(--leading-xl);
+}
+
+@media (max-width: 767.98px) {
+  .fv-modal-backdrop.standby-backdrop {
+    align-items: center;
+    padding: var(--space-3);
+  }
+}

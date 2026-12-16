@@ -2,13 +2,12 @@
 
 For standby suggestions, start Vite locally and open its origin in a Playwright CLI session.
 Run `playwright-cli run-code --filename frontend/test/browser/rdo-standby-suggestion.js`
-from the repository root. All API requests are simulated. It covers live detection, cancelling,
-ignoring and rediscovering the suggestion in a pending review, editing the proposed duration
-and reason, applying during submission/approval, legacy service observations, unclear durations,
-and 390 px layout. It also covers the client/internal responsibility question (auto-detected internal pause, mandatory choice and split), and "entre as 10h e 13h", full/partial/no meal overlap, the explicit
-5h total, zero standby when the period was only a meal, and preserving the accepted discount
-when the reviewer reopens the report. Screenshots are saved under
-`output/playwright/standby-review-*.png` and `output/playwright/standby-break-*.png`.
+from the repository root. All API requests are simulated. It covers the notice below the annotation,
+cancelling, the collaborator dismissing and the reviewer finding the suggestion again, the balloon,
+fixing a time before approval, legacy service observations, submitting a pause without a time,
+typing the time in the form, automatic lunch discount, the explicit 5h total, a pause that is only
+lunch, and client/internal pauses in the same annotation. Screenshots are saved under
+`output/playwright/standby-dialog-*.png`.
 Calculation and false-positive regressions are in `frontend/test/rdo-standby-suggestion.test.mjs`.
 
 For the app update notice, build the frontend and start `npm run preview -- --port 4187`.
