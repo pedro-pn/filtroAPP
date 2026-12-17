@@ -74,7 +74,7 @@ test('leitura de usuário: campos mínimos no relatório; login, troca de senha 
       assert.deepEqual(detail.data.createdBy, { id: author.id, name: author.name });
       assert.equal(Object.hasOwn(detail.data, 'reviewedBy'), false);
     } else for (const [person, expected] of [[detail.data.createdBy, author], [detail.data.reviewedBy, manager]]) {
-      assert.deepEqual(Object.keys(person).sort(), ['collaborator', 'email', 'id', 'name', 'role']);
+      assert.deepEqual(Object.keys(person).sort(), ['collaborator', 'id', 'name']);
       assert.equal(person.name, expected.name);
     }
     const list = await request(`/rdo/reports?projectId=${project.id}&summary=true`, { as });

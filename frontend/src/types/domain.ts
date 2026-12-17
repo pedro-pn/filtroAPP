@@ -125,7 +125,7 @@ export interface Project {
   authorizedUsers?: Array<{
     projectId?: string;
     userId: string;
-    user?: InternalUserSummary;
+    user?: { id: string; name: string };
   }>;
   efetivoMissionPlans?: Array<{ allocations: Array<{ collaboratorId: string }> }>;
   reportSequences?: ProjectReportSequence[];

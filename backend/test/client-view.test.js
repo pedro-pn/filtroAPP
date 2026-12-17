@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { clientProjectView, clientReportView, reportSignatureView, reportViewForRole } from '../src/lib/reports/client-view.js';
+import { clientProjectView, clientReportView, reportSignatureView } from '../src/lib/reports/client-view.js';
 
 const report = {
   id: 'r1', projectId: 'p1', reportType: 'RDO', sequenceNumber: 7, status: 'SIGNED', reportDate: '2026-12-01', updatedAt: 'u', clientReleasedAt: 'u',
-  campoNovo: 'interno', pendingDerivedTypes: ['x'], _count: { pdfAttachments: 2 },
+  campoNovo: 'interno', reviewNotes: 'interno', pendingDerivedTypes: ['x'], _count: { pdfAttachments: 2 },
   project: { id: 'p1', code: 'C1', name: 'Projeto', clientSigners: [{ email: 'a@example.com' }], campoNovo: 'interno', operator: { name: 'Líder' } },
   createdBy: { id: 'u1', name: 'Autor', email: 'autor@example.com', role: 'COLLABORATOR', collaborator: { id: 'c9', name: 'Autor do cadastro', campoNovo: 'interno' } },
   collaborators: [{ collaboratorId: 'c1', roleNameSnapshot: 'x', collaborator: { id: 'c1', name: 'Pessoa', code: '1', campoNovo: 'interno' } }],
@@ -45,11 +45,6 @@ test('o cliente recebe o que o portal mostra e nada que não esteja na lista', (
   // A tela compara as duas datas para dizer que a liberação foi individual.
   assert.equal(view.clientReleasedAt, view.updatedAt);
   assert.equal(report.specialConditions.internalStandby, true, 'o original não muda');
-});
-
-test('só o perfil CLIENT recebe a visão reduzida', () => {
-  for (const role of ['MANAGER', 'COORDINATOR', 'COLLABORATOR']) assert.equal(reportViewForRole(role, report), report);
-  assert.notEqual(reportViewForRole('CLIENT', report), report);
 });
 
 test('campos ausentes ou nulos não quebram a visão', () => {
