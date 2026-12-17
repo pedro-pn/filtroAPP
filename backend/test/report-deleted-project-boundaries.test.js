@@ -5,6 +5,7 @@ import test from 'node:test';
 import { Prisma, ReportStatus, ReportType } from '@prisma/client';
 
 import app from '../src/app.js';
+import { collaboratorIdentitySelect } from '../src/lib/collaborators/identity-select.js';
 import prisma from '../src/lib/prisma.js';
 import {
   assertUniqueReportDate,
@@ -434,11 +435,12 @@ test('GET /reports inclui o total de PDFs sem carregar os anexos, nas listas com
       assert.equal(args.select.project.select.name, true);
       assert.equal(args.select.services.select.attachments, undefined);
       assert.equal(args.select.versions, undefined);
-      assert.equal(args.select.collaborators.select.collaborator.omit.signatureImage, true);
-      assert.equal(args.select.collaborators.select.collaborator.include.jobRole, true);
+      assert.deepEqual(args.select.collaborators.select.collaborator, { select: collaboratorIdentitySelect });
       assert.equal(args.select.collaborators.select.roleNameSnapshot, true);
     } else {
-      assert.equal(args.include.collaborators.include.collaborator.omit, undefined);
+      assert.deepEqual(args.include.collaborators.include.collaborator, { select: collaboratorIdentitySelect });
+      // A do líder vai no PDF.
+      assert.equal(args.include.project.include.operator.select.signatureImage, true);
     }
     return [activeReport({ id: 'report-summary', _count: { pdfAttachments: 2 }, specialConditions: {
       __leaderSnapshot: { name: 'Responsável', signatureImage: 'data:image/png;base64,' + 'A'.repeat(200_000) },

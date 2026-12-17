@@ -9,7 +9,9 @@ import { normalizeCnpj } from '../../lib/cnpj.js';
 import { clientSignersForReport, invalidateUnsignedInternalSignatureRound, signatureEvidenceFromRequest } from '../../lib/internal-report-signatures.js';
 import { ModuleRoleCodes } from '../../lib/module-roles.js';
 import prisma from '../../lib/prisma.js';
+import { collaboratorIdentitySelect } from '../../lib/collaborators/identity-select.js';
 import { requireVisibleCollaborators } from '../../lib/collaborators/workforce-policy.js';
+import { clientProjectView } from '../../lib/reports/client-view.js';
 import { clearPendingProjectLegacyExternalSignatureState, shouldProvisionProjectClientAccounts } from '../../lib/project-visibility.js';
 import { clearProjectDerivedCaches } from '../../lib/resource-list-cache.js';
 import { commercialProposalReference, commercialProposalSyncData } from '../../lib/projects/commercial-proposal-sync-state.js';
@@ -254,7 +256,7 @@ async function invalidateProjectInternalSignatureRounds(tx, projectId, {
 
 export const projectListInclude = {
   plannedServices: { select: { id: true, scopeName: true, contributionKey: true }, orderBy: [{ order: 'asc' }, { createdAt: 'asc' }] },
-  operator: { include: { jobRole: true } },
+  operator: { select: collaboratorIdentitySelect },
   defaultReportResponsibleUser: { select: { id: true, name: true } },
   authorizedUsers: {
     include: {
@@ -268,7 +270,7 @@ export const projectListInclude = {
           accountType: true,
           isActive: true,
           collaboratorId: true,
-          collaborator: { include: { jobRole: true } },
+          collaborator: { select: collaboratorIdentitySelect },
           moduleRoles: true
         }
       }
@@ -316,7 +318,7 @@ defineRoute(router, opsRoute('GET /', { tag: 'cadastros-rdo', summary: 'Projetos
     include: projectListInclude,
     orderBy: { name: 'asc' }
   });
-  res.json(items.map(projectWithCurrentRoles));
+  res.json(items.map(req.auth.user.role === 'CLIENT' ? clientProjectView : projectWithCurrentRoles));
 }));
 
 defineRoute(router, opsRoute('POST /', { tag: 'cadastros-rdo', summary: 'Projetos: Criar projeto', body: schema, responses: { 201: jsonResponseSchema }, errors: [400, 401, 403] }), requireAuth, requireRdoAccess, requireManager, asyncHandler(async (req, res) => {
@@ -340,7 +342,7 @@ defineRoute(router, opsRoute('POST /', { tag: 'cadastros-rdo', summary: 'Projeto
         }
       },
       include: {
-        operator: { include: { jobRole: true } },
+        operator: { select: collaboratorIdentitySelect },
         defaultReportResponsibleUser: { select: { id: true, name: true } },
         authorizedUsers: {
           include: {
@@ -354,7 +356,7 @@ defineRoute(router, opsRoute('POST /', { tag: 'cadastros-rdo', summary: 'Projeto
                 accountType: true,
                 isActive: true,
                 collaboratorId: true,
-                collaborator: { include: { jobRole: true } },
+                collaborator: { select: collaboratorIdentitySelect },
                 moduleRoles: true
               }
             }
@@ -505,7 +507,7 @@ defineRoute(router, opsRoute('PUT /:id', { tag: 'cadastros-rdo', summary: 'Proje
       where: { id: req.params.id },
       data: projectUpdateData,
       include: {
-        operator: { include: { jobRole: true } },
+        operator: { select: collaboratorIdentitySelect },
         defaultReportResponsibleUser: { select: { id: true, name: true } },
         authorizedUsers: {
           include: {
@@ -519,7 +521,7 @@ defineRoute(router, opsRoute('PUT /:id', { tag: 'cadastros-rdo', summary: 'Proje
                 accountType: true,
                 isActive: true,
                 collaboratorId: true,
-                collaborator: { include: { jobRole: true } },
+                collaborator: { select: collaboratorIdentitySelect },
                 moduleRoles: true
               }
             }
