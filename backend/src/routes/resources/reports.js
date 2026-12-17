@@ -116,7 +116,7 @@ import { MAX_MANUAL_REPORT_PDF_DATA_URL_LENGTH, decodeManualReportPdfDataUrl, ex
 import { hasManualReportPdf, manualPdfMultipart, manualReportPdfBytes, missingManualPdf, saveManualReportPdf } from '../../lib/reports/manual-pdf-upload.js';
 import { RDO_ACCESS_ROLES, requireAuth, requireModuleRole } from '../../middleware/auth.js';
 import { EFETIVO_ACCESS_ROLES } from '../../lib/efetivo/access.js';
-import { createReportPdfAccessChecker, reportDateFromWhere, reportListSummary, reportListUsesSummarySelect } from '../../lib/reports/report-route-helpers.js';
+import { createReportPdfAccessChecker, reportDateFromWhere, reportListUsesSummarySelect, withoutLeaderSignature } from '../../lib/reports/report-route-helpers.js';
 import { collaboratorCanAccessReportProject, collaboratorHasAuthorizedProjectLink, missionReportTeamQuery } from '../../lib/reports/collaborator-access.js';
 import { canEditMissionReports } from '../../../../shared/modules/mission-report-access.js';
 export { collaboratorCanAccessReportProject } from '../../lib/reports/collaborator-access.js';
@@ -2806,9 +2806,10 @@ async function ensureInternalSignatureRoundAndNotify(report, userId, evidence, o
 
 function reportWithSignatureEmailDelivery(item, signaturePreparation) {
   const delivery = signaturePreparation?.emailDelivery;
-  if (!delivery || delivery.ok !== false) return item;
+  const report = withoutLeaderSignature(item);
+  if (!delivery || delivery.ok !== false) return report;
   return {
-    ...item,
+    ...report,
     signatureEmailDelivery: delivery
   };
 }
@@ -5444,7 +5445,7 @@ defineRoute(router, rdoRoute('GET /', { summary: 'Listar relatórios (paginado q
   }
 
   logSlowOperation('reports.list.query', Date.now() - tGet0, { count: items.length, role: req.auth.user.role });
-  if (useSummarySelect) items = items.map(reportListSummary);
+  items = items.map(withoutLeaderSignature);
   if (req.auth.user.role === 'CLIENT') {
     const needsProjectVisibilityContext = !!(req.query.projectId || req.query.reportType);
     const byId = needsProjectVisibilityContext
@@ -5671,7 +5672,7 @@ defineRoute(router, rdoRoute('PUT /:id/manual-data', { summary: 'Atualizar os da
   if (result.status) return res.status(result.status).json(result.body);
 
   clearProjectDerivedCaches();
-  res.json(result.item);
+  res.json(withoutLeaderSignature(result.item));
 }));
 
 defineRoute(router, rdoRoute('PUT /:id/manual-pdf', { summary: 'Substituir o PDF ou os metadados de um RDO enviado manualmente', bodyContentType: 'multipart/form-data', bodyFiles: { pdf: 'Novo PDF (opcional, até 50 MB)' }, body: z.object({ payload: manualReportPdfReplaceSchema.omit({ pdfDataUrl: true }).describe('Parte JSON com os campos') }), responses: { 200: reportSummarySchema }, errors: [400, 401, 403, 404, 409, 413, 429] }), requireAuth, requireRdoManager, ...expensiveRouteLimit('upload'), manualPdfMultipart, asyncHandler(async (req, res) => {
@@ -6114,7 +6115,7 @@ defineRoute(router, rdoRoute('DELETE /:id/services/:serviceId', { summary: 'Remo
 
   await organizeAndSyncReportUploadAttachments(item);
   clearProjectDerivedCaches();
-  res.json(item);
+  res.json(withoutLeaderSignature(item));
 }));
 
 defineRoute(router, rdoRoute('POST /service-only', { summary: 'Criar relatórios somente de serviço', responses: { 201: z.array(reportSummarySchema) }, errors: [400, 401, 403, 404, 409], body: serviceOnlySchema }), requireAuth, requireRdoAccess, asyncHandler(async (req, res) => {
@@ -6155,7 +6156,7 @@ defineRoute(router, rdoRoute('POST /service-only', { summary: 'Criar relatórios
   }
 
   clearProjectDerivedCaches();
-  res.status(201).json(createdReports);
+  res.status(201).json(createdReports.map(withoutLeaderSignature));
 }));
 
 defineRoute(router, rdoRoute('POST /', { summary: 'Criar um RDO', responses: { 201: reportSummarySchema }, errors: [400, 401, 403, 404, 409], body: schema }), requireAuth, requireRdoAccess, asyncHandler(async (req, res) => {
@@ -6634,7 +6635,7 @@ defineRoute(router, rdoRoute('PATCH /:id/sequence', { summary: 'Alterar a numera
   });
 
   await organizeAndSyncReportUploadAttachments(item);
-  res.json(item);
+  res.json(withoutLeaderSignature(item));
 }));
 
 defineRoute(router, rdoRoute('POST /:id/cancel-edit', { summary: 'Desfazer a própria edição pendente', noBody: 'Ação sobre o relatório do caminho.', responses: { 200: reportSummarySchema }, errors: [401, 403, 404, 409] }), requireAuth, requireRdoAccess, asyncHandler(async (req, res) => {
@@ -6678,7 +6679,7 @@ defineRoute(router, rdoRoute('POST /:id/cancel-edit', { summary: 'Desfazer a pr�
     }
   }
 
-  res.json(item);
+  res.json(withoutLeaderSignature(item));
 }));
 
 defineRoute(router, rdoRoute('POST /:id/discard-edit', { summary: 'Descartar a edição pendente (revisor)', noBody: 'Ação sobre o relatório do caminho.', responses: { 200: reportSummarySchema }, errors: [401, 403, 404, 409] }), requireAuth, requireRdoAccess, asyncHandler(async (req, res) => {
@@ -6713,7 +6714,7 @@ defineRoute(router, rdoRoute('POST /:id/discard-edit', { summary: 'Descartar a e
     }
   }
 
-  res.json(item);
+  res.json(withoutLeaderSignature(item));
 }));
 
 defineRoute(router, rdoRoute('DELETE /:id', { summary: 'Excluir um relatório', noBody: 'Identificado pelo caminho.', responses: { 204: EMPTY }, errors: [401, 403, 404, 409] }), requireAuth, requireRdoAccess, asyncHandler(async (req, res) => {

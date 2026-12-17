@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 
 import asyncHandler from '../../lib/async-handler.js';
+import { collaboratorIdentity } from '../../lib/collaborators/identity-select.js';
 import { listCollaboratorsWithCurrentJobRole } from '../../lib/collaborators/job-role-service.js';
 import { UNIT_SYSTEMKEY_PREFIX, legacyUnitCategory } from '../../lib/equipment-categories.js';
 import { listManometersCompat, listParticleCountersCompat, listRdoEquipments, listUnitsCompat } from '../../lib/equipment-compat.js';
@@ -89,7 +90,8 @@ async function newReportBootstrapData(auth) {
 
   return {
     projects,
-    collaborators,
+    // O cadastro completo fica no painel do gestor (GET /gestor).
+    collaborators: collaborators.map(collaboratorIdentity),
     units,
     manometers,
     counters,
