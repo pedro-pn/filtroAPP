@@ -1179,6 +1179,12 @@ function sendDownloadBuffer(res, { contentType, fileName, buffer }) {
   return res.end(buffer);
 }
 
+// Autor e revisor: o nome exibido nas telas, e o e-mail e o papel que as
+// notificações usam.
+const reportUserSelect = {
+  id: true, name: true, email: true, role: true, collaborator: { select: { id: true, name: true } }
+};
+
 const include = withReportPdfAttachmentCount({
   project: {
     include: {
@@ -1187,16 +1193,8 @@ const include = withReportPdfAttachmentCount({
       efetivoMissionPlans: missionReportTeamQuery
     }
   },
-  createdBy: {
-    include: {
-      collaborator: { include: { jobRole: true } }
-    }
-  },
-  reviewedBy: {
-    include: {
-      collaborator: { include: { jobRole: true } }
-    }
-  },
+  createdBy: { select: reportUserSelect },
+  reviewedBy: { select: reportUserSelect },
   collaborators: { include: { collaborator: { include: { jobRole: true } }, jobRoleSnapshot: true } },
   services: {
     include: {
@@ -2256,8 +2254,7 @@ async function withCurrentServiceLeaderSnapshot(report) {
   const parent = await prisma.report.findUnique({
     where: { id: parentRdoId },
     include: {
-      project: { include: { operator: { include: { jobRole: true } } } },
-      createdBy: { include: { collaborator: true } }
+      project: { include: { operator: { include: { jobRole: true } } } }
     }
   });
   if (!parent) return report;

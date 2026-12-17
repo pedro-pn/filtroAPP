@@ -634,6 +634,7 @@ async function findLoginCandidates(identifier) {
         { email: { equals: rawIdentifier.toLowerCase(), mode: 'insensitive' } }
       ]
     },
+    omit: { passwordHash: false },
     include: { collaborator: { include: { jobRole: true } }, moduleRoles: true }
   });
 
@@ -851,7 +852,7 @@ defineRoute(router, { method: 'post', path: '/2fa/enable/confirm', summary: 'Con
 
 defineRoute(router, { method: 'post', path: '/2fa/disable', summary: 'Desativar o segundo fator (contas onde é opcional)', tags: ['auth'], auth: 'session', body: twoFactorDisableSchema, responses: { 200: twoFactorStatusSchema }, errors: [400, 401, 403, 429] }, requireAuth, twoFactorEnableRateLimit, asyncHandler(async (req, res) => {
   const data = twoFactorDisableSchema.parse(req.body);
-  const user = await prisma.user.findUniqueOrThrow({ where: { id: req.auth.user.id } });
+  const user = await prisma.user.findUniqueOrThrow({ where: { id: req.auth.user.id }, omit: { passwordHash: false } });
   if (twoFactorRequirement(user) === TwoFactorRequirement.REQUIRED) {
     return res.status(403).json({ error: 'A verificação em duas etapas é obrigatória para contas de administrador.' });
   }
@@ -1011,7 +1012,8 @@ defineRoute(router, { method: 'post', path: '/reset-password', summary: 'Definir
 defineRoute(router, { method: 'post', path: '/change-password', summary: 'Trocar a própria senha (encerra as outras sessões)', tags: ['auth'], auth: 'session', body: changePasswordSchema, responses: { 200: okSchema }, errors: [400, 401] }, requireAuth, asyncHandler(async (req, res) => {
   const data = changePasswordSchema.parse(req.body);
   const currentUser = await prisma.user.findUniqueOrThrow({
-    where: { id: req.auth.user.id }
+    where: { id: req.auth.user.id },
+    omit: { passwordHash: false }
   });
   const valid = await verifyPassword(data.currentPassword, currentUser.passwordHash);
   if (!valid) {
