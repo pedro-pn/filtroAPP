@@ -11,7 +11,7 @@ import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { DS_ICONS } from '../../components/ui/ds/icons';
 import { useToast } from '../../components/ui/ToastContext';
 import { PageHeader } from '../../layout/PageHeader';
-import { collectOngoingServices } from '../../utils/ongoingServices';
+import { collectOngoingServices, isReportSignatureLocked, signedSourceNote } from '../../utils/ongoingServices';
 import { matchesSearch, reportSearchParts } from '../../utils/search';
 import { RdoAppShell } from '../RdoAppShell';
 
@@ -98,21 +98,28 @@ export function OngoingServicesPage() {
                       <div className="rdo-ongoing-service__meta">
                         {item.equipment}{item.system ? ` - ${item.system}` : ''} - RDO {item.report.sequenceNumber || '---'}
                       </div>
+                      {isReportSignatureLocked(item.report) ? (
+                        <div className="rdo-ongoing-service__meta">
+                          {signedSourceNote(item.report)} Se não for continuado, peça ao administrador para encerrar a pendência.
+                        </div>
+                      ) : null}
                     </div>
                     <div className="rdo-ongoing-service__actions">
                       <StatusPill status="pending" label="Em andamento" tone="warning" />
-                      <Button
-                        variant="danger"
-                        size="sm"
-                        disabled={reportMutations.deleteService.isPending}
-                        onClick={() => setDeleteTarget({
-                          reportId: item.report.id,
-                          serviceId: item.service.id,
-                          label: serviceTypeLabels[item.serviceType] || item.serviceType
-                        })}
-                      >
-                        Excluir
-                      </Button>
+                      {!isReportSignatureLocked(item.report) ? (
+                        <Button
+                          variant="danger"
+                          size="sm"
+                          disabled={reportMutations.deleteService.isPending}
+                          onClick={() => setDeleteTarget({
+                            reportId: item.report.id,
+                            serviceId: item.service.id,
+                            label: serviceTypeLabels[item.serviceType] || item.serviceType
+                          })}
+                        >
+                          Excluir
+                        </Button>
+                      ) : null}
                     </div>
                   </div>
                 </Card>

@@ -873,3 +873,48 @@ test('editor de RDO somente noturno mostra a marcação e salva ao desmarcar', a
     .poll(() => requests.find((request) => request.path === '/api/rdo/reports/report-1')?.body)
     .toMatchObject({ specialConditions: { somenteNoturno: false } });
 });
+
+test('serviço em andamento de RDO assinado: no lugar de excluir, o administrador encerra a pendência com motivo', async ({ page }) => {
+  const signedRdo = { ...report, id: 'report-0', sequenceNumber: 7, reportDate: '2026-10-01', createdAt: '2026-10-01T12:00:00Z', status: 'SIGNED',
+    services: [{ ...services[0], id: 'service-signed', serviceType: 'limpeza', system: 'SYS-9' }] };
+  const draftRdo = { ...report, id: 'report-2', sequenceNumber: 8, reportDate: '2026-10-01', createdAt: '2026-10-01T13:00:00Z',
+    services: [{ ...services[1], id: 'service-open', serviceType: 'flushing', system: 'SYS-8' }] };
+  const history: Array<Record<string, unknown>> = [signedRdo, draftRdo];
+  await mockApp(page, report, history);
+  const closures: unknown[] = [];
+  await page.route('**/api/rdo/reports/report-0/services/service-signed/closure', async (route) => {
+    closures.push(route.request().postDataJSON());
+    const closure = { reportServiceId: 'service-signed', reason: 'Lançado por engano', closedAt: '2026-10-02T12:00:00Z', closedBy: { id: user.id, name: user.name } };
+    history[0] = { ...signedRdo, services: [{ ...signedRdo.services[0], closure }] };
+    await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(closure) });
+  });
+  await page.goto('/rdo/gestor/relatorio/report-1');
+  const signedItem = page.locator('.ongoing-item-react').filter({ hasText: 'SYS-9' });
+  const openItem = page.locator('.ongoing-item-react').filter({ hasText: 'SYS-8' });
+  await expect(signedItem).toContainText('Lançado no RDO 7, já assinado: não pode ser excluído.');
+  await expect(signedItem.getByRole('button', { name: 'Excluir', exact: true })).toHaveCount(0);
+  await expect(openItem.getByRole('button', { name: 'Excluir', exact: true })).toBeVisible();
+  await expect(openItem.getByRole('button', { name: 'Encerrar pendência' })).toHaveCount(0);
+
+  await signedItem.getByRole('button', { name: 'Encerrar pendência' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Encerrar pendência do serviço?' });
+  await dialog.getByRole('button', { name: 'Encerrar pendência' }).click();
+  await expect(dialog).toContainText('Informe o motivo do encerramento.');
+  expect(closures).toHaveLength(0);
+  await dialog.getByRole('textbox').fill('  Lançado por engano  ');
+  await dialog.getByRole('button', { name: 'Encerrar pendência' }).click();
+  await expect(signedItem).toHaveCount(0);
+  await expect(dialog).toHaveCount(0);
+  await expect(openItem).toHaveCount(1);
+  expect(closures).toEqual([{ reason: 'Lançado por engano' }]);
+});
+
+test('RDO assinado mostra quem encerrou a pendência do serviço, quando e por quê', async ({ page }) => {
+  const closure = { reportServiceId: 'service-0', reason: 'Lançado por engano', closedAt: '2026-10-05T12:00:00Z', closedBy: { id: user.id, name: 'Gestor' } };
+  await mockApp(page, { ...report, status: 'SIGNED', services: [{ ...services[0], closure }, services[1]] });
+  await page.goto('/rdo/gestor/relatorio/report-1');
+  const cards = page.locator('.rdo-report-detail-service');
+  await expect(cards.nth(0)).toContainText('Pendência encerrada');
+  await expect(cards.nth(0)).toContainText('Lançado por engano (Gestor, 05/10/2026)');
+  await expect(cards.nth(1)).not.toContainText('Pendência encerrada');
+});

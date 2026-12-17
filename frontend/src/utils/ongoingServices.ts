@@ -23,6 +23,21 @@ export function isServiceFinalized(service: ReportServiceSummary) {
   return false;
 }
 
+// Sai da lista "em andamento": finalizado em um RDO ou com a pendência encerrada pelo administrador.
+function leavesOngoingList(service: ReportServiceSummary) {
+  return isServiceFinalized(service) || Boolean(service.closure);
+}
+
+// Mesma regra do backend (lib/reports/mutability.js): com assinatura, o RDO não muda mais e o
+// serviço lançado nele não pode ser excluído.
+export function isReportSignatureLocked(report: ReportSummary) {
+  return report.status === 'SIGNED' || Boolean(report.reportSignatures?.some(signature => signature.status === 'SIGNED'));
+}
+
+export function signedSourceNote(report: ReportSummary) {
+  return `Lançado no RDO ${report.sequenceNumber || '---'}, já assinado: não pode ser excluído.`;
+}
+
 export function serviceEquipmentLabel(service: ReportServiceSummary) {
   const extra = service.extraData || {};
   const value = extra['Equipamento(s)'] || extra.Equipamentos || extra.Equipamento || extra['Embarcação'] || extra.Embarcacao || extra['ID da embarcação'] || '';
@@ -191,7 +206,7 @@ export function collectOngoingServices(reports: ReportSummary[], cutoffDate: Dat
     .forEach(report => {
       (report.services || []).forEach(service => {
         const keys = serviceOngoingKeys(report, service);
-        if (isServiceFinalized(service)) {
+        if (leavesOngoingList(service)) {
           for (const [itemKey, item] of items.entries()) {
             if (item.key === service.id || item.key === keys[0] || keys.includes(item.key)) items.delete(itemKey);
           }
@@ -253,7 +268,7 @@ export function collectPendingProjectServices(reports: ReportSummary[]): Pending
         for (const [itemKey, item] of items.entries()) {
           if (sharesServiceContinuity(item.keys, keys)) items.delete(itemKey);
         }
-        if (isServiceFinalized(service)) return;
+        if (leavesOngoingList(service)) return;
         const key = keys[0] || service.id;
         items.set(key, { key, keys, report, startedReport: previous?.startedReport || report, service });
       });
@@ -264,7 +279,13 @@ export function collectPendingProjectServices(reports: ReportSummary[]): Pending
 
 export function pendingProjectServicesForDate(reports: ReportSummary[], reportDate: string, includeLaterDays: boolean) {
   const currentDay = dateInputValue(reportDate);
-  const upToCurrentDay = collectPendingProjectServices(reports.filter(report => currentDay && reportDay(report) <= currentDay));
+  // A pendência encerrada some também ao editar um RDO anterior ao encerramento. Se o serviço foi
+  // continuado depois, as ocorrências posteriores seguem pendentes.
+  const closed = reports.flatMap(report => (report.services || [])
+    .filter(service => service.closure)
+    .map(service => ({ keys: serviceOngoingKeys(report, service), day: reportDay(report) })));
+  const upToCurrentDay = collectPendingProjectServices(reports.filter(report => currentDay && reportDay(report) <= currentDay))
+    .filter(item => !closed.some(closure => reportDay(item.report) <= closure.day && sharesServiceContinuity(closure.keys, item.keys)));
   if (!includeLaterDays) return upToCurrentDay;
 
   // Preserva o estado pendente na data editada mesmo que tenha sido finalizado depois.

@@ -17,7 +17,7 @@ import { roleHomePath } from '../auth/rolePath';
 import type { UploadedFile } from '../api/uploads';
 import { ManualReportOperationalFields, type ManualReportOperationalFieldsValue } from '../components/reports/ManualReportOperationalFields';
 import { DdsCustomThemeReviewAlert } from '../components/reports/DdsCustomThemeReviewAlert';
-import { useConfirmDialog } from '../components/ui/useConfirmDialog';
+import { PendingServiceManagerAction } from '../components/reports/PendingServiceManagerAction';
 import { PhotoCaptureNovelty } from '../components/reports/PhotoCaptureNovelty';
 import { ReportDdsSummarySection } from '../components/reports/ReportDdsSummarySection';
 import { ReportSafetyRefusalSummarySection } from '../components/reports/ReportSafetyRefusalSummarySection';
@@ -73,7 +73,7 @@ import { isReportManuallyReleased } from '../utils/reportClientRelease';
 import { buildReportServicePayload, normalizeServiceType } from '../utils/reportServicePayload';
 import { cleaningSystemQuantity, requiresSystemType, systemTypeValue } from '../utils/cleaningMeasurement';
 import { isPressureHoseUnits, pressureHoseQuantity } from '../utils/pressureHoseMeasurement';
-import { buildContinuedServiceData, formServiceOngoingKeys, isPendingServiceFromLaterDay, pendingProjectServicesForDate, serviceEquipmentLabel } from '../utils/ongoingServices';
+import { buildContinuedServiceData, formServiceOngoingKeys, isPendingServiceFromLaterDay, isReportSignatureLocked, pendingProjectServicesForDate, serviceEquipmentLabel, signedSourceNote } from '../utils/ongoingServices';
 import { canReviewRdoReports } from '../../../shared/modules/rdo-permissions.js';
 import { isNightOnlyRdo, RDO_NIGHT_ONLY_KEY } from '../../../shared/modules/rdo-night-only.js';
 import { canEditMissionReports } from '../../../shared/modules/mission-report-access.js';
@@ -471,7 +471,6 @@ function ManagerRdoEditor({ report }: { report: ReportSummary }) {
   const reportBackState = pageScrollRestoreStateFromNavigation(location.state);
   const bootstrapQuery = useReportDetailBootstrap(report.id);
   const reportMutations = useReportMutations();
-  const { confirm, confirmDialog } = useConfirmDialog();
   const showToast = useToast();
   const [form, setForm] = useState<RdoFormState>(() => reportToForm(report));
   const loadedFormRef = useRef(JSON.stringify(form));
@@ -699,23 +698,6 @@ function ManagerRdoEditor({ report }: { report: ReportSummary }) {
 
   function continueService(service: NonNullable<ReportSummary['services']>[number], ongoingKey: string) {
     addService(normalizeServiceType(service.serviceType || ''), buildContinuedServiceData(service, ongoingKey, legacyServiceData(service)));
-  }
-
-  async function handleDeletePendingService(sourceReport: ReportSummary, service: NonNullable<ReportSummary['services']>[number]) {
-    if (user?.role !== 'MANAGER') return;
-    const confirmed = await confirm({
-      title: 'Excluir serviço em andamento?',
-      description: 'O serviço é removido do RDO de origem e deixa de aparecer como pendente para todos os usuários do projeto.',
-      highlight: `${serviceTypeLabels[normalizeServiceType(service.serviceType || '')] || service.serviceType} · RDO ${sourceReport.sequenceNumber || '---'}`,
-      confirmLabel: 'Excluir serviço'
-    });
-    if (!confirmed) return;
-    try {
-      await reportMutations.deleteService.mutateAsync({ reportId: sourceReport.id, serviceId: service.id });
-      showToast('Serviço excluído.', 'success');
-    } catch (error) {
-      showToast(error instanceof Error ? error.message : 'Não foi possível excluir o serviço.', 'error');
-    }
   }
 
   function updateService(id: string, data: Partial<RdoServiceForm>) {
@@ -1114,12 +1096,11 @@ function ManagerRdoEditor({ report }: { report: ReportSummary }) {
                     <strong>{serviceTypeLabels[type] || type}</strong>
                     <p>{equipment}{system ? ` · ${system}` : ''} · RDO {sourceReport.sequenceNumber || '---'}</p>
                     {startedLater ? <p className="ongoing-future-note">Iniciado em dia posterior: {formatDateOnlyPtBr(startedReport.reportDate)} (RDO {startedReport.sequenceNumber || '---'}).</p> : null}
+                    {user?.role === 'MANAGER' && isReportSignatureLocked(sourceReport) ? <p className="ongoing-future-note">{signedSourceNote(sourceReport)}</p> : null}
                   </div>
                   <div className="admin-card-actions">
                     <Button variant="secondary" size="sm" type="button" onClick={() => continueService(service, key)}>Continuar</Button>
-                    {user?.role === 'MANAGER' ? <Button variant="danger" size="sm" type="button"
-                      disabled={reportMutations.deleteService.isPending}
-                      onClick={() => void handleDeletePendingService(sourceReport, service)}>Excluir</Button> : null}
+                    {user?.role === 'MANAGER' ? <PendingServiceManagerAction report={sourceReport} service={service} /> : null}
                   </div>
                 </div>
               </article>;
@@ -1477,7 +1458,6 @@ function ManagerRdoEditor({ report }: { report: ReportSummary }) {
       </Modal>
       <PhotoCaptureNovelty user={user} placement="rdo-edit" enabled={!readOnly} />
       <ReportReissueDialog count={reissueOpen ? 1 : 0} submitting={reportMutations.regenerateReports.isPending} onConfirm={() => void handleReissue()} onCancel={() => setReissueOpen(false)} />
-      {confirmDialog}
     </form>
     </UploadTransferProvider>
   );
@@ -1557,6 +1537,10 @@ function ServiceSummaryRow({ service, index }: { service: NonNullable<ReportSumm
 
   const notes = typeof data.notes === 'string' ? data.notes : '';
   if (notes) rows.push({ label: 'Observações', value: notes });
+  if (service.closure) {
+    const closedBy = [service.closure.closedBy?.name, new Date(service.closure.closedAt).toLocaleDateString('pt-BR')].filter(Boolean).join(', ');
+    rows.push({ label: 'Pendência encerrada', value: `${service.closure.reason} (${closedBy})` });
+  }
 
   return (
     <Card className="rdo-report-detail-service" padding="sm" elevation="none">

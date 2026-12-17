@@ -281,7 +281,16 @@ export interface ReportSummary {
     endTime?: string | null;
     finalized?: boolean | null;
     extraData?: Record<string, unknown> | null;
+    // Pendência encerrada pelo administrador (só em RDO já assinado).
+    closure?: ReportServiceClosure | null;
   }>;
+}
+
+export interface ReportServiceClosure {
+  reportServiceId: string;
+  reason: string;
+  closedAt: string;
+  closedBy?: { id: string; name: string } | null;
 }
 
 export interface ReportServiceInput {

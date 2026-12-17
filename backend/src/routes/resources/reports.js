@@ -132,6 +132,9 @@ import { registerReportPublicViewRoutes } from './report-public-view-routes.js';
 import { registerReportRegenerationRoutes } from './report-regeneration-routes.js';
 import { ensureApprovedRdoSignatureRounds } from '../../lib/reports/approved-rdo-signature-backfill.js';
 import { registerReportPdfAttachmentRoutes } from './report-pdf-attachment-routes.js';
+import { registerReportServiceClosureRoutes } from './report-service-closure-routes.js';
+import { assertReportMutable } from '../../lib/reports/mutability.js';
+import { attachServiceClosures, withServiceClosureSelect } from '../../lib/reports/service-closure.js';
 import { createReportPdfAttachmentAppender, withReportPdfAttachmentCount } from '../../lib/reports/pdf-attachments.js';
 import { canCreateServiceOnlyRdoReports, canReviewRdoReports } from '../../../../shared/modules/rdo-permissions.js';
 import { normalizeNightOnlySpecialConditions } from '../../../../shared/modules/rdo-night-only.js';
@@ -1982,19 +1985,6 @@ export async function reconcileProjectClientSignatureRequirements(projectId, opt
     : { createdRounds: 0 };
 
   return { updatedReports, finalizedReports, createdRounds };
-}
-
-function assertReportMutable(report) {
-  if (report.status === ReportStatus.SIGNED) {
-    const error = new Error('Relatório assinado não pode mais ser alterado.');
-    error.statusCode = 409;
-    throw error;
-  }
-  if (hasActiveSignedInternalSignature(report)) {
-    const error = new Error('Relatório com assinatura iniciada não pode mais ser alterado.');
-    error.statusCode = 409;
-    throw error;
-  }
 }
 
 function reportUpdatedAtToken(report) {
@@ -5392,8 +5382,10 @@ defineRoute(router, rdoRoute('GET /', { summary: 'Listar relatórios (paginado q
     : projectSortDirection
       ? [{ project: { code: projectSortDirection } }, { project: { name: projectSortDirection } }, { reportDate: 'desc' }, { createdAt: 'desc' }]
     : [{ reportDate: 'desc' }, { createdAt: 'desc' }];
+  // As telas que montam os serviços em andamento leem o histórico sem paginação.
+  const withClosures = !pagination && req.auth.user.role !== 'CLIENT';
   const reportListQueryShape = useSummarySelect
-    ? { select: listSummarySelect }
+    ? { select: withClosures ? withServiceClosureSelect(listSummarySelect) : listSummarySelect }
     : { include };
   const canPaginateInDatabase = pagination && req.auth.user.role !== 'CLIENT';
   let items;
@@ -6009,12 +6001,15 @@ defineRoute(router, rdoRoute('GET /:id', { summary: 'Detalhe do relatório', res
     return res.status(403).json({ error: 'Você não tem permissão para acessar este relatório.' });
   }
 
+  if (req.auth.user.role !== 'CLIENT') item = await attachServiceClosures(prisma, item);
   grantReportUploadAccess(req.auth, item);
   res.json(withoutInternalPauseForRole(req.auth.user.role, await withDerivedServiceReportParentMeta(item)));
 }));
 
 registerReportPdfAttachmentRoutes(router, {
   database: prisma, uploadDir: () => env.uploadDir, isUnavailable: isReportUnavailable, sendDownloadBuffer });
+
+registerReportServiceClosureRoutes(router, { database: prisma, include, isUnavailable: isReportUnavailable, requireRdoManager });
 
 registerReportRegenerationRoutes(router, { database: prisma, include,
   isUnavailable: isReportUnavailable,
