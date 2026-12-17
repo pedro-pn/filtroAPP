@@ -19,6 +19,7 @@ import { NewReportScheduleCard } from '../../components/reports/NewReportSchedul
 import { useConfirmDialog } from '../../components/ui/useConfirmDialog';
 import { RemoveIconButton } from '../../components/ui/RemoveIconButton';
 import { HelpTip } from '../../components/ui/HelpTip';
+import { PendingServiceManagerAction } from '../../components/reports/PendingServiceManagerAction';
 import { PhotoCaptureNovelty } from '../../components/reports/PhotoCaptureNovelty';
 import { RdoDdsNovelty } from '../../components/reports/RdoDdsNovelty';
 import { ReportWorkforceNotices } from '../../components/reports/ReportWorkforceNotices';
@@ -59,7 +60,7 @@ import type { ReportSummary } from '../../types/domain';
 import type { PendingProjectService } from '../../utils/ongoingServices';
 import { roleHomePath } from '../../auth/rolePath';
 import { buildReportServicePayload, normalizeServiceType } from '../../utils/reportServicePayload';
-import { buildContinuedServiceData, formServiceOngoingKeys, isPendingServiceFromLaterDay, pendingProjectServicesForDate, serviceEquipmentLabel } from '../../utils/ongoingServices';
+import { buildContinuedServiceData, formServiceOngoingKeys, isPendingServiceFromLaterDay, isReportSignatureLocked, pendingProjectServicesForDate, serviceEquipmentLabel, signedSourceNote } from '../../utils/ongoingServices';
 import { requiresSystemType, systemTypeValue } from '../../utils/cleaningMeasurement';
 import { isPressureHoseEquipment, isPressureHoseUnits, pressureHoseQuantity } from '../../utils/pressureHoseMeasurement';
 import { dateInputValue, formatDateOnlyPtBr, todayDateOnly } from '../../utils/dateOnly';
@@ -413,23 +414,6 @@ function SiteRdoFormPage() {
 
   function continueService(service: ReportServiceSummary, ongoingKey: string) {
     addService(normalizeServiceType(service.serviceType), buildContinuedServiceData(service, ongoingKey));
-  }
-
-  async function handleDeletePendingService(sourceReport: ReportSummary, service: ReportServiceSummary) {
-    if (user?.role !== 'MANAGER') return;
-    const confirmed = await confirm({
-      title: 'Excluir serviço em andamento?',
-      description: 'O serviço é removido do RDO de origem e deixa de aparecer como pendente para todos os usuários do projeto.',
-      highlight: `${serviceTypeLabels[normalizeServiceType(service.serviceType || '')] || service.serviceType} · RDO ${sourceReport.sequenceNumber || '---'}`,
-      confirmLabel: 'Excluir serviço'
-    });
-    if (!confirmed) return;
-    try {
-      await reportMutations.deleteService.mutateAsync({ reportId: sourceReport.id, serviceId: service.id });
-      showToast('Serviço excluído.', 'success');
-    } catch (error) {
-      showToast(error instanceof Error ? error.message : 'Não foi possível excluir o serviço.', 'error');
-    }
   }
 
   function openServicePicker(mode: RdoServicePromptMode, prompted = false) {
@@ -1364,12 +1348,11 @@ function SiteRdoFormPage() {
                           {equipment}{system ? ` · ${system}` : ''} · RDO {report.sequenceNumber || '---'}
                         </div>
                         {startedLater ? <div className="ongoing-future-note">Iniciado em dia posterior: {formatDateOnlyPtBr(startedReport.reportDate)} (RDO {startedReport.sequenceNumber || '---'}).</div> : null}
+                        {user?.role === 'MANAGER' && isReportSignatureLocked(report) ? <div className="ongoing-future-note">{signedSourceNote(report)}</div> : null}
                       </div>
                       <div className="admin-card-actions">
                         <Button variant="secondary" size="sm" type="button" onClick={() => continueService(service, key)}>Continuar</Button>
-                        {user?.role === 'MANAGER' ? <Button variant="danger" size="sm" type="button"
-                          disabled={reportMutations.deleteService.isPending}
-                          onClick={() => void handleDeletePendingService(report, service)}>Excluir</Button> : null}
+                        {user?.role === 'MANAGER' ? <PendingServiceManagerAction report={report} service={service} /> : null}
                       </div>
                     </div>
                   </article>

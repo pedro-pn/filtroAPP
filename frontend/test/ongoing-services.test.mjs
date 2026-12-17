@@ -338,3 +338,30 @@ test('form service ongoing keys expose every continuity key of an editor service
   assert.deepEqual(formServiceOngoingKeys({ __ongoingKey: 'chain-1', __serviceLinkKey: 'chain-1' }), ['chain-1']);
   assert.deepEqual(formServiceOngoingKeys({}), []);
 });
+
+test('a closed pending service leaves every ongoing list, including when an earlier RDO is edited', async () => {
+  const { collectOngoingServices, collectPendingProjectServices, pendingProjectServicesForDate } = await loadOngoingServices();
+  const closure = { reportServiceId: 'second', reason: 'Lançado por engano', closedAt: '2026-06-02T12:00:00.000Z', closedBy: null };
+  const first = rdoReport('rdo-1', '2026-05-28T12:00:00.000Z', [flushingService('first', 'chain-1'), flushingService('other', 'chain-2')], 1);
+  const second = rdoReport('rdo-2', '2026-05-30T12:00:00.000Z', [{ ...flushingService('second', 'chain-1'), closure }], 2);
+  const history = [second, first];
+
+  assert.deepEqual(collectPendingProjectServices(history).map(item => item.service.id), ['other']);
+  assert.deepEqual(collectOngoingServices(history, '2026-06-30').map(item => item.service.id), ['other']);
+  for (const reviewer of [false, true]) {
+    assert.deepEqual(pendingProjectServicesForDate(history, '2026-05-31', reviewer).map(item => item.service.id), ['other']);
+    assert.deepEqual(pendingProjectServicesForDate(history, '2026-05-29', reviewer).map(item => item.service.id), ['other']);
+  }
+
+  // Continuado depois do encerramento: volta a ficar pendente a partir do novo RDO.
+  const resumed = rdoReport('rdo-3', '2026-06-03T12:00:00.000Z', [flushingService('third', 'chain-1')], 3);
+  assert.deepEqual(pendingProjectServicesForDate([resumed, ...history], '2026-06-04', true).map(item => item.service.id), ['third', 'other']);
+});
+
+test('only a report without signatures lets its services be deleted', async () => {
+  const { isReportSignatureLocked, signedSourceNote } = await loadOngoingServices();
+  assert.equal(isReportSignatureLocked({ status: 'APPROVED', reportSignatures: [{ status: 'PENDING' }] }), false);
+  assert.equal(isReportSignatureLocked({ status: 'APPROVED', reportSignatures: [{ status: 'PENDING' }, { status: 'SIGNED' }] }), true);
+  assert.equal(isReportSignatureLocked({ status: 'SIGNED' }), true);
+  assert.match(signedSourceNote({ sequenceNumber: 12 }), /RDO 12, já assinado/);
+});

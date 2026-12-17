@@ -247,6 +247,7 @@ Contas ADMIN têm acesso completo, inclusive à Conferência.
 - Criação assistida com rascunho automático (um por usuário, projeto e data, protegido contra salvamentos simultâneos)
 - Equipe sugerida pelo último RDO e pelo planejamento do Efetivo; equipamentos sugeridos pelo romaneio de saída; equipamento e sistema do cliente sugeridos pelo escopo ([guia](docs/SISTEMAS_DO_CLIENTE.md))
 - Múltiplos tipos (ver [Tipos de Relatório](#tipos-de-relatório)); cada serviço finalizado do RDO gera seu relatório técnico
+- Serviço não finalizado fica **em andamento** no projeto e pode ser continuado nos RDOs seguintes. O gestor pode excluí-lo enquanto o RDO de origem não tem assinatura; depois disso, encerra a pendência informando o motivo, sem alterar o RDO assinado e sem contar no avanço
 - Fluxo de status: `PENDING → APPROVED → SIGNED`, com retorno para revisão (`RETURNED`). Editar um relatório aprovado o leva de volta a `PENDING` como edição pendente, que o autor pode desfazer e o revisor pode descartar. A reprovação do cliente não muda o status: marca o relatório para correção
 - Revisão pelo gestor ou pelo coordenador com a permissão **Revisar relatórios**; coordenador com **Criar relatórios somente de serviço** cria relatórios só de serviço (Gestão de contas)
 - Versionamento e log de auditoria dos relatórios (auditoria visível a quem revisa)

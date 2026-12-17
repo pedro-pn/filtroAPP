@@ -10,7 +10,9 @@ const { Pool } = pg;
 
 export function createPrismaClient({ pool = new Pool(buildDatabasePoolConfig(env)) } = {}) {
   const options = {
-    adapter: new PrismaPg(pool, { disposeExternalPool: true })
+    adapter: new PrismaPg(pool, { disposeExternalPool: true }),
+    // Só quem confere a senha lê o campo: `omit: { passwordHash: false }`.
+    omit: { user: { passwordHash: true } }
   };
 
   if (env.prismaSlowQueryMs > 0) {

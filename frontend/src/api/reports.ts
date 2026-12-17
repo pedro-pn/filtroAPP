@@ -1,5 +1,5 @@
 import { apiClient, rdoApiPath } from './client';
-import type { ReportAuditLog, ReportPayload, ReportStatus, ReportSummary, ReportType, ServiceOnlyReportPayload } from '../types/domain';
+import type { ReportAuditLog, ReportPayload, ReportServiceClosure, ReportStatus, ReportSummary, ReportType, ServiceOnlyReportPayload } from '../types/domain';
 
 export interface ReportFilters {
   status?: string;
@@ -393,5 +393,10 @@ export async function deleteReport(id: string): Promise<void> {
 
 export async function deleteReportService(reportId: string, serviceId: string) {
   const response = await apiClient.delete<ReportSummary>(rdoApiPath(`/reports/${reportId}/services/${serviceId}`));
+  return response.data;
+}
+
+export async function closePendingReportService(reportId: string, serviceId: string, reason: string) {
+  const response = await apiClient.post<ReportServiceClosure>(rdoApiPath(`/reports/${reportId}/services/${serviceId}/closure`), { reason });
   return response.data;
 }

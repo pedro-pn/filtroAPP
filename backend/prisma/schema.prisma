@@ -2728,9 +2728,23 @@ model ReportService {
   report      Report             @relation(fields: [reportId], references: [id], onDelete: Cascade)
   equipment   Equipment?         @relation(fields: [equipmentId], references: [id], onDelete: SetNull)
   attachments ReportAttachment[]
+  closure     ReportServiceClosure?
 
   @@index([reportId])
   @@index([equipmentId])
+}
+
+// Pendência encerrada pelo administrador: o serviço deixa de aparecer como "em andamento" sem
+// alterar o RDO já assinado em que foi lançado. Não finaliza o serviço nem conta no avanço.
+model ReportServiceClosure {
+  reportServiceId String        @id
+  reason          String
+  closedByUserId  String?
+  closedAt        DateTime      @default(now())
+  reportService   ReportService @relation(fields: [reportServiceId], references: [id], onDelete: Cascade)
+  closedBy        User?         @relation("ReportServiceClosureActor", fields: [closedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([closedByUserId])
 }
 
 model MaintenanceProfile {
@@ -3348,6 +3362,7 @@ model User {
   maintenanceRecordsReviewed           MaintenanceRecord[]                 @relation("MaintenanceReviewer")
   maintenanceConfigurationUpdates      MaintenanceConfiguration[]          @relation("MaintenanceConfigurationUpdater")
   operationalReviewAudits              OperationalReviewAudit[]            @relation("OperationalReviewAuditActor")
+  reportServiceClosures               ReportServiceClosure[]              @relation("ReportServiceClosureActor")
   apiCredentialsCreated                ApiCredential[]                     @relation("ApiCredentialCreatedBy")
   apiCredentialsRevoked                ApiCredential[]                     @relation("ApiCredentialRevokedBy")
   apiCredentialScopesGranted           ApiCredentialScope[]                @relation("ApiCredentialScopeGrantedBy")

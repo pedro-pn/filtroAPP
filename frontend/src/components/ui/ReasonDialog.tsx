@@ -14,6 +14,7 @@ interface ReasonDialogProps {
   confirmLabel: string;
   cancelLabel?: string;
   requiredMessage: string;
+  maxLength?: number;
   isSubmitting?: boolean;
   appearance?: ReasonDialogAppearance;
   onCancel: () => void;
@@ -28,6 +29,7 @@ export function ReasonDialog({
   confirmLabel,
   cancelLabel = 'Cancelar',
   requiredMessage,
+  maxLength,
   isSubmitting = false,
   appearance = 'legacy',
   onCancel,
@@ -109,6 +111,7 @@ export function ReasonDialog({
               ref={reasonInputRef}
               size="lg"
               rows={4}
+              maxLength={maxLength}
               value={reason}
               onChange={(event) => handleReasonChange(event.target.value)}
             />
@@ -138,6 +141,7 @@ export function ReasonDialog({
           ref={reasonInputRef}
           id="reason-dialog-text"
           rows={4}
+          maxLength={maxLength}
           value={reason}
           onChange={(event) => handleReasonChange(event.target.value)}
           autoFocus

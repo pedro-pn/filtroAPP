@@ -23,7 +23,7 @@ const parents = {
   MaintenanceRecord: ['report'], ChemicalCleaning: ['report'],
   QualityEvidence: ['record'], ProjectDocumentVersion: ['document'],
   QualityRecordAuditLog: ['record'], ReportClientAccess: ['report'], ClientReportReview: ['report'],
-  ReportPdfAttachment: ['report'], ReportMeasurementLink: ['report'], ReportApprovalPostProcessingJob: ['report'],
+  ReportPdfAttachment: ['report'], ReportMeasurementLink: ['report'], ReportServiceClosure: ['reportService'], ReportApprovalPostProcessingJob: ['report'],
   MaintenanceThirdPartyService: ['maintenance'], MaintenanceAttachment: ['maintenance'],
   OperationalReviewAudit: ['report', 'maintenance'],
   EfetivoMissionAllocation: ['mission'], EfetivoMissionDemand: ['mission'],

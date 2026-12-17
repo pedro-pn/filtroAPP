@@ -6,6 +6,7 @@ import {
   createReport,
   createServiceOnlyReports,
   deleteReport as deleteReportApi,
+  closePendingReportService,
   deleteReportService,
   fetchReportCounts,
   getReportAudit,
@@ -918,6 +919,16 @@ export function useReportMutations() {
     }
   });
 
+  // Segue pendente até a lista recarregar: o serviço some antes de o botão voltar a responder.
+  const closePendingService = useMutation({
+    mutationFn: ({ reportId, serviceId, reason }: { reportId: string; serviceId: string; reason: string }) =>
+      closePendingReportService(reportId, serviceId, reason),
+    onSuccess: (_closure, { reportId }) => Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['reports'] }),
+      queryClient.invalidateQueries({ queryKey: ['report', reportId] })
+    ])
+  });
+
   return {
     regenerateReports: regenerateMutation,
     createReport: createMutation,
@@ -933,6 +944,7 @@ export function useReportMutations() {
     requestSignature: requestSignatureMutation,
     clientReview: clientReviewMutation,
     deleteReport,
-    deleteService
+    deleteService,
+    closePendingService
   };
 }
