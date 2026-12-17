@@ -50,7 +50,7 @@ test('portal do cliente e contas internas: as respostas trazem só os campos pre
   const createReport = (sequenceNumber, status) => prisma.report.create({ data: {
     projectId: project.id, createdByUserId: author.id, reviewedByUserId: manager.id, reportType: 'RDO', sequenceNumber, status,
     reportDate: new Date(`2026-12-0${sequenceNumber}`), arrivalTime: '08:00', departureTime: '17:00', lunchBreak: '01:00', daytimeCount: 1,
-    zapsignDocToken: mark('zapsign'), contributionAssignments: { a: mark('contribuicao') }, pendingDerivedTypes: [mark('pendentes')],
+    reviewNotes: mark('devolucao'), zapsignDocToken: mark('zapsign'), contributionAssignments: { a: mark('contribuicao') }, pendingDerivedTypes: [mark('pendentes')],
     specialConditions: {
       workLocation: 'Obra', internalStandby: true, internalStandbyDetails: { motivo: mark('pausa') },
       __leaderSnapshot: { signatureImage: mark('lider') }, __editOriginalSnapshot: { a: mark('edicao') }
@@ -146,18 +146,32 @@ test('portal do cliente e contas internas: as respostas trazem só os campos pre
 
   assert.deepEqual(found, {});
 
-  // Contas internas: formulário, lista e detalhe trazem dos colegas só a identificação.
-  const registry = /INTERNO_((equipe|lider)(Cpf|Email|Matricula|Rh)|autor(Cpf|Matricula|Rh)|assinatura|nota|setor|habilidade|lider)_/;
+  // O recado da devolução também não é encontrado pela busca do cliente; a descrição, sim.
+  const searchTotal = async (term, as) => JSON.parse((await request(
+    `/api/rdo/reports?page=1&pageSize=20&summary=true&search=${encodeURIComponent(term)}`, { as }
+  )).text).pagination.total;
+  assert.equal(await searchTotal('devolucao', client), 0);
+  assert.equal(await searchTotal('devolucao', manager), 3);
+  assert.equal(await searchTotal('SYS-01', client), 3);
+
+  // Contas internas: dos colegas, só a identificação; do projeto e das assinaturas, o que as telas mostram.
+  const registry = /INTERNO_((equipe|lider)(Cpf|Email|Matricula|Rh)|autor(Cpf|Email|Login|Matricula|Rh)|gestor(Email|Login)|assinatura|nota|setor|habilidade|lider|token\d|ip|navegador|zapsign|pdf)_/;
+  const proposal = /INTERNO_(integracao|proposta|escopo|horas|pernoite|card)_|"proposalPercentage"/;
   const internalPaths = [
     '/bootstrap/new-report', `/bootstrap/report-detail/${signed.id}`, '/projects', `/reports/${signed.id}`,
     '/reports?page=1&pageSize=20', '/reports?page=1&pageSize=20&summary=true'
   ];
-  for (const [as, paths] of [[author, [...internalPaths, '/collaborators']], [manager, internalPaths]]) {
+  const draft = await request('/api/rdo/drafts', { as: author, body: { projectId: project.id, reportDate: '2026-12-09', payload: {} } });
+  assert.equal(draft.status, 201, draft.text);
+  assert.match(draft.text, /Projeto teste/);
+  assert.doesNotMatch(draft.text, proposal);
+  for (const [as, paths] of [[author, [...internalPaths, '/drafts', '/collaborators']], [manager, internalPaths]]) {
     for (const path of paths) {
       const response = await request(`/api/rdo${path}`, { as });
       assert.equal(response.status, 200, `${path}: ${response.text}`);
-      assert.match(response.text, /Pessoa (equipe|lider)/, path);
+      assert.match(response.text, /Pessoa (equipe|lider)|Projeto teste/, path);
       assert.doesNotMatch(response.text, registry, path);
+      assert.doesNotMatch(response.text, proposal, path);
     }
   }
   const { collaborators: options } = JSON.parse((await request('/api/rdo/bootstrap/new-report', { as: author })).text);
@@ -172,6 +186,10 @@ test('portal do cliente e contas internas: as respostas trazem só os campos pre
     assert.equal(response.status, 200, response.text);
     assert.ok(response.text.includes(mark('equipeCpf')), path);
   }
+
+  const panel = await request('/api/rdo/bootstrap/gestor?section=projetos', { as: manager });
+  assert.match(panel.text, /Projeto teste/);
+  assert.doesNotMatch(panel.text, proposal);
 
   // A resposta de uma alteração também sai sem a assinatura, que continua gravada.
   const renumbered = await request(`/api/rdo/reports/${toReview.id}/sequence`, { as: manager, method: 'PATCH', body: { sequenceNumber: 9 } });

@@ -15,6 +15,7 @@ import { clientProjectView } from '../../lib/reports/client-view.js';
 import { clearPendingProjectLegacyExternalSignatureState, shouldProvisionProjectClientAccounts } from '../../lib/project-visibility.js';
 import { clearProjectDerivedCaches } from '../../lib/resource-list-cache.js';
 import { commercialProposalReference, commercialProposalSyncData } from '../../lib/projects/commercial-proposal-sync-state.js';
+import { projectView } from '../../lib/projects/project-view.js';
 import { manualIntegrationDefaults, projectIntegrationSelect } from '../../lib/projects/integration-defaults.js';
 import { projectDistributionDefaults } from '../../lib/projects/distribution.js';
 import { PROJECT_DISTRIBUTION_CHANNELS } from '../../../../shared/modules/project-distribution.js';
@@ -254,28 +255,13 @@ async function invalidateProjectInternalSignatureRounds(tx, projectId, {
   }
 }
 
+const authorizedUsersQuery = { include: { user: { select: { id: true, name: true } } } };
+
 export const projectListInclude = {
   plannedServices: { select: { id: true, scopeName: true, contributionKey: true }, orderBy: [{ order: 'asc' }, { createdAt: 'asc' }] },
   operator: { select: collaboratorIdentitySelect },
   defaultReportResponsibleUser: { select: { id: true, name: true } },
-  authorizedUsers: {
-    include: {
-      user: {
-        select: {
-          id: true,
-          username: true,
-          name: true,
-          email: true,
-          role: true,
-          accountType: true,
-          isActive: true,
-          collaboratorId: true,
-          collaborator: { select: collaboratorIdentitySelect },
-          moduleRoles: true
-        }
-      }
-    }
-  },
+  authorizedUsers: authorizedUsersQuery,
   reportSequences: true,
   surveys: {
     orderBy: { createdAt: 'desc' },
@@ -300,14 +286,7 @@ function collaboratorWithCurrentRole(collaborator) {
 }
 
 function projectWithCurrentRoles(project) {
-  return {
-    ...project,
-    operator: collaboratorWithCurrentRole(project.operator),
-    authorizedUsers: (project.authorizedUsers || []).map(link => ({
-      ...link,
-      user: link.user ? { ...link.user, collaborator: collaboratorWithCurrentRole(link.user.collaborator) } : link.user
-    }))
-  };
+  return { ...projectView(project), operator: collaboratorWithCurrentRole(project.operator) };
 }
 
 defineRoute(router, opsRoute('GET /', { tag: 'cadastros-rdo', summary: 'Projetos: Listar projetos', responses: { 200: jsonResponseSchema }, errors: [401, 403] }), requireAuth, requireRdoAccess, asyncHandler(async (req, res) => {
@@ -344,24 +323,7 @@ defineRoute(router, opsRoute('POST /', { tag: 'cadastros-rdo', summary: 'Projeto
       include: {
         operator: { select: collaboratorIdentitySelect },
         defaultReportResponsibleUser: { select: { id: true, name: true } },
-        authorizedUsers: {
-          include: {
-            user: {
-              select: {
-                id: true,
-                username: true,
-                name: true,
-                email: true,
-                role: true,
-                accountType: true,
-                isActive: true,
-                collaboratorId: true,
-                collaborator: { select: collaboratorIdentitySelect },
-                moduleRoles: true
-              }
-            }
-          }
-        },
+        authorizedUsers: authorizedUsersQuery,
         reportSequences: true
       }
     });
@@ -509,24 +471,7 @@ defineRoute(router, opsRoute('PUT /:id', { tag: 'cadastros-rdo', summary: 'Proje
       include: {
         operator: { select: collaboratorIdentitySelect },
         defaultReportResponsibleUser: { select: { id: true, name: true } },
-        authorizedUsers: {
-          include: {
-            user: {
-              select: {
-                id: true,
-                username: true,
-                name: true,
-                email: true,
-                role: true,
-                accountType: true,
-                isActive: true,
-                collaboratorId: true,
-                collaborator: { select: collaboratorIdentitySelect },
-                moduleRoles: true
-              }
-            }
-          }
-        },
+        authorizedUsers: authorizedUsersQuery,
         reportSequences: true
       }
     });

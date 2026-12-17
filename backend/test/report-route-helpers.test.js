@@ -1,42 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { reportDateFromWhere, withoutLeaderSignature } from '../src/lib/reports/report-route-helpers.js';
-
-test('a resposta não traz a assinatura do líder e preserva identificação e dados usados na busca', () => {
-  const report = { id: 'r1', specialConditions: {
-    __leaderSnapshot: { name: 'Responsável', role: 'Técnico', signatureImage: 'data:image/png;base64,large' },
-    serviceData: { client: 'Cliente', system: 'Sistema' },
-    dds: [{ name: 'Segurança' }]
-  } };
-  const summary = withoutLeaderSignature(report);
-  assert.deepEqual(summary, { id: 'r1', specialConditions: {
-    __leaderSnapshot: { name: 'Responsável', role: 'Técnico' },
-    serviceData: report.specialConditions.serviceData,
-    dds: report.specialConditions.dds
-  } });
-  assert.equal(report.specialConditions.__leaderSnapshot.signatureImage, 'data:image/png;base64,large');
-});
-
-test('a assinatura também sai do líder do projeto e da versão anterior à edição, sem mexer no original', () => {
-  const leader = { name: 'Responsável', signatureImage: 'imagem' };
-  const report = {
-    id: 'r1', project: { id: 'p1', operator: { id: 'c1', ...leader } },
-    specialConditions: { standby: true, __editOriginalSnapshot: { status: 'APPROVED', specialConditions: { noturno: true, __leaderSnapshot: leader } } }
-  };
-  const original = structuredClone(report);
-  assert.deepEqual(withoutLeaderSignature(report), {
-    id: 'r1', project: { id: 'p1', operator: { id: 'c1', name: 'Responsável' } },
-    specialConditions: { standby: true, __editOriginalSnapshot: { status: 'APPROVED', specialConditions: { noturno: true, __leaderSnapshot: { name: 'Responsável' } } } }
-  });
-  assert.deepEqual(report, original);
-  assert.equal(withoutLeaderSignature(null), null);
-});
-
-test('a retirada da assinatura tolera relatórios sem snapshot e sem condições especiais', () => {
-  for (const report of [{ id: 'r1' }, { specialConditions: null }, { specialConditions: {} }, { specialConditions: { __leaderSnapshot: null } }]) {
-    assert.equal(withoutLeaderSignature(report), report);
-  }
-});
+import { reportDateFromWhere } from '../src/lib/reports/report-route-helpers.js';
 
 test('data inicial inclui todo o dia do escopo e os relatórios posteriores', () => {
   const where = reportDateFromWhere('2026-09-10');

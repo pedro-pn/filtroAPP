@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import asyncHandler from '../../lib/async-handler.js';
 import prisma from '../../lib/prisma.js';
+import { projectView } from '../../lib/projects/project-view.js';
 import { isRdoDraftPayload } from '../../lib/reports/drafts.js';
 import { RDO_INTERNAL_ROLES, requireAuth, requireModuleRole } from '../../middleware/auth.js';
 import { defineRoute } from '../../lib/api-contract/registry.js';
@@ -22,8 +23,12 @@ const schema = z.object({
   payload: z.any()
 });
 
+function draftView(item) {
+  return item.project ? { ...item, project: projectView(item.project) } : item;
+}
+
 export function rdoDraftItems(items) {
-  return items.filter(item => !item.project?.deletedAt && isRdoDraftPayload(item.payload));
+  return items.filter(item => !item.project?.deletedAt && isRdoDraftPayload(item.payload)).map(draftView);
 }
 
 function normalizeDraftPayload(data) {
@@ -96,13 +101,13 @@ defineRoute(router, rdoRoute('GET /', { summary: 'Rascunhos do usuário', tag: '
 defineRoute(router, rdoRoute('POST /', { summary: 'Salvar rascunho', tag: 'rdo-rascunhos', responses: { 200: draftSchema, 201: draftSchema }, errors: [400, 401, 403], body: schema }), requireAuth, requireRdoInternal, asyncHandler(async (req, res) => {
   const data = schema.parse(req.body);
   const { item, created } = await saveRdoDraft(prisma, req.auth.user.id, data, null, req.auth.user.role);
-  res.status(created ? 201 : 200).json(item);
+  res.status(created ? 201 : 200).json(draftView(item));
 }));
 
 defineRoute(router, rdoRoute('PUT /:id', { summary: 'Atualizar rascunho', tag: 'rdo-rascunhos', responses: { 200: draftSchema }, errors: [400, 401, 403, 404], body: schema.omit({ id: true }) }), requireAuth, requireRdoInternal, asyncHandler(async (req, res) => {
   const data = schema.omit({ id: true }).parse(req.body);
   const { item } = await saveRdoDraft(prisma, req.auth.user.id, data, req.params.id, req.auth.user.role);
-  res.json(item);
+  res.json(draftView(item));
 }));
 
 defineRoute(router, rdoRoute('DELETE /:id', { summary: 'Excluir rascunho', tag: 'rdo-rascunhos', noBody: 'Identificado pelo caminho.', responses: { 204: EMPTY }, errors: [401, 403, 404] }), requireAuth, requireRdoInternal, asyncHandler(async (req, res) => {
