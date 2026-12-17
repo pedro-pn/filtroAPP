@@ -6,12 +6,36 @@ export function reportListUsesSummarySelect(query) {
   return value === 'true' || value === '1';
 }
 
-export function reportListSummary(report) {
-  const snapshot = report.specialConditions?.__leaderSnapshot;
-  if (!snapshot || typeof snapshot !== 'object' || !Object.hasOwn(snapshot, 'signatureImage')) return report;
-  const leader = { ...snapshot };
-  delete leader.signatureImage;
-  return { ...report, specialConditions: { ...report.specialConditions, __leaderSnapshot: leader } };
+const hasSignature = value => Boolean(value) && typeof value === 'object' && Object.hasOwn(value, 'signatureImage');
+
+function omitSignature({ signatureImage: _signatureImage, ...rest }) {
+  return rest;
+}
+
+function specialWithoutLeaderSignature(special) {
+  let result = special;
+  if (hasSignature(special?.__leaderSnapshot)) {
+    result = { ...result, __leaderSnapshot: omitSignature(special.__leaderSnapshot) };
+  }
+  const original = special?.__editOriginalSnapshot;
+  if (hasSignature(original?.specialConditions?.__leaderSnapshot)) {
+    result = { ...result, __editOriginalSnapshot: { ...original, specialConditions: specialWithoutLeaderSignature(original.specialConditions) } };
+  }
+  return result;
+}
+
+// A assinatura do líder só entra no PDF, montado no servidor, e repete centenas de KB
+// por relatório. Ao salvar, ela é lida de novo do projeto, não do que a tela envia.
+export function withoutLeaderSignature(report) {
+  if (!report) return report;
+  const specialConditions = specialWithoutLeaderSignature(report.specialConditions);
+  const operator = report.project?.operator;
+  if (specialConditions === report.specialConditions && !hasSignature(operator)) return report;
+  return {
+    ...report,
+    specialConditions,
+    ...(hasSignature(operator) ? { project: { ...report.project, operator: omitSignature(operator) } } : {})
+  };
 }
 
 export function reportDateFromWhere(value) {

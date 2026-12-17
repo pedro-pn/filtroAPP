@@ -25,6 +25,9 @@ export interface Collaborator {
   isActive: boolean;
 }
 
+/** O que relatórios e projetos trazem do colaborador; o cadastro completo é do painel do gestor. */
+export type CollaboratorIdentity = Pick<Collaborator, 'id' | 'code' | 'name' | 'jobRoleId' | 'jobRole' | 'role' | 'isActive'>;
+
 export interface CollaboratorJobRoleHistory {
   id: string;
   collaboratorId: string;
@@ -117,7 +120,7 @@ export interface Project {
   includesSunday: boolean;
   operatorId: string | null;
   clientSegment?: string | null;
-  operator?: Collaborator | null;
+  operator?: CollaboratorIdentity | null;
   defaultReportResponsibleUser?: { id: string; name: string } | null;
   authorizedUsers?: Array<{
     projectId?: string;
@@ -268,7 +271,7 @@ export interface ReportSummary {
   project: Project;
   collaborators?: Array<{
     collaboratorId: string;
-    collaborator?: Collaborator | null;
+    collaborator?: CollaboratorIdentity | null;
   }>;
   services?: Array<{
     id: string;

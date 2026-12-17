@@ -8,7 +8,7 @@ import { CLIENT_PRIVACY_NOTICE_VERSION } from '../src/lib/privacy-consent.js';
 // Opt-in: cria dados só em um banco de teste indicado explicitamente.
 // Todo campo interno recebe o marcador; nenhuma resposta ao cliente pode trazê-lo.
 // As rotas vêm do contrato da API, então rota nova entra na conferência sozinha.
-test('portal do cliente: as respostas trazem só os campos previstos', {
+test('portal do cliente e contas internas: as respostas trazem só os campos previstos', {
   skip: !process.env.CLIENT_VIEW_TEST_DATABASE_URL
 }, async t => {
   const databaseUrl = new URL(process.env.CLIENT_VIEW_TEST_DATABASE_URL);
@@ -81,8 +81,10 @@ test('portal do cliente: as respostas trazem só os campos previstos', {
   const publicToken = randomUUID();
   await createSignature(toReject, clientEmail, 'PENDING', publicToken);
 
-  const sessionToken = randomUUID();
-  await prisma.userSession.create({ data: { userId: client.id, tokenHash: hash(sessionToken), expiresAt: new Date(Date.now() + 600_000) } });
+  const sessions = new Map(users.map(user => [user, randomUUID()]));
+  await prisma.userSession.createMany({ data: users.map(user => ({
+    userId: user.id, tokenHash: hash(sessions.get(user)), expiresAt: new Date(Date.now() + 600_000)
+  })) });
   const server = await new Promise(resolve => { const instance = app.listen(0, '127.0.0.1', () => resolve(instance)); });
   t.after(async () => {
     await new Promise(resolve => server.close(resolve));
@@ -93,10 +95,10 @@ test('portal do cliente: as respostas trazem só os campos previstos', {
     await prisma.jobRole.delete({ where: { id: jobRole.id } });
     await prisma.$disconnect();
   });
-  const request = async (path, { body, session = true } = {}) => {
+  const request = async (path, { body, method = body ? 'POST' : 'GET', as = client } = {}) => {
     const response = await fetch(`http://127.0.0.1:${server.address().port}${path}`, {
-      method: body ? 'POST' : 'GET', redirect: 'manual',
-      headers: { 'Content-Type': 'application/json', ...(session ? { Authorization: `Bearer ${sessionToken}` } : {}) },
+      method, redirect: 'manual',
+      headers: { 'Content-Type': 'application/json', ...(as ? { Authorization: `Bearer ${sessions.get(as)}` } : {}) },
       ...(body ? { body: JSON.stringify(body) } : {})
     });
     return { status: response.status, text: await response.text() };
@@ -136,11 +138,45 @@ test('portal do cliente: as respostas trazem só os campos previstos', {
   const review = await request(`/api/rdo/reports/${toReview.id}/client-review`, { body: { action: 'REJECTED', comment: 'Corrigir' } });
   assert.equal(review.status, 200, review.text);
   inspect('POST client-review', review.text);
-  const rejection = await request(`/api/rdo/reports/public-sign/${publicToken}/reject`, { body: { comment: 'Corrigir' }, session: false });
+  const rejection = await request(`/api/rdo/reports/public-sign/${publicToken}/reject`, { body: { comment: 'Corrigir' }, as: null });
   assert.equal(rejection.status, 200, rejection.text);
   assert.equal(JSON.parse(rejection.text).report.id, toReject.id);
   assert.doesNotMatch(rejection.text, /token(Hash|Encrypted|Iv|AuthTag)/);
   inspect('POST public-sign/reject', rejection.text);
 
   assert.deepEqual(found, {});
+
+  // Contas internas: formulário, lista e detalhe trazem dos colegas só a identificação.
+  const registry = /INTERNO_((equipe|lider)(Cpf|Email|Matricula|Rh)|autor(Cpf|Matricula|Rh)|assinatura|nota|setor|habilidade|lider)_/;
+  const internalPaths = [
+    '/bootstrap/new-report', `/bootstrap/report-detail/${signed.id}`, '/projects', `/reports/${signed.id}`,
+    '/reports?page=1&pageSize=20', '/reports?page=1&pageSize=20&summary=true'
+  ];
+  for (const [as, paths] of [[author, [...internalPaths, '/collaborators']], [manager, internalPaths]]) {
+    for (const path of paths) {
+      const response = await request(`/api/rdo${path}`, { as });
+      assert.equal(response.status, 200, `${path}: ${response.text}`);
+      assert.match(response.text, /Pessoa (equipe|lider)/, path);
+      assert.doesNotMatch(response.text, registry, path);
+    }
+  }
+  const { collaborators: options } = JSON.parse((await request('/api/rdo/bootstrap/new-report', { as: author })).text);
+  const { id, code, name } = collaborators[0];
+  const { jobRole: role, ...option } = options.find(item => item.id === id);
+  assert.equal(role.name, jobRole.name);
+  assert.deepEqual(option, { id, code, name, jobRoleId: jobRole.id, isActive: true, role: jobRole.name, currentRoleName: jobRole.name });
+
+  // Quem edita o cadastro continua recebendo tudo.
+  for (const path of ['/collaborators', '/bootstrap/gestor?section=equipe']) {
+    const response = await request(`/api/rdo${path}`, { as: manager });
+    assert.equal(response.status, 200, response.text);
+    assert.ok(response.text.includes(mark('equipeCpf')), path);
+  }
+
+  // A resposta de uma alteração também sai sem a assinatura, que continua gravada.
+  const renumbered = await request(`/api/rdo/reports/${toReview.id}/sequence`, { as: manager, method: 'PATCH', body: { sequenceNumber: 9 } });
+  assert.equal(renumbered.status, 200, renumbered.text);
+  assert.doesNotMatch(renumbered.text, registry);
+  const stored = await prisma.report.findUniqueOrThrow({ where: { id: toReview.id } });
+  assert.equal(stored.specialConditions.__leaderSnapshot.signatureImage, mark('lider'));
 });

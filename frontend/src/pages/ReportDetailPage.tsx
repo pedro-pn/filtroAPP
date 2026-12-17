@@ -63,7 +63,7 @@ import {
 } from '../components/ui/ds';
 import { DS_ICONS } from '../components/ui/ds/icons';
 import { clearStagedUploadDeletions, flushStagedUploadDeletions } from '../components/ui/photoDeletionStaging';
-import type { Collaborator, Equipment, Project, ReportAuditLog, ReportPayload, ReportStatus, ReportSummary, Unit } from '../types/domain';
+import type { CollaboratorIdentity, Equipment, Project, ReportAuditLog, ReportPayload, ReportStatus, ReportSummary, Unit } from '../types/domain';
 import { formatDateOnlyPtBr } from '../utils/dateOnly';
 import { downloadBlob } from '../utils/download';
 import { sortProjects } from '../utils/projectSort';
@@ -360,7 +360,7 @@ function buildPayload(
   report: ReportSummary,
   form: RdoFormState,
   resources: {
-    collaborators: Collaborator[] | undefined;
+    collaborators: CollaboratorIdentity[] | undefined;
     equipment: Equipment[] | undefined;
     units: Unit[] | undefined;
     project?: Project | null;

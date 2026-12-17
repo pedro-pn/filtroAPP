@@ -5,7 +5,7 @@ import { RemoveIconButton } from '../ui/RemoveIconButton';
 import { Switch } from '../ui/ds';
 import { RdoNightOnlySwitch } from './RdoNightOnlySwitch';
 import './ReportCollaboratorTags.css';
-import type { Collaborator } from '../../types/domain';
+import type { CollaboratorIdentity } from '../../types/domain';
 
 export interface DdsThemeSnapshot {
   id: string;
@@ -45,7 +45,7 @@ export interface ManualReportOperationalFieldsValue {
 
 interface ManualReportOperationalFieldsProps {
   value: ManualReportOperationalFieldsValue;
-  collaborators: Collaborator[];
+  collaborators: CollaboratorIdentity[];
   ddsThemes?: DdsThemeSnapshot[];
   disabled?: boolean;
   defaultOpen?: boolean;
@@ -71,12 +71,12 @@ function unique(values: string[]) {
   return Array.from(new Set(values.filter(Boolean)));
 }
 
-function collaboratorLabel(collaborator: Collaborator) {
+function collaboratorLabel(collaborator: CollaboratorIdentity) {
   const label = [collaborator.name, collaborator.role].filter(Boolean).join(' - ');
   return collaborator.isActive === false ? `${label} (inativo)` : label;
 }
 
-function collaboratorName(collaborators: Collaborator[], id: string) {
+function collaboratorName(collaborators: CollaboratorIdentity[], id: string) {
   const collaborator = collaborators.find(item => item.id === id);
   if (!collaborator) return id;
   return collaboratorLabel(collaborator);

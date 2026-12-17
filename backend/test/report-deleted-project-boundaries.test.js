@@ -460,8 +460,8 @@ test('GET /reports inclui o total de PDFs sem carregar os anexos, nas listas com
     assert.equal(response.json.items[0]._count.pdfAttachments, 2);
     assert.equal(response.json.items[0].specialConditions.__leaderSnapshot.name, 'Responsável');
     assert.equal(response.json.items[0].specialConditions.serviceData.system, 'Sistema pesquisável');
-    assert.equal(Object.hasOwn(response.json.items[0].specialConditions.__leaderSnapshot, 'signatureImage'), summary !== 'true');
-    if (summary === 'true') assert.ok(JSON.stringify(response.json).length < 2000);
+    assert.equal(Object.hasOwn(response.json.items[0].specialConditions.__leaderSnapshot, 'signatureImage'), false);
+    assert.ok(JSON.stringify(response.json).length < 2000);
     assert.deepEqual(response.json.pagination, { page: 1, pageSize: 10, total: 1, totalPages: 1 });
   }
 });

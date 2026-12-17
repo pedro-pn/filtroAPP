@@ -1,3 +1,5 @@
+import { withoutLeaderSignature } from './report-route-helpers.js';
+
 // O que o portal do cliente e o link público de assinatura recebem. São listas do
 // que pode sair: campo novo no banco ou no formulário só chega ao cliente se for
 // incluído aqui. As telas que leem isto são ClientPage e ReportSummaryView.
@@ -108,5 +110,5 @@ export function clientReportView(report) {
 }
 
 export function reportViewForRole(role, report) {
-  return role === 'CLIENT' ? clientReportView(report) : report;
+  return role === 'CLIENT' ? clientReportView(report) : withoutLeaderSignature(report);
 }
