@@ -113,6 +113,8 @@ export function ProjectDetailDashboard({
   const [trackingDivisionToEdit, setTrackingDivisionToEdit] = useState<string | undefined>();
   const [trackingDivisionKey, setTrackingDivisionKey] = useState('');
   const [scheduleDirty, setScheduleDirty] = useState(false);
+  // Simulação de término (só na tela): vale para o projeto e a divisão em que foi feita.
+  const [endSimulation, setEndSimulation] = useState<{ key: string; date: string } | null>(null);
   const [progressScopeKey, setProgressScopeKey] = useState('');
   const [progressEquipmentKey, setProgressEquipmentKey] = useState('');
   const [progressHistoryNoveltyActive, setProgressHistoryNoveltyActive] = useState(true);
@@ -398,7 +400,11 @@ export function ProjectDetailDashboard({
         action={<Button size="sm" variant="secondary" onClick={() => void progressDetails.refetch()}>Tentar novamente</Button>} />
       : <Skeleton height={160} />
     : null;
-  const meeting = projectMeeting(data, shownAvancoPct);
+  const endSimulationKey = `${detailOwnerKey}|${activeDivisionKey}`;
+  const canSimulateEnd = !data.rentalTracking && !data.presentation;
+  const simulatedEnd = canSimulateEnd && endSimulation?.key === endSimulationKey ? endSimulation.date : null;
+  const meeting = projectMeeting(data, shownAvancoPct, simulatedEnd);
+  const simulateEnd = (date: string | null) => setEndSimulation(date ? { key: endSimulationKey, date } : null);
   const deviationCount = deviationProjects.length && qualityDeviationQueries.every(query => query.data)
     ? qualityDeviationQueries.reduce((total, query) => total + (query.data?.length ?? 0), 0) : deviationProjects.length ? null : 0;
   const health = meeting.health;
@@ -539,6 +545,10 @@ export function ProjectDetailDashboard({
       </Alert> : null}
 
       <ProjectMeetingSummary key={groupId || projectId} meeting={meeting} scopeLabel={progressFilterLabel}
+        endSimulation={canSimulateEnd ? {
+          onSimulate: simulateEnd,
+          startDate: (data.division ? data.division.mobilizationDate : data.footer.startDate) ?? null
+        } : undefined}
         onOpenChange={key => setScopeDetailsOwner(key === 'scope' ? detailOwnerKey : null)}
         weekly={weeklyTargetOwner && !data.rentalTracking ? activeDivisionKey || progressData
           ? <ProjectWeeklyTargets view="summary" owner={weeklyTargetOwner} members={data.group?.members} progressHistory={weeklyProgressHistory} />
@@ -692,7 +702,8 @@ export function ProjectDetailDashboard({
               missionLabel={`${isGroup ? 'Missões' : 'Missão'} ${h.code} · ${h.clientName}`}
             />
           ) : null} />,
-          time: <ProjectTimeDetail data={data} onOpenStandbyHistory={!isGroup ? () => setStandbyHistoryOpen(true) : undefined} />
+          time: <ProjectTimeDetail data={data} onOpenStandbyHistory={!isGroup ? () => setStandbyHistoryOpen(true) : undefined}
+            simulation={meeting.time.simulation ?? null} />
         }} />
       {progressDetails.isError && !progressData && !scopeDetailsOpen && !activeDivisionKey ? progressLoadState : null}
 

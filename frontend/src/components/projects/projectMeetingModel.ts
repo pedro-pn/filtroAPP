@@ -1,5 +1,6 @@
 import type { ProjectDetail } from '../../api/acompanhamentoComercial';
-import { brl } from './projectDetailModel';
+import { todayDateOnly } from '../../utils/dateOnly';
+import { brl, fmtDate } from './projectDetailModel';
 
 // Resumo de reunião do dashboard do projeto: quatro indicadores, um selo de saúde
 // ponderado, frases de leitura e pontos de atenção. Faixas e pesos aprovados pela
@@ -20,6 +21,7 @@ const RDO_PENDING_DANGER_RATIO = 0.1;
 const TONE_POINTS: Record<Exclude<MeetingTone, 'neutral'>, number> = { success: 0, warning: 1, danger: 2 };
 
 const pct = (value: number) => `${value.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`;
+const number = (value: number) => value.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
 const points = (value: number) => `${Math.abs(value).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} p.p.`;
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 const finite = (value?: number | null): value is number => typeof value === 'number' && Number.isFinite(value);
@@ -38,6 +40,42 @@ export function dateGapDays(projected: string | null, expected: string | null) {
     ? Math.round((projectedMs - expectedMs) / 86400000) : null;
 }
 
+/**
+ * Simulação de término: o usuário troca a projeção pelo ritmo por uma data própria e
+ * as previsões derivadas dela (prazo, ritmo necessário, custo final) são recalculadas.
+ * Nada é gravado: vale só para a tela aberta.
+ */
+export interface MeetingEndSimulation {
+  /** Data de término simulada (AAAA-MM-DD). */
+  date: string;
+  /** Projeção calculada pelo ritmo, substituída pela simulação. */
+  paceEnd: string | null;
+  /** Dias entre hoje e a data simulada (negativo = data já passou). */
+  remainingDays: number | null;
+  /** Duração total do projeto se terminar na data simulada, em dias corridos. */
+  totalDays: number | null;
+  /** Avanço por semana necessário para concluir na data simulada. */
+  requiredPctPerWeek: number | null;
+  /** Avanço médio por semana desde o início. */
+  currentPctPerWeek: number | null;
+}
+
+/** Ritmo necessário acima deste múltiplo do ritmo atual vira ponto de atenção. */
+const SIMULATION_PACE_WARNING_RATIO = 1.1;
+const SIMULATION_PACE_DANGER_RATIO = 1.5;
+
+export function simulateProjectEnd(data: ProjectDetail, date: string, today = todayDateOnly()): MeetingEndSimulation {
+  const remainingDays = dateGapDays(date, today);
+  const elapsed = finite(data.diasCorridos.elapsed) ? data.diasCorridos.elapsed : null;
+  const progress = finite(data.avancoPct) ? data.avancoPct : null;
+  const totalDays = elapsed != null && remainingDays != null ? Math.max(0, elapsed + remainingDays) : null;
+  const requiredPctPerWeek = progress != null && progress < 100 && remainingDays != null && remainingDays > 0
+    ? Math.round((100 - progress) / (remainingDays / 7) * 10) / 10 : null;
+  const currentPctPerWeek = progress != null && elapsed != null && elapsed > 0
+    ? Math.round(progress / (elapsed / 7) * 10) / 10 : null;
+  return { date, paceEnd: data.footer.projectedEndByPace, remainingDays, totalDays, requiredPctPerWeek, currentPctPerWeek };
+}
+
 export interface MeetingCost {
   status: MeetingStatus;
   presentation: boolean;
@@ -45,11 +83,14 @@ export interface MeetingCost {
   planned: number | null;
   spentPct: number | null;
   progressPct: number | null;
-  /** Gasto ÷ avanço: estimativa linear do custo final. */
-  projection: { amount: number; factor: number; showInCard: boolean } | null;
+  /**
+   * Estimativa do custo final. Sem simulação: gasto ÷ avanço. Com término simulado: gasto atual
+   * mais o gasto médio por dia corrido até a data simulada.
+   */
+  projection: { amount: number; factor: number | null; showInCard: boolean; simulated?: boolean } | null;
 }
 
-export function meetingCost(data: ProjectDetail): MeetingCost {
+export function meetingCost(data: ProjectDetail, simulation?: MeetingEndSimulation | null): MeetingCost {
   const presentation = Boolean(data.presentation);
   const actual = data.consumo.gasto + (data.maoDeObra.custo ?? 0);
   const planned = finite(data.consumo.previsto) ? data.consumo.previsto : null;
@@ -59,13 +100,25 @@ export function meetingCost(data: ProjectDetail): MeetingCost {
   const projection = !presentation && spentPct != null && progressPct != null && progressPct > 0 && progressPct < 100
     ? { amount: actual / (progressPct / 100), factor: spentPct / progressPct, showInCard: progressPct >= COST_PROJECTION_CARD_MIN_PROGRESS }
     : null;
+  const simulatedProjection = simulatedCostProjection(data, simulation, planned, actual);
   let status: MeetingStatus;
   if (presentation) status = { tone: 'neutral', label: 'Custo realizado' };
   else if (spentPct == null) status = { tone: 'neutral', label: 'Sem orçamento' };
   else if (spentPct > 100) status = { tone: 'danger', label: 'Acima do previsto' };
   else if (progressPct != null && spentPct - progressPct > COST_AHEAD_TOLERANCE) status = { tone: 'warning', label: 'À frente do avanço' };
   else status = { tone: 'success', label: progressPct != null ? 'Proporcional ao avanço' : 'Dentro do previsto' };
-  return { status, presentation, actual, planned, spentPct, progressPct, projection };
+  return { status, presentation, actual, planned, spentPct, progressPct, projection: simulatedProjection ?? projection };
+}
+
+function simulatedCostProjection(data: ProjectDetail, simulation: MeetingEndSimulation | null | undefined,
+  planned: number | null, actual: number): MeetingCost['projection'] {
+  const elapsed = data.diasCorridos.elapsed;
+  if (!simulation || data.presentation || simulation.remainingDays == null || !finite(elapsed) || elapsed <= 0) return null;
+  if (finite(data.avancoPct) && data.avancoPct >= 100) return null;
+  // O gasto médio por dia corrido segue até a data simulada; o avanço não entra na conta,
+  // senão um projeto com pouco avanço multiplicaria o custo mesmo terminando em poucos dias.
+  const amount = actual + actual / elapsed * Math.max(0, simulation.remainingDays);
+  return { amount, factor: planned != null && planned > 0 ? amount / planned : null, showInCard: true, simulated: true };
 }
 
 export interface MeetingScope { status: MeetingStatus; progressPct: number | null; timePct: number | null; gap: number | null }
@@ -106,11 +159,13 @@ export interface MeetingTime {
   remaining: number | null;
   expectedEnd: string | null;
   projectedEnd: string | null;
-  /** Dias entre a projeção pelo ritmo e o término previsto (positivo = atraso). */
+  /** Dias entre a projeção pelo ritmo (ou a data simulada) e o término previsto (positivo = atraso). */
   gap: number | null;
+  /** Presente quando a projeção foi trocada por uma data simulada. */
+  simulation?: MeetingEndSimulation | null;
 }
 
-export function meetingTime(data: ProjectDetail): MeetingTime {
+export function meetingTime(data: ProjectDetail, simulation?: MeetingEndSimulation | null): MeetingTime {
   if (data.rentalTracking) {
     const { elapsedDays: elapsed, plannedDays: planned, remainingDays: remaining, endDate } = data.rentalTracking;
     const status: MeetingStatus = remaining == null ? { tone: 'neutral', label: 'Sem período' }
@@ -122,18 +177,19 @@ export function meetingTime(data: ProjectDetail): MeetingTime {
   }
   const { elapsed, planned } = data.diasCorridos;
   const pctValue = finite(data.diasCorridos.pct) ? data.diasCorridos.pct : null;
-  const gap = dateGapDays(data.footer.projectedEndByPace, data.footer.expectedEndDate);
+  const projectedEnd = simulation?.date ?? data.footer.projectedEndByPace;
+  const gap = dateGapDays(projectedEnd, data.footer.expectedEndDate);
   const done = finite(data.avancoPct) && data.avancoPct >= 100;
   let status: MeetingStatus;
   if (done) status = { tone: 'success', label: 'Escopo concluído' };
-  else if (gap != null && gap > TIME_LATE_TOLERANCE_DAYS) status = { tone: 'danger', label: 'Projeção após o término' };
+  else if (gap != null && gap > TIME_LATE_TOLERANCE_DAYS) status = { tone: 'danger', label: simulation ? 'Simulação após o término' : 'Projeção após o término' };
   else if (gap != null && gap > 0) status = { tone: 'warning', label: `${plural(gap, 'dia', 'dias')} após` };
   else if (pctValue != null && pctValue > 100) status = { tone: 'danger', label: 'Prazo estourado' };
   else if (gap != null) status = { tone: 'success', label: gap < 0 ? 'Antes do previsto' : 'Na data' };
   else status = { tone: 'neutral', label: 'Sem projeção' };
   return { status, rental: false, elapsed, planned, pct: pctValue,
     remaining: elapsed != null && planned != null ? planned - elapsed : null,
-    expectedEnd: data.footer.expectedEndDate, projectedEnd: data.footer.projectedEndByPace, gap };
+    expectedEnd: data.footer.expectedEndDate, projectedEnd, gap, simulation: simulation ?? null };
 }
 
 export interface MeetingHealth {
@@ -177,14 +233,25 @@ export interface ProjectMeeting {
 
 const ALERT_KPI: Record<string, MeetingKpiKey> = { PRAZO: 'time', PARADO: 'rdo', STANDBY: 'time' };
 
-export function projectMeeting(data: ProjectDetail, scopeProgressPct: number | null): ProjectMeeting {
-  const cost = meetingCost(data);
+export function projectMeeting(data: ProjectDetail, scopeProgressPct: number | null, simulatedEnd?: string | null): ProjectMeeting {
+  const simulation = simulatedEnd && !data.rentalTracking ? simulateProjectEnd(data, simulatedEnd) : null;
+  const cost = meetingCost(data, simulation);
   const scope = data.rentalTracking ? null : meetingScope(data, scopeProgressPct);
   const reports = meetingReports(data);
-  const time = meetingTime(data);
+  const time = meetingTime(data, simulation);
   const health = meetingHealth({ cost: cost.status, scope: scope?.status, rdo: reports.status, time: time.status });
 
   const readout: string[] = [];
+  if (simulation) {
+    // A simulação foi pedida para a reunião: as frases dela vêm primeiro.
+    readout.push(time.gap == null ? `Simulação com término em ${fmtDate(simulation.date)}.`
+      : time.gap === 0 ? `Com término em ${fmtDate(simulation.date)}, o projeto fecha na data prevista.`
+        : `Com término em ${fmtDate(simulation.date)}, o projeto fecha ${durationLabel(Math.abs(time.gap))} ${time.gap > 0 ? 'depois' : 'antes'} do previsto.`);
+    if (simulation.requiredPctPerWeek != null) {
+      readout.push(`Para isso, o avanço precisa de ${number(simulation.requiredPctPerWeek)} p.p. por semana`
+        + (simulation.currentPctPerWeek != null ? ` (ritmo atual: ${number(simulation.currentPctPerWeek)} p.p. por semana).` : '.'));
+    }
+  }
   if (scope?.progressPct != null && scope.timePct != null && scope.gap != null && scope.progressPct < 100) {
     readout.push(Math.abs(scope.gap) <= SCOPE_ON_PACE_TOLERANCE
       ? `O avanço (${pct(scope.progressPct)}) acompanha o prazo decorrido (${pct(scope.timePct)}).`
@@ -195,9 +262,11 @@ export function projectMeeting(data: ProjectDetail, scopeProgressPct: number | n
     readout.push(cost.spentPct > 100
       ? `O gasto já passou do previsto (${pct(cost.spentPct)})${delivered}.`
       : `O gasto está em ${pct(cost.spentPct)} do previsto${delivered}.`);
-    if (cost.projection?.showInCard) readout[readout.length - 1] += ` No ritmo atual, fecha em cerca de ${brl(cost.projection.amount)}.`;
+    if (cost.projection?.showInCard) readout[readout.length - 1] += cost.projection.simulated
+      ? ` Com o término simulado, fecha em cerca de ${brl(cost.projection.amount)}.`
+      : ` No ritmo atual, fecha em cerca de ${brl(cost.projection.amount)}.`;
   }
-  if (time.gap != null && !time.rental && readout.length < 3) {
+  if (time.gap != null && !time.rental && !simulation && readout.length < 3) {
     readout.push(time.gap === 0 ? 'A projeção pelo ritmo termina na data prevista.'
       : `A projeção pelo ritmo termina ${durationLabel(Math.abs(time.gap))} ${time.gap > 0 ? 'depois' : 'antes'} do previsto.`);
   }
@@ -216,8 +285,15 @@ export function projectMeeting(data: ProjectDetail, scopeProgressPct: number | n
   }
   if (reports.pending) flag(reports.status, `${plural(reports.pending, 'RDO aguardando', 'RDOs aguardando')} assinatura`, 'rdo');
   if (time.rental) flag(time.status, time.status.label, 'time');
-  else if (time.gap != null && time.gap > 0) flag(time.status, `Projeção de término ${durationLabel(time.gap)} após o previsto`, 'time');
+  else if (time.gap != null && time.gap > 0) flag(time.status, `${simulation ? 'Término simulado' : 'Projeção de término'} ${durationLabel(time.gap)} após o previsto`, 'time');
   else if (time.status.label === 'Prazo estourado') flag(time.status, 'Prazo estourado', 'time');
+  if (simulation && simulation.remainingDays != null && simulation.remainingDays <= 0 && finite(data.avancoPct) && data.avancoPct < 100) {
+    attention.push({ tone: 'danger', label: 'Data simulada já passou e o escopo não foi concluído', kpi: 'time' });
+  } else if (simulation?.requiredPctPerWeek != null && simulation.currentPctPerWeek != null && simulation.currentPctPerWeek > 0) {
+    const ratio = simulation.requiredPctPerWeek / simulation.currentPctPerWeek;
+    if (ratio > SIMULATION_PACE_WARNING_RATIO) attention.push({ tone: ratio > SIMULATION_PACE_DANGER_RATIO ? 'danger' : 'warning',
+      label: `Término simulado exige ${number(ratio)}× o ritmo atual`, kpi: 'time' });
+  }
   // Alertas do backend complementam os indicadores; custo já está no card Gastos.
   for (const alert of data.alerts) {
     if (alert.code === 'CUSTO' || attention.some(item => item.label === alert.label)) continue;
