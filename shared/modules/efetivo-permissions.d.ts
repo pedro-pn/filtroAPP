@@ -12,3 +12,5 @@ export function canReceiveEfetivoExtraPermissions(user: EfetivoAccount | null | 
 export function canSimulateTransport(user: EfetivoAccount | null | undefined): boolean;
 
 export function normalizeEfetivoExtraPermissions(value: readonly string[] | null | undefined, user: EfetivoAccount): EfetivoExtraPermission[];
+
+export function canSeeTransportRates(user: EfetivoAccount | null | undefined): boolean;

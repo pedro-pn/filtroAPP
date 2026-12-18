@@ -191,7 +191,7 @@ Manutenção e Produção não tem papéis no registry: o card aparece para cont
 
 ### Papéis do Efetivo Operacional
 
-Contas ADMIN têm acesso completo, inclusive à Conferência e ao Simulador de transporte. O simulador mostra o valor-hora de cada colaborador, por isso é uma **permissão adicional** marcada conta a conta em Gestão de contas: aparece para contas internas com qualquer papel do Efetivo e some se o papel for retirado.
+Contas ADMIN têm acesso completo, inclusive à Conferência e ao Simulador de transporte. O simulador mostra o custo da viagem de cada colaborador, que sai do salário do cargo, por isso é uma **permissão adicional** marcada conta a conta em Gestão de contas: aparece para contas internas com qualquer papel do Efetivo e some se o papel for retirado. O valor-hora em si só aparece para ADMIN e o Gestor do Efetivo.
 
 | Papel | O que pode fazer |
 |---|---|
@@ -377,7 +377,7 @@ Planejamento e acompanhamento das equipes de campo em `/efetivo`. Quem participa
   - Pós-job e encerramento têm checklists próprios. Ao encerrar, o projeto é arquivado em Relatórios e o app oferece enviar a pesquisa de satisfação.
   - Avisos por e-mail cobrem os marcos D-90 a D-1, o cadastro no cliente e conflitos de recursos. Projetos já em andamento podem entrar pelo resumo legado.
 - **Produtividade**: indicadores realizados e evolução mensal por colaborador, com parâmetros de referência.
-- **Simulador de transporte** (permissão adicional do Efetivo): compara ônibus e avião para mobilizar uma equipe, somando passagem, traslados e horas em viagem pelo valor-hora de cada cargo. Endereços pelo Google Maps e passagens pesquisadas na web pela IA da OpenAI, com link da fonte; todo valor pode ser digitado. Nada é gravado. Ver [specs/044-simulador-transporte](specs/044-simulador-transporte/spec.md).
+- **Simulador de transporte** (permissão adicional do Efetivo): para cada colaborador, compara todas as passagens de ônibus e avião encontradas, somando passagem, traslado e horas em viagem pelo valor-hora do cargo, e mostra a opção mais barata para ele e o custo total da equipe. Endereços pelo Google Maps e passagens pesquisadas na web pela IA da OpenAI, com link da fonte, inclusive trajetos em até 3 trechos quando não há linha direta; todo valor pode ser digitado. O custo é calculado no servidor: o valor-hora só chega à tela de ADMIN e do Gestor do Efetivo. Nada é gravado. Ver [specs/044-simulador-transporte](specs/044-simulador-transporte/spec.md).
 - **Conferência** (papel próprio): conferência semanal, visão mensal e locais das obras. A sugestão de cada dia combina ponto, RDO, planejamento, ajustes manuais, ausências e calendário; a localização das batidas do Ponto Mais aparece só como evidência. Falta é registrada manualmente. Conferir folga, férias ou afastamento sem ausência cadastrada avisa os gestores. A semana fecha depois do domingo, com todos conferidos. O Conecta lê o resultado pela API de integrações.
 - **Administração**: funções operacionais (cor e limite de permanência), meta de utilização planejada, acessos do módulo, participação na conferência, feriados, e-mails de aviso e histórico de atividade, salvos automaticamente.
 

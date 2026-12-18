@@ -17,30 +17,52 @@ async function searchTrip(page: Page) {
   await page.getByRole('button', { name: 'Buscar passagens' }).click();
 }
 
+// Linha da tabela no desktop ou cartão no celular.
+function personRow(page: Page, name: string) {
+  return page.locator('[data-transport-result]').locator('tr, .fv-mobile-list__items > li').filter({ hasText: name });
+}
+
 for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
-  test(`busca as passagens e mostra que o avião sai mais barato pelas horas (${viewport.width}px)`, async ({ page }) => {
+  test(`busca as passagens e escolhe a opção mais barata para cada colaborador (${viewport.width}px)`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await page.goto(PAGE);
-    await page.getByRole('checkbox', { name: /Ana Exemplo/ }).check();
-    await page.getByRole('checkbox', { name: /Bruno Modelo/ }).check();
+    for (const name of [/Ana Exemplo/, /Bruno Modelo/, /Carla Fictícia/]) await page.getByRole('checkbox', { name }).check();
+    await expect(page.getByRole('checkbox', { name: /Ana Exemplo/ })).toHaveAccessibleName(/R\$\s92,40\/h/);
     await searchTrip(page);
     await expect(page.getByText('Cidade Alfa/SC → Cidade Beta/RJ')).toBeVisible();
 
-    // Ônibus: 289,90 + 19h30 × valor-hora. Avião: 812,40 + 7h23 × valor-hora.
+    // Ônibus: 289,90 + 19h30 × valor-hora. Avião: 812,40 + 7h23 × valor-hora. Quem custa mais por hora vai de avião;
+    // para a Carla o ônibus ainda compensa.
+    const summary = page.locator('.transport-result__summary');
+    await expect(summary).toContainText('R$ 3.717,79');
+    await expect(summary).toContainText('2 de avião · 1 de ônibus');
+    await expect(summary).toContainText('R$ 2.113,46 a menos do que mandar todos de ônibus (Expresso Modelo)');
+    await expect(personRow(page, 'Ana Exemplo')).toContainText('Avião');
+    await expect(personRow(page, 'Ana Exemplo')).toContainText('R$ 1.494,62');
+    await expect(personRow(page, 'Ana Exemplo')).toContainText('Ônibus: R$ 2.091,70 (+R$ 597,08)');
+    await expect(personRow(page, 'Ana Exemplo')).toContainText('R$ 682,22'); // horas em viagem: só para o gestor
+    await expect(personRow(page, 'Bruno Modelo')).toContainText('R$ 1.268,32');
+    await expect(personRow(page, 'Carla Fictícia')).toContainText('Viação Exemplo');
+    await expect(personRow(page, 'Carla Fictícia')).toContainText('R$ 954,85');
+    await expect(personRow(page, 'Carla Fictícia')).toContainText('Avião: R$ 1.064,17 (+R$ 109,32)');
+
     const bus = page.locator('[data-transport-mode="BUS"]');
     const plane = page.locator('[data-transport-mode="PLANE"]');
-    await expect(bus.locator('.transport-mode__sum')).toContainText('R$ 3.585,73');
-    await expect(plane.locator('.transport-mode__sum')).toContainText('R$ 2.762,94');
-    await expect(plane.getByText('Menor custo total')).toBeVisible();
-    await expect(page.locator('[data-transport-verdict]')).toContainText('De avião a equipe gasta R$ 822,79 a menos.');
+    await expect(plane.getByText('Melhor para 2 colaboradores').first()).toBeVisible();
+    await expect(bus.getByText('Melhor para 1 colaborador').first()).toBeVisible();
     await expect(plane.getByRole('link', { name: /passagens\.example/ })).toHaveAttribute('href', 'https://passagens.example/alfa-beta');
+    // Viagem em dois trechos: cada um com preço e fonte.
+    await expect(bus.getByRole('list', { name: 'Trechos' })).toContainText('Cidade Alfa → Cidade Polo · Viação Um');
+    await expect(bus.getByRole('link', { name: /horarios\.example/ })).toHaveAttribute('href', 'https://horarios.example/alfa-polo');
 
-    // A tarifa menor (26h) não é a escolhida; trocar a opção e ajustar um valor recalcula na hora.
-    await expect(bus.getByRole('radio', { name: /Viação Exemplo/ })).toBeChecked();
+    // Selecionar mostra os valores da opção; o ajuste vale só para ela e recalcula para todos.
     await bus.getByRole('radio', { name: /Expresso Modelo/ }).check();
     await expect(bus.getByLabel('Passagem por pessoa')).toHaveValue('249,50');
+    await bus.getByRole('radio', { name: /Viação Exemplo/ }).check();
+    await expect(bus.getByLabel('Passagem por pessoa')).toHaveValue('289,90');
     await plane.getByLabel('Passagem por pessoa').fill('5.000,00');
-    await expect(bus.getByText('Menor custo total')).toBeVisible();
+    await expect(bus.getByText('Melhor para toda a equipe')).toBeVisible();
+    await expect(summary).toContainText('3 de ônibus');
 
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow).toBeLessThanOrEqual(0);
@@ -52,6 +74,19 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
   });
 }
 
+test('conta sem permissão de valor-hora vê o custo e a melhor opção de cada um, sem o valor-hora nem o custo das horas', async ({ page }) => {
+  await page.goto(`${PAGE}?comum=1`);
+  await page.getByRole('checkbox', { name: /Ana Exemplo/ }).check();
+  await expect(page.getByRole('checkbox', { name: /Ana Exemplo/ })).not.toHaveAccessibleName(/\/h/);
+  await searchTrip(page);
+  await expect(personRow(page, 'Ana Exemplo')).toContainText('R$ 1.494,62');
+  const result = page.locator('[data-transport-result]');
+  await expect(result.getByRole('columnheader', { name: 'Valor/hora' })).toHaveCount(0);
+  await expect(result.getByRole('columnheader', { name: 'Horas em viagem' })).toHaveCount(0);
+  await expect(result).not.toContainText('R$ 682,22');
+  await expect(result).not.toContainText('92,40');
+});
+
 test('campos obrigatórios, colaborador sem valor-hora e traslado não calculado são avisados', async ({ page }) => {
   await page.goto(`${PAGE}?semRotaAviao=1`);
   await page.getByRole('button', { name: 'Buscar passagens' }).click();
@@ -62,10 +97,11 @@ test('campos obrigatórios, colaborador sem valor-hora e traslado não calculado
   await page.getByRole('checkbox', { name: /Davi Teste/ }).check();
   await searchTrip(page);
   await expect(page.getByText('Comparação incompleta')).toBeVisible();
-  await expect(page.locator('[data-transport-verdict]')).toHaveCount(0);
+  await expect(personRow(page, 'Davi Teste')).toContainText('Sem custo do cargo');
+  await expect(page.locator('.transport-result__summary')).toContainText('Incompleto');
   const plane = page.locator('[data-transport-mode="PLANE"]');
   await expect(plane.getByText('Não calculado. Informe o tempo.')).toBeVisible();
-  await plane.getByLabel('Tempo de traslados').fill('abc');
+  await plane.getByLabel('Tempo de traslado').fill('abc');
   await expect(plane.getByText('Use horas e minutos, como 18h30.')).toBeVisible();
 });
 
@@ -77,7 +113,9 @@ test('falha na busca de um modal não impede comparar com valores digitados', as
   await expect(bus.getByText(/busca de passagens demorou/)).toBeVisible();
   await bus.getByLabel('Passagem por pessoa').fill('250');
   await bus.getByLabel('Tempo de viagem').fill('18:30');
-  await expect(page.locator('[data-transport-verdict]')).toContainText('De ônibus a equipe gasta');
+  // 250 + 19h × 34,10 = 897,90, contra 1.064,17 de avião.
+  await expect(personRow(page, 'Carla Fictícia')).toContainText('Passagem informada à mão');
+  await expect(personRow(page, 'Carla Fictícia')).toContainText('R$ 897,90');
 });
 
 test('sem mapa no servidor a comparação funciona só com valores digitados', async ({ page }) => {
@@ -106,9 +144,11 @@ async function openApp(page: Page, moduleRoles: string[], path: string, { seen =
       return json({ user: { id: 'u-transporte', username: 'transporte', name: 'Conta Exemplo', email: 'conta@example.com', role: 'COLLABORATOR', accountType: 'INTERNAL', moduleRoles, efetivoExtraPermissions, reportEmissionPermissions: [], isActive: true } });
     }
     if (url.pathname.endsWith('/simulador-transporte/config')) return json({ maps: true, tickets: true });
-    if (url.pathname.endsWith('/simulador-transporte/colaboradores')) return json([{ id: 'c1', name: 'Ana Exemplo', role: 'Supervisor', hourlyCost: 92.4 }]);
+    if (url.pathname.endsWith('/simulador-transporte/colaboradores')) return json([{ id: 'c1', name: 'Ana Exemplo', role: 'Supervisor', hasRate: true }]);
     if (url.pathname.startsWith('/api/notifications')) return json({ items: [], criticalItems: [], unreadCount: 0, snapshotAt: new Date().toISOString(), nextCursor: null });
     if (url.pathname.endsWith('/conferencia-alocacao/pendencias/contagem')) return json({ openWeeks: [], absenceAlertsOpen: 0 });
+    // A semana da Conferência não importa aqui: erro controlado em vez de uma lista vazia, que derruba o quadro.
+    if (url.pathname.includes('/conferencia-alocacao/semanas/')) return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'Indisponível no teste.' }) });
     return json([]);
   });
   await page.goto(path);

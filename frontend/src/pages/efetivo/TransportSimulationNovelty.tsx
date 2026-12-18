@@ -42,10 +42,10 @@ export function TransportSimulationNovelty({ userId, goToSection }: {
         overlayOpacity: 0.6,
         onDestroyed: () => releaseEfetivoGuide(),
         steps: [
-          { popover: { title: '✨ Simulador de transporte', description: 'Compare ônibus e avião para mobilizar a equipe. O cálculo soma a passagem e o custo das horas em viagem: a passagem mais barata nem sempre é a viagem mais barata.', nextBtnText: 'Conhecer', onNextClick: () => { openSectionRef.current('transporte'); openSection(); } } },
+          { popover: { title: '✨ Simulador de transporte', description: 'Compare ônibus e avião para mobilizar a equipe. Para cada colaborador, o cálculo soma a passagem e o custo das horas em viagem: a passagem mais barata nem sempre é a viagem mais barata.', nextBtnText: 'Conhecer', onNextClick: () => { openSectionRef.current('transporte'); openSection(); } } },
           { element: '[data-transport-trip]', popover: { title: 'Origem, destino e data', description: 'Escolha os endereços na lista de sugestões e busque as passagens.', side: 'bottom', align: 'start' } },
-          { element: '[data-transport-team]', popover: { title: 'Equipe', description: 'Marque quem vai viajar. O valor por hora é o do cargo em viagem, na data informada.', side: 'top', align: 'start' } },
-          { element: '[data-transport-modes]', popover: { title: 'Ônibus e avião', description: 'Troque a opção encontrada ou ajuste qualquer valor à mão: o total é recalculado na hora. Confira o preço na fonte antes de comprar.', side: 'top', align: 'start' } }
+          { element: '[data-transport-team]', popover: { title: 'Equipe', description: 'Marque quem vai viajar. O custo das horas é o do cargo em viagem, na data informada.', side: 'top', align: 'start' } },
+          { element: '[data-transport-modes]', popover: { title: 'Ônibus e avião', description: 'Todas as opções encontradas entram na conta, e cada colaborador fica com a mais barata para ele. Selecione uma opção para ajustar os valores à mão. Confira o preço na fonte antes de comprar.', side: 'top', align: 'start' } }
         ]
       });
       guide.drive();

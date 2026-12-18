@@ -7,67 +7,86 @@ import OpenAI from 'openai';
 
 process.env.OPENAI_API_KEY = '';
 process.env.GOOGLE_MAPS_MODE = 'off';
-const { bestTicketIndex, compareTransport, journeyMinutes, transportModeCost } = await import('../../shared/modules/transport-simulation.js');
-const { canSimulateTransport } = await import('../src/lib/efetivo/access.js');
+const { journeyMinutes, pathCost, simulateTeam, withoutLabor } = await import('../../shared/modules/transport-simulation.js');
+const { canSeeTransportRates, canSimulateTransport } = await import('../src/lib/efetivo/access.js');
 const { TRANSPORT_SIMULATION, normalizeEfetivoExtraPermissions } = await import('../../shared/modules/efetivo-permissions.js');
 const { resolveAccountPayload } = await import('../src/routes/resources/users.js');
 const { publicUser } = await import('../src/lib/auth.js');
 const maps = await import('../src/lib/efetivo/transport-simulation/google-maps.js');
 const tickets = await import('../src/lib/efetivo/transport-simulation/tickets.js');
-const { findTickets, listSimulationCollaborators, locateTrip } = await import('../src/lib/efetivo/transport-simulation/service.js');
-const { ticketSearchSchema } = await import('../src/lib/efetivo/transport-simulation/schemas.js');
+const { findTickets, listSimulationCollaborators, loadCollaboratorRates, locateTrip, simulateCosts } = await import('../src/lib/efetivo/transport-simulation/service.js');
+const { costSchema, ticketSearchSchema } = await import('../src/lib/efetivo/transport-simulation/schemas.js');
 const { createTransportSimulationRouter } = await import('../src/routes/resources/efetivo-transport-simulation.js');
 const { ZodError } = await import('zod');
 
-const trip = (patch = {}) => ({ fare: 100, travelMinutes: 600, transferMinutes: 0, waitMinutes: 0, transferCost: 0, ...patch });
+const path = (key, patch = {}) => ({ key, mode: key.split(':')[0], fare: 100, travelMinutes: 600, transferMinutes: 0, waitMinutes: 0, transferCost: 0, ...patch });
 const people = [{ id: 'a', hourlyCost: 60 }, { id: 'b', hourlyCost: 30 }];
 
-test('passagem de ônibus mais barata pode sair mais cara que o avião quando as horas entram na conta', () => {
-  const result = compareTransport({
-    collaborators: people,
-    trips: {
-      BUS: trip({ fare: 250, travelMinutes: 18 * 60, transferMinutes: 30, waitMinutes: 30 }), // 19 h
-      PLANE: trip({ fare: 700, travelMinutes: 2 * 60, transferMinutes: 60, waitMinutes: 120, transferCost: 80 }) // 5 h
-    }
-  });
-  assert.deepEqual(result.modes.BUS.people[0], { id: 'a', fare: 250, transfer: 0, labor: 1140, total: 1390 });
-  assert.deepEqual(result.modes.PLANE.people[0], { id: 'a', fare: 700, transfer: 40, labor: 300, total: 1040 });
-  assert.equal(result.modes.BUS.total, 1390 + 820);
-  assert.equal(result.modes.PLANE.total, 1040 + 890);
-  assert.equal(result.cheaper, 'PLANE');
-  assert.equal(result.difference, 280);
-  // Por pessoa o resultado muda com o valor-hora: para quem custa menos, o ônibus ainda vale a pena.
-  assert.deepEqual(result.people.map(item => item.cheaper), ['PLANE', 'BUS']);
+test('cada colaborador fica com a opção mais barata para ele: passagem + traslado + horas pelo valor-hora', () => {
+  const bus = path('BUS:0', { fare: 250, travelMinutes: 18 * 60, transferMinutes: 30, waitMinutes: 30 }); // 19 h
+  const plane = path('PLANE:0', { fare: 700, travelMinutes: 2 * 60, transferMinutes: 60, waitMinutes: 120, transferCost: 40 }); // 5 h
+  const result = simulateTeam({ collaborators: people, paths: [bus, plane] });
+  assert.deepEqual(result.people[0].options, [
+    { key: 'BUS:0', mode: 'BUS', minutes: 1140, fare: 250, transfer: 0, labor: 1140, total: 1390 },
+    { key: 'PLANE:0', mode: 'PLANE', minutes: 300, fare: 700, transfer: 40, labor: 300, total: 1040 }
+  ]);
+  // Quem custa mais vai de avião; para quem custa menos o ônibus ainda compensa.
+  assert.deepEqual(result.people.map(person => [person.best, person.total]), [['PLANE:0', 1040], ['BUS:0', 820]]);
+  assert.deepEqual(result.people[0].alternative, { key: 'BUS:0', mode: 'BUS', total: 1390, difference: 350 });
+  assert.deepEqual(result.people[1].alternative, { key: 'PLANE:0', mode: 'PLANE', total: 890, difference: 70 });
+  assert.equal(result.total, 1860);
+  assert.deepEqual(result.choices, { 'BUS:0': 1, 'PLANE:0': 1 });
+  // Sem contar as horas, todos iriam na passagem mais barata (ônibus): 1390 + 820.
+  assert.deepEqual(result.baseline, { key: 'BUS:0', total: 2210 });
+  assert.equal(result.savings, 350);
 });
 
-test('colaborador sem valor-hora deixa a comparação incompleta em vez de contar como hora grátis', () => {
-  const collaborators = [...people, { id: 'c', hourlyCost: null }];
-  const cost = transportModeCost(trip(), collaborators);
-  assert.equal(cost.total, null);
-  assert.equal(cost.missingRates, 1);
-  assert.equal(cost.people[2].labor, null);
-  const result = compareTransport({ collaborators, trips: { BUS: trip(), PLANE: trip({ fare: 900, travelMinutes: 60 }) } });
-  assert.equal(result.cheaper, null);
-  assert.equal(result.people[0].cheaper, 'BUS');
+test('a melhor opção compara todas as passagens dos dois modais, não só uma de cada', () => {
+  const paths = [path('BUS:0', { fare: 200, travelMinutes: 1500 }), path('BUS:1', { fare: 260, travelMinutes: 900 }), path('PLANE:0', { fare: 1500, travelMinutes: 180 })];
+  const result = simulateTeam({ collaborators: people, paths });
+  assert.deepEqual(result.people.map(person => person.best), ['BUS:1', 'BUS:1']);
+  assert.equal(result.people[0].alternative.mode, 'PLANE');
+  // Empate no total: fica a passagem mais barata.
+  const tie = simulateTeam({ collaborators: [{ id: 'x', hourlyCost: 60 }], paths: [path('PLANE:0', { fare: 160, travelMinutes: 60 }), path('BUS:0', { fare: 100, travelMinutes: 120 })] });
+  assert.equal(tie.people[0].best, 'BUS:0');
 });
 
-test('sem passagem, sem tempo de viagem ou sem equipe não há custo; empate é informado', () => {
-  assert.equal(journeyMinutes(trip({ travelMinutes: null, transferMinutes: 40 })), null);
-  assert.equal(journeyMinutes(trip({ transferMinutes: null, waitMinutes: 30 })), 630);
-  assert.equal(transportModeCost(trip({ fare: null }), people), null);
-  assert.equal(transportModeCost(trip(), []), null);
-  assert.equal(compareTransport({ collaborators: people, trips: { BUS: trip(), PLANE: trip() } }).cheaper, 'TIE');
+test('colaborador sem valor-hora fica sem melhor opção e deixa o total incompleto, em vez de contar como hora grátis', () => {
+  const result = simulateTeam({ collaborators: [...people, { id: 'c', hourlyCost: null }], paths: [path('BUS:0'), path('PLANE:0', { fare: 900, travelMinutes: 60 })] });
+  assert.equal(result.people[2].best, null);
+  assert.equal(result.people[2].options[0].labor, null);
+  assert.equal(result.total, null);
+  assert.equal(result.savings, null);
+  assert.equal(result.missingRates, 1);
+  assert.equal(result.people[0].best, 'BUS:0');
 });
 
-test('a opção sugerida é a de menor custo total, não a de menor tarifa', () => {
-  const options = [{ fare: 200, travelMinutes: 1500 }, { fare: 260, travelMinutes: 900 }];
-  assert.equal(bestTicketIndex(options, people), 1);
-  assert.equal(bestTicketIndex(options, []), 0);
-  assert.equal(bestTicketIndex([], people), -1);
+test('opção sem passagem ou sem tempo de viagem fica de fora; sem opção, ninguém tem custo', () => {
+  assert.equal(journeyMinutes(path('BUS:0', { travelMinutes: null, transferMinutes: 40 })), null);
+  assert.equal(journeyMinutes(path('BUS:0', { transferMinutes: null, waitMinutes: 30 })), 630);
+  const result = simulateTeam({ collaborators: people, paths: [path('BUS:0', { fare: null }), path('PLANE:0', { travelMinutes: null })] });
+  assert.deepEqual(result.people.map(person => person.options.length), [0, 0]);
+  assert.deepEqual([result.total, result.baseline, result.missingRates], [null, null, 0]);
+  assert.equal(simulateTeam({ collaborators: [], paths: [path('BUS:0')] }).total, null);
+  assert.equal(pathCost(path('BUS:0', { fare: 0 }), 60).total, 600);
+});
+
+test('sem permissão de ver o valor-hora, o custo das horas sai da resposta e o total fica', () => {
+  const hidden = withoutLabor(simulateTeam({ collaborators: people, paths: [path('BUS:0')] }));
+  assert.deepEqual(hidden.people[0].options[0], { key: 'BUS:0', mode: 'BUS', minutes: 600, fare: 100, transfer: 0, total: 700 });
+  assert.equal(hidden.total, 1100);
 });
 
 const viewer = { accountType: 'INTERNAL', role: 'COLLABORATOR', moduleRoles: ['efetivo:viewer'] };
 const grant = [TRANSPORT_SIMULATION];
+
+test('valor-hora: só administrador e Gestor do Efetivo com acesso ao simulador', () => {
+  assert.equal(canSeeTransportRates({ accountType: 'ADMIN', moduleRoles: [] }), true);
+  assert.equal(canSeeTransportRates({ accountType: 'INTERNAL', moduleRoles: ['efetivo:manager'], efetivoExtraPermissions: grant }), true);
+  assert.equal(canSeeTransportRates({ ...viewer, efetivoExtraPermissions: grant }), false);
+  assert.equal(canSeeTransportRates({ accountType: 'INTERNAL', moduleRoles: ['efetivo:viewer', 'acompanhamento:manager'], efetivoExtraPermissions: grant }), false);
+  assert.equal(canSeeTransportRates({ accountType: 'INTERNAL', moduleRoles: ['efetivo:manager'] }), false);
+});
 
 test('simulador exige a permissão própria e algum papel do Efetivo; administrador tem acesso automático', () => {
   assert.equal(canSimulateTransport({ accountType: 'ADMIN', moduleRoles: [] }), true);
@@ -192,12 +211,13 @@ test('sugestão só consulta o Google a partir de 4 letras', async () => {
 // Passagens
 // ---------------------------------------------------------------------------
 
-const option = (patch = {}) => ({
-  empresa: 'Viação Exemplo', preco: 289.9, precoTipo: 'na_data', duracaoMinutos: 1080, paradas: 1,
+const leg = (patch = {}) => ({
+  empresa: 'Viação Exemplo', preco: 289.9, duracaoMinutos: 1080, conexoes: 0,
   saida: { terminal: 'Rodoviária de Cidade Alfa', cidade: 'Cidade Alfa', uf: 'SC' },
   chegada: { terminal: 'Rodoviária de Cidade Beta', cidade: 'Cidade Beta', uf: 'rj' },
-  fonteUrl: 'https://www.passagens.example/alfa-beta', observacao: null, ...patch
+  fonteUrl: 'https://www.passagens.example/alfa-beta', ...patch
 });
+const option = (patch = {}, legs = [leg(patch.leg)]) => ({ trechos: legs, duracaoTotalMinutos: 0, precoTipo: 'na_data', observacao: null, ...patch, leg: undefined });
 const ticketResponse = (opcoes, patch = {}) => ({
   status: 'completed', model: 'gpt-teste', output_text: JSON.stringify({ opcoes }),
   output: [{ type: 'web_search_call', action: { type: 'search', sources: [{ type: 'url', url: 'https://passagens.example/busca' }] } }],
@@ -230,6 +250,8 @@ test('só cidade, UF e data vão para a OpenAI; nunca o endereço nem o usuário
   assert.equal(params.store, false);
   assert.equal(params.tools[0].type, 'web_search');
   assert.equal(params.text.format.type, 'json_schema');
+  assert.equal(params.reasoning.effort, 'medium');
+  assert.match(params.instructions, /trechos/);
   assert.equal(search.usage.reserved[0].userId, 'passagens:u1');
   assert.deepEqual(search.usage.tokens, [5400]);
   // Mesma cidade e data: aproveita a busca anterior.
@@ -239,11 +261,12 @@ test('só cidade, UF e data vão para a OpenAI; nunca o endereço nem o usuário
 
 test('opção sem página realmente consultada, sem preço, sem duração ou com link inválido é descartada', async () => {
   const search = fakeSearch(ticketResponse([
-    option({ fonteUrl: 'https://site-nao-consultado.example/x' }),
-    option({ fonteUrl: 'javascript:alert(1)' }),
-    option({ preco: 0 }),
-    option({ duracaoMinutos: 5 }),
-    option({ saida: { terminal: '', cidade: 'Cidade Alfa', uf: 'SC' } }),
+    option({ leg: { fonteUrl: 'https://site-nao-consultado.example/x' } }),
+    option({ leg: { fonteUrl: 'javascript:alert(1)' } }),
+    option({ leg: { preco: 0 } }),
+    option({ leg: { duracaoMinutos: 5 } }),
+    option({ leg: { saida: { terminal: '', cidade: 'Cidade Alfa', uf: 'SC' } } }),
+    option({}, []),
     option({ precoTipo: 'referencia' })
   ]));
   const { options } = await tickets.searchTickets(query, search.options);
@@ -251,6 +274,31 @@ test('opção sem página realmente consultada, sem preço, sem duração ou com
   assert.equal(options[0].fareKind, 'REFERENCE');
   assert.equal(options[0].arrival.state, 'RJ');
   assert.equal(options[0].source.site, 'passagens.example');
+  assert.equal(options[0].stops, 0);
+});
+
+test('cidade pequena: trechos em sequência viram uma opção, com a soma dos preços e as esperas entre eles', () => {
+  const sites = new Set(['passagens.example']);
+  const first = leg({ empresa: 'Viação Um', preco: 160, duracaoMinutos: 415, conexoes: 0, chegada: { terminal: 'Rodoviária de Goiânia', cidade: 'Goiânia', uf: 'GO' } });
+  const second = leg({ empresa: 'Viação Dois', preco: 764.27, duracaoMinutos: 1630, conexoes: null, saida: { terminal: 'Rodoviária de Goiânia', cidade: 'GOIANIA', uf: 'GO' } });
+  const { options } = tickets.normalizeTicketOptions({ opcoes: [
+    option({ duracaoTotalMinutos: 2715 }, [first, second]),
+    // Total menor que a soma dos trechos: vale a soma.
+    option({ duracaoTotalMinutos: 100 }, [first, { ...second, conexoes: 1 }]),
+    // Trechos que não se encadeiam (chega em Goiânia, sai de outra cidade): descartada.
+    option({}, [first, leg()]),
+    // Um trecho sem fonte derruba a opção inteira.
+    option({}, [first, { ...second, fonteUrl: 'https://outro.example/x' }]),
+    option({}, [leg(), leg(), leg(), leg()])
+  ] }, sites);
+  assert.equal(options.length, 2);
+  assert.deepEqual(
+    { company: options[0].company, fare: options[0].fare, travelMinutes: options[0].travelMinutes, stops: options[0].stops, from: options[0].departure.city, to: options[0].arrival.city },
+    { company: 'Viação Um + Viação Dois', fare: 924.27, travelMinutes: 2715, stops: null, from: 'Cidade Alfa', to: 'Cidade Beta' }
+  );
+  assert.equal(options[0].legs.length, 2);
+  assert.equal(options[1].travelMinutes, 2045);
+  assert.equal(options[1].stops, 2);
 });
 
 test('falhas viram mensagem de passagem, e a busca com erro não fica no cache', async () => {
@@ -292,7 +340,7 @@ test('colaboradores vêm com o valor-hora do cenário viagem; cargo sem parâmet
   const roles = { r1: { id: 'r1', name: 'Operador' }, r2: { id: 'r2', name: 'Cargo novo' } };
   const person = (id, role) => ({ id, name: `Pessoa ${id}`, jobRole: role, jobRoleHistory: [{ jobRoleId: role.id, effectiveDate: new Date('2020-01-01'), jobRole: role }] });
   let where;
-  const result = await listSimulationCollaborators({ date: '2030-05-10' }, {
+  const result = await loadCollaboratorRates({ date: '2030-05-10' }, {
     database: { collaborator: { findMany: async args => { where = args.where; return [person('1', roles.r1), person('2', roles.r2)]; } } },
     loadRoleParams: async () => ({ paramsFor: role => role === 'Operador' ? { salarioBase: 3000, transferenciaPct: 0.25, cargaHoraria: 220 } : null }),
     loadAnnualCosts: async () => ({})
@@ -301,6 +349,39 @@ test('colaboradores vêm com o valor-hora do cenário viagem; cargo sem parâmet
   assert.equal(result[0].role, 'Operador');
   assert.ok(result[0].hourlyCost > 3000 / 220);
   assert.deepEqual(result[1], { id: '2', name: 'Pessoa 2', role: 'Cargo novo', hourlyCost: null });
+
+  // Lista da tela: o valor-hora só para quem pode vê-lo.
+  const loadRates = async () => [{ id: '1', name: 'Pessoa 1', role: 'Operador', hourlyCost: 25.5 }, { id: '2', name: 'Pessoa 2', role: null, hourlyCost: null }];
+  assert.deepEqual(await listSimulationCollaborators({ date: '2030-05-10' }, { canSeeRates: false, loadRates }), [
+    { id: '1', name: 'Pessoa 1', role: 'Operador', hasRate: true },
+    { id: '2', name: 'Pessoa 2', role: null, hasRate: false }
+  ]);
+  assert.equal((await listSimulationCollaborators({ date: '2030-05-10' }, { canSeeRates: true, loadRates }))[0].hourlyCost, 25.5);
+});
+
+test('custos: calcula no servidor só com quem está na lista e tira o custo das horas de quem não vê o valor-hora', async () => {
+  let asked;
+  const loadRates = async ({ ids }) => { asked = ids; return [{ id: 'b', hourlyCost: 30 }, { id: 'a', hourlyCost: 60 }]; };
+  const input = { date: '2030-05-10', collaboratorIds: ['a', 'saiu', 'b'], paths: [path('BUS:0')] };
+  const hidden = await simulateCosts(input, { canSeeRates: false, loadRates });
+  assert.deepEqual(asked, ['a', 'saiu', 'b']);
+  assert.deepEqual(hidden.people.map(person => [person.id, person.total]), [['a', 700], ['b', 400]]);
+  assert.equal('labor' in hidden.people[0].options[0], false);
+  assert.equal(hidden.showRates, false);
+  const shown = await simulateCosts(input, { canSeeRates: true, loadRates });
+  assert.equal(shown.people[0].options[0].labor, 600);
+  assert.equal(JSON.stringify(hidden).includes('hourlyCost'), false);
+});
+
+test('custos: opção com modal trocado, repetida ou valores fora do limite são recusados', () => {
+  const base = { date: '2030-05-10', collaboratorIds: ['a'], paths: [path('BUS:0')] };
+  assert.equal(costSchema.safeParse(base).success, true);
+  assert.equal(costSchema.safeParse({ ...base, paths: [path('BUS:0', { mode: 'PLANE' })] }).success, false);
+  assert.equal(costSchema.safeParse({ ...base, paths: [path('BUS:0'), path('BUS:0')] }).success, false);
+  assert.equal(costSchema.safeParse({ ...base, paths: [path('BUS:0', { fare: -1 })] }).success, false);
+  assert.equal(costSchema.safeParse({ ...base, paths: [path('BUS:0', { travelMinutes: 0 })] }).success, false);
+  assert.equal(costSchema.safeParse({ ...base, collaboratorIds: ['a', 'a'] }).success, false);
+  assert.equal(costSchema.safeParse({ ...base, paths: [] }).success, false);
 });
 
 test('data passada ou distante demais é recusada', () => {
@@ -337,16 +418,27 @@ test('rotas: 403 sem acesso, 400 com dados inválidos e mensagem própria no err
     assert.equal((await call('POST', '/passagens', {})).status, 403);
   });
   assert.equal(reached, false);
-  await withApi({ id: 'u3', accountType: 'INTERNAL', moduleRoles: ['efetivo:viewer'], efetivoExtraPermissions: grant }, { collaborators: async () => [] }, async call => {
+  const seen = [];
+  const spy = { collaborators: async (_input, options) => { seen.push(['colaboradores', options.canSeeRates]); return []; }, costs: async (_input, options) => { seen.push(['custos', options.canSeeRates]); return {}; } };
+  const costBody = { date: '2030-05-10', collaboratorIds: ['a'], paths: [path('BUS:0')] };
+  await withApi({ id: 'u3', accountType: 'INTERNAL', moduleRoles: ['efetivo:viewer'], efetivoExtraPermissions: grant }, spy, async call => {
     assert.equal((await call('GET', '/colaboradores?date=2030-05-10')).status, 200);
+    assert.equal((await call('POST', '/custos', costBody)).status, 200);
+    assert.equal((await call('POST', '/custos', { ...costBody, paths: [] })).status, 400);
   });
+  await withApi({ id: 'u4', accountType: 'INTERNAL', moduleRoles: ['efetivo:manager'], efetivoExtraPermissions: grant }, spy, async call => {
+    assert.equal((await call('GET', '/colaboradores?date=2030-05-10')).status, 200);
+    assert.equal((await call('POST', '/custos', costBody)).status, 200);
+  });
+  // Visualizador não recebe o valor-hora; o gestor recebe.
+  assert.deepEqual(seen, [['colaboradores', false], ['custos', false], ['colaboradores', true], ['custos', true]]);
 
   const dependencies = {
-    collaborators: async ({ date }) => [{ id: 'c1', date }],
+    collaborators: async ({ date }, { canSeeRates }) => [{ id: 'c1', date, canSeeRates }],
     locate: async () => { throw new maps.TransportSimulationError(422, 'ADDRESS_NOT_FOUND', 'Endereço não encontrado.'); }
   };
   await withApi({ id: 'u1', accountType: 'ADMIN', moduleRoles: [] }, dependencies, async call => {
-    assert.deepEqual((await call('GET', '/colaboradores?date=2030-05-10')).body, [{ id: 'c1', date: '2030-05-10' }]);
+    assert.deepEqual((await call('GET', '/colaboradores?date=2030-05-10')).body, [{ id: 'c1', date: '2030-05-10', canSeeRates: true }]);
     assert.equal((await call('GET', '/colaboradores')).status, 400);
     assert.deepEqual((await call('GET', '/config')).body, { maps: false, tickets: false });
     const missing = await call('POST', '/trajeto', { origin: { address: 'Cidade Alfa' }, destination: { address: 'Cidade Beta' } });

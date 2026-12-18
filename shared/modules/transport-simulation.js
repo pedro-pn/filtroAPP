@@ -1,5 +1,6 @@
-// Simulador de transporte do Efetivo (feature 044): compara ônibus e avião somando a passagem e o custo das
-// horas que o colaborador passa em deslocamento. Função pura, usada pela tela e coberta por backend/test.
+// Simulador de transporte do Efetivo (feature 044): para cada colaborador, compara todas as opções de passagem
+// (ônibus e avião) somando a passagem, o traslado e o custo das horas em deslocamento, e escolhe a mais barata
+// para ele. Função pura: o servidor calcula com o valor-hora, que não vai para o navegador de quem não pode vê-lo.
 
 export const TRANSPORT_MODES = ['BUS', 'PLANE'];
 
@@ -15,79 +16,84 @@ function positive(value) {
 }
 
 /** Tempo porta a porta: traslados + espera no terminal + viagem. Null sem o tempo da viagem. */
-export function journeyMinutes(trip) {
-  if (!(trip?.travelMinutes > 0)) return null;
-  return trip.travelMinutes + positive(trip.transferMinutes) + positive(trip.waitMinutes);
+export function journeyMinutes(path) {
+  if (!(path?.travelMinutes > 0)) return null;
+  return path.travelMinutes + positive(path.transferMinutes) + positive(path.waitMinutes);
+}
+
+/** Opção que dá para calcular: passagem informada (zero vale) e tempo de viagem. */
+export function isCompletePath(path) {
+  return journeyMinutes(path) !== null && Number.isFinite(path.fare) && path.fare >= 0;
 }
 
 /**
- * Custo de um modal para a equipe. A passagem é por pessoa; o custo dos traslados é do grupo e é rateado.
- * Colaborador sem valor-hora fica com custo null: tratar como zero favoreceria o transporte mais demorado.
+ * Custo de uma opção para uma pessoa. O traslado (táxi, carro ou van até o embarque e do desembarque ao destino) é
+ * por pessoa. Sem valor-hora, as horas e o total ficam null: tratar como zero favoreceria a opção mais demorada.
  */
-export function transportModeCost(trip, collaborators) {
-  const minutes = journeyMinutes(trip);
-  if (minutes === null || !Number.isFinite(trip.fare) || trip.fare < 0 || !collaborators.length) return null;
-  const transfer = cents(positive(trip.transferCost) / collaborators.length);
+export function pathCost(path, hourlyCost) {
+  const minutes = journeyMinutes(path);
+  const fare = cents(path.fare);
+  const transfer = cents(positive(path.transferCost));
+  const labor = hourlyCost > 0 ? cents((minutes / 60) * hourlyCost) : null;
+  return { key: path.key, mode: path.mode, minutes, fare, transfer, labor, total: labor === null ? null : cents(fare + transfer + labor) };
+}
+
+// Empate no total: a passagem mais barata, depois a viagem mais curta.
+function cheaper(a, b) {
+  if (a.total !== b.total) return a.total < b.total;
+  if (a.fare + a.transfer !== b.fare + b.transfer) return a.fare + a.transfer < b.fare + b.transfer;
+  return a.minutes < b.minutes;
+}
+
+function cheapest(costs) {
+  return costs.reduce((best, cost) => (cost.total !== null && (!best || cheaper(cost, best)) ? cost : best), null);
+}
+
+/**
+ * Melhor opção de cada colaborador, o total da equipe e a economia em relação a mandar todos na passagem mais barata
+ * (o que se faria sem contar as horas).
+ */
+export function simulateTeam({ collaborators, paths }) {
+  const valid = paths.filter(isCompletePath);
   const people = collaborators.map(person => {
-    const labor = person.hourlyCost > 0 ? cents((minutes / 60) * person.hourlyCost) : null;
+    const options = valid.map(path => pathCost(path, person.hourlyCost));
+    const best = cheapest(options);
+    const other = best ? cheapest(options.filter(option => option.mode !== best.mode)) : null;
     return {
       id: person.id,
-      fare: cents(trip.fare),
-      transfer,
-      labor,
-      total: labor === null ? null : cents(trip.fare + transfer + labor)
+      options,
+      best: best?.key ?? null,
+      total: best?.total ?? null,
+      alternative: other ? { key: other.key, mode: other.mode, total: other.total, difference: cents(other.total - best.total) } : null
     };
   });
-  const sum = key => cents(people.reduce((total, person) => total + (person[key] ?? 0), 0));
-  const complete = people.every(person => person.total !== null);
+  const complete = people.length > 0 && people.every(person => person.total !== null);
+  const total = complete ? cents(people.reduce((sum, person) => sum + person.total, 0)) : null;
+  const choices = Object.fromEntries(valid.map(path => [path.key, people.filter(person => person.best === path.key).length]));
+
+  const lowestFare = valid.reduce((best, path) => {
+    if (!best) return path;
+    const price = path.fare + positive(path.transferCost);
+    const bestPrice = best.fare + positive(best.transferCost);
+    return price < bestPrice || (price === bestPrice && journeyMinutes(path) < journeyMinutes(best)) ? path : best;
+  }, null);
+  const baselineTotal = lowestFare && complete
+    ? cents(people.reduce((sum, person) => sum + person.options.find(option => option.key === lowestFare.key).total, 0))
+    : null;
   return {
-    minutes,
     people,
-    fare: sum('fare'),
-    transfer: sum('transfer'),
-    labor: sum('labor'),
-    total: complete ? sum('total') : null,
-    missingRates: people.filter(person => person.total === null).length
+    total,
+    choices,
+    baseline: lowestFare ? { key: lowestFare.key, total: baselineTotal } : null,
+    savings: baselineTotal !== null && total !== null ? cents(Math.max(0, baselineTotal - total)) : null,
+    missingRates: people.filter(person => person.total === null && valid.length > 0).length
   };
 }
 
-function cheaperOf(bus, plane) {
-  if (!Number.isFinite(bus) || !Number.isFinite(plane)) return { cheaper: null, difference: null };
-  const difference = cents(Math.abs(bus - plane));
-  return { cheaper: difference === 0 ? 'TIE' : bus < plane ? 'BUS' : 'PLANE', difference };
-}
-
-/** Compara os dois modais para a equipe e para cada colaborador. */
-export function compareTransport({ collaborators, trips }) {
-  const bus = transportModeCost(trips.BUS, collaborators);
-  const plane = transportModeCost(trips.PLANE, collaborators);
+/** Tira o custo das horas, de onde se chega ao valor-hora dividindo pelo tempo. Para quem não pode ver o valor-hora. */
+export function withoutLabor(simulation) {
   return {
-    modes: { BUS: bus, PLANE: plane },
-    ...cheaperOf(bus?.total, plane?.total),
-    people: collaborators.map((person, index) => {
-      const busTotal = bus?.people[index].total ?? null;
-      const planeTotal = plane?.people[index].total ?? null;
-      return { id: person.id, bus: busTotal, plane: planeTotal, ...cheaperOf(busTotal, planeTotal) };
-    })
+    ...simulation,
+    people: simulation.people.map(person => ({ ...person, options: person.options.map(({ labor: _labor, ...option }) => option) }))
   };
-}
-
-/**
- * Opção de passagem com o menor custo total (passagem + horas), não a de menor tarifa. Sem equipe ou sem
- * valor-hora, vale a menor tarifa. Devolve -1 quando não há opção.
- */
-export function bestTicketIndex(options, collaborators, waitMinutes = 0) {
-  const hourly = collaborators.reduce((total, person) => total + positive(person.hourlyCost), 0);
-  const average = collaborators.length ? hourly / collaborators.length : 0;
-  let best = -1;
-  let bestCost = Infinity;
-  options.forEach((option, index) => {
-    const minutes = option.travelMinutes + positive(option.transferMinutes) + positive(waitMinutes);
-    const cost = option.fare + (minutes / 60) * average;
-    if (cost < bestCost) {
-      best = index;
-      bestCost = cost;
-    }
-  });
-  return best;
 }

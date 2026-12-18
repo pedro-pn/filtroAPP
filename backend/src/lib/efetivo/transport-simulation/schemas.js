@@ -25,3 +25,23 @@ export const suggestionSchema = z.object({ term: z.string().trim().max(200) });
 export const collaboratorsQuerySchema = z.object({ date: z.iso.date() });
 export const tripSchema = z.object({ origin: addressSchema, destination: addressSchema });
 export const ticketSearchSchema = tripSchema.extend({ mode: z.enum(['BUS', 'PLANE']), date: travelDateSchema });
+
+const MAX_MINUTES = 7 * 24 * 60;
+const money = z.number().min(0).max(20_000);
+const minutes = z.number().int().min(0).max(MAX_MINUTES);
+
+const pathSchema = z.object({
+  key: z.string().regex(/^(BUS|PLANE):\d{1,2}$/),
+  mode: z.enum(['BUS', 'PLANE']),
+  fare: money,
+  travelMinutes: minutes.min(1),
+  transferMinutes: minutes.nullable(),
+  waitMinutes: minutes.nullable(),
+  transferCost: money.nullable()
+}).refine(path => path.key.startsWith(`${path.mode}:`), 'Opção com modal trocado.');
+
+export const costSchema = z.object({
+  date: z.iso.date(),
+  collaboratorIds: z.array(z.string().min(1).max(64)).min(1).max(200).refine(ids => new Set(ids).size === ids.length, 'Colaborador repetido.'),
+  paths: z.array(pathSchema).min(1).max(12).refine(paths => new Set(paths.map(path => path.key)).size === paths.length, 'Opção repetida.')
+});

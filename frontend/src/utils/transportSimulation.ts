@@ -1,20 +1,29 @@
-import type { TransportTrip } from '../../../shared/modules/transport-simulation.js';
+import type { TransportMode, TransportPath } from '../../../shared/modules/transport-simulation.js';
 import type { TicketOption } from '../api/transportSimulation';
 
-/** Campos ajustados à mão na tela. Campo ausente usa o valor da opção de passagem escolhida. */
-export interface TransportDraft {
-  choice: number | null;
+/** Valores ajustados à mão numa opção. Campo ausente usa o valor encontrado na busca. */
+export interface TransportOptionEdits {
   fare?: string;
   travel?: string;
   transfer?: string;
-  wait: string;
-  transferCost: string;
+  transferCost?: string;
 }
 
-export type TransportDraftField = 'fare' | 'travel' | 'transfer' | 'wait' | 'transferCost';
+/**
+ * Ajustes de um modal. Todas as opções entram no cálculo; "choice" só diz qual aparece nos campos. Sem opção
+ * encontrada, a posição 0 é a passagem informada à mão.
+ */
+export interface TransportDraft {
+  choice: number;
+  edits: Record<number, TransportOptionEdits>;
+  wait: string;
+}
+
+export type TransportOptionField = keyof TransportOptionEdits;
+export type TransportDraftField = TransportOptionField | 'wait';
 
 export function emptyDraft(waitMinutes: number): TransportDraft {
-  return { choice: null, wait: formatDuration(waitMinutes), transferCost: '' };
+  return { choice: 0, edits: {}, wait: formatDuration(waitMinutes) };
 }
 
 export function formatDuration(minutes: number | null | undefined) {
@@ -48,19 +57,22 @@ function moneyField(value: number) {
   return value.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-/** Texto mostrado em cada campo: o que foi digitado ou o valor da opção escolhida. */
-export function draftFields(draft: TransportDraft, option: TicketOption | undefined): Record<TransportDraftField, string> {
+/** Texto de cada campo da opção: o que foi digitado ou o valor encontrado na busca. */
+export function draftFields(draft: TransportDraft, option: TicketOption | undefined, index = draft.choice): Record<TransportDraftField, string> {
+  const edits = draft.edits[index] || {};
   return {
-    fare: draft.fare ?? (option ? moneyField(option.fare) : ''),
-    travel: draft.travel ?? formatDuration(option?.travelMinutes),
-    transfer: draft.transfer ?? formatDuration(option?.transferMinutes),
-    wait: draft.wait,
-    transferCost: draft.transferCost
+    fare: edits.fare ?? (option ? moneyField(option.fare) : ''),
+    travel: edits.travel ?? formatDuration(option?.travelMinutes),
+    transfer: edits.transfer ?? formatDuration(option?.transferMinutes),
+    transferCost: edits.transferCost ?? '',
+    wait: draft.wait
   };
 }
 
-export function fieldsToTrip(fields: Record<TransportDraftField, string>): TransportTrip {
+export function fieldsToPath(key: string, mode: TransportMode, fields: Record<TransportDraftField, string>): TransportPath {
   return {
+    key,
+    mode,
     fare: parseMoney(fields.fare),
     travelMinutes: parseDuration(fields.travel),
     transferMinutes: parseDuration(fields.transfer),
@@ -69,11 +81,23 @@ export function fieldsToTrip(fields: Record<TransportDraftField, string>): Trans
   };
 }
 
-/** Campo preenchido que não dá para interpretar. Vazio não é erro: conta como zero ou deixa o modal sem cálculo. */
+/** Campo preenchido que não dá para interpretar. Vazio não é erro: conta como zero ou deixa a opção sem cálculo. */
 export function invalidFields(fields: Record<TransportDraftField, string>): Set<TransportDraftField> {
-  const trip = fieldsToTrip(fields);
+  const path = fieldsToPath('x', 'BUS', fields);
   const parsed: Record<TransportDraftField, number | null> = {
-    fare: trip.fare, travel: trip.travelMinutes, transfer: trip.transferMinutes, wait: trip.waitMinutes, transferCost: trip.transferCost
+    fare: path.fare, travel: path.travelMinutes, transfer: path.transferMinutes, wait: path.waitMinutes, transferCost: path.transferCost
   };
   return new Set((Object.keys(fields) as TransportDraftField[]).filter(key => fields[key].trim() && parsed[key] === null));
+}
+
+/** Opções do modal que dá para calcular (com passagem e tempo de viagem válidos), já com os ajustes. */
+export function modePaths(mode: TransportMode, options: readonly TicketOption[], draft: TransportDraft): TransportPath[] {
+  const paths: TransportPath[] = [];
+  for (let index = 0; index < Math.max(options.length, 1); index += 1) {
+    const fields = draftFields(draft, options[index], index);
+    const path = fieldsToPath(`${mode}:${index}`, mode, fields);
+    if (path.fare === null || !path.travelMinutes || invalidFields(fields).size) continue;
+    paths.push({ ...path, transferMinutes: path.transferMinutes ?? 0, waitMinutes: path.waitMinutes ?? 0, transferCost: path.transferCost ?? 0 });
+  }
+  return paths;
 }

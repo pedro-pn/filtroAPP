@@ -33118,7 +33118,7 @@
     "/api/efetivo/simulador-transporte/colaboradores": {
       "get": {
         "operationId": "getApiEfetivoSimuladorTransporteColaboradores",
-        "summary": "Simulador de transporte: colaboradores e valor-hora em viagem",
+        "summary": "Simulador de transporte: colaboradores e cargo (valor-hora só para o gestor)",
         "tags": [
           "efetivo"
         ],
@@ -33228,6 +33228,185 @@
           },
           "403": {
             "description": "Sem permissão",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/efetivo/simulador-transporte/custos": {
+      "post": {
+        "operationId": "postApiEfetivoSimuladorTransporteCustos",
+        "summary": "Simulador de transporte: melhor opção e custo da viagem de cada colaborador",
+        "tags": [
+          "efetivo"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerSession": []
+          }
+        ],
+        "x-auth": "session",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "date": {
+                    "type": "string",
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                  },
+                  "collaboratorIds": {
+                    "minItems": 1,
+                    "maxItems": 200,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
+                  },
+                  "paths": {
+                    "minItems": 1,
+                    "maxItems": 12,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "key": {
+                          "type": "string",
+                          "pattern": "^(BUS|PLANE):\\d{1,2}$"
+                        },
+                        "mode": {
+                          "type": "string",
+                          "enum": [
+                            "BUS",
+                            "PLANE"
+                          ]
+                        },
+                        "fare": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 20000
+                        },
+                        "travelMinutes": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 10080
+                        },
+                        "transferMinutes": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 10080
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "waitMinutes": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 10080
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "transferCost": {
+                          "anyOf": [
+                            {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 20000
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "key",
+                        "mode",
+                        "fare",
+                        "travelMinutes",
+                        "transferMinutes",
+                        "waitMinutes",
+                        "transferCost"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "date",
+                  "collaboratorIds",
+                  "paths"
+                ]
+              }
+            }
+          }
+        },
+        "x-validated-by": "handler (mesmo schema do contrato)",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "JSON (ver o handler para os campos)"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas requisições",
             "content": {
               "application/json": {
                 "schema": {
