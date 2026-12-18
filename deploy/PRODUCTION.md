@@ -644,6 +644,25 @@ docker compose --env-file backend/.env.production -f docker-compose.prod.yml exe
   node scripts/check-worker-health.js
 ```
 
+## Propostas na pasta do projeto no SharePoint
+
+A janela "Propostas e PDFs" do Acompanhamento lista as propostas da pasta do
+projeto no SharePoint. A pasta vem do PrismaCRM (`GET /sharepoint-folders`); os
+arquivos são lidos com um app Microsoft próprio, só leitura (`Sites.Selected`
+com permissão `read` no site de arquivos). Esse app é separado do app de e-mail
+(`MICROSOFT_*`): trocar o segredo de um não derruba o outro.
+
+| Variável | Valor |
+|---|---|
+| `SHAREPOINT_TENANT_ID` | ID do locatário (Entra) |
+| `SHAREPOINT_CLIENT_ID` | ID do aplicativo de leitura do SharePoint |
+| `SHAREPOINT_CLIENT_SECRET` | segredo desse aplicativo |
+| `PRISMACRM_FILTROAPP_URL` | `https://prismacrm.filtrovali.com.br/api/filtroapp/v1/production` |
+| `PRISMACRM_FILTROAPP_TOKEN` | chave `reader` da API FiltroAPP do PrismaCRM |
+
+Com qualquer uma vazia, a seção não aparece. Sem a permissão no site, a janela
+avisa que o FiltroAPP não tem leitura na pasta.
+
 ## Observabilidade operacional
 
 O backend expõe `GET /api/operations/status` só para contas ADMIN. A tela é o módulo
