@@ -1,12 +1,15 @@
 import { lazy, Suspense, useState } from 'react';
-import { useQueries } from '@tanstack/react-query';
+import { useQueries, useQuery } from '@tanstack/react-query';
 import { ExternalLink, FileText } from 'lucide-react';
 
 import {
   downloadCommercialAppDocument,
   downloadProjectProposalDocument,
+  downloadProjectSharePointProposal,
   getProjectProposals,
-  type ProjectProposalsResponse
+  getProjectSharePointProposals,
+  type ProjectProposalsResponse,
+  type ProjectSharePointProposals
 } from '../../api/acompanhamentoComercial';
 import { downloadBlob } from '../../utils/download';
 import { BrandLoading } from '../brand/BrandLoading';
@@ -24,6 +27,7 @@ export interface ProposalProject { projectId: string; code: string }
 
 type Revision = ProjectProposalsResponse['commercialApp'][number];
 type ProposalDocument = ProjectProposalsResponse['documents'][number];
+type SharePointFile = ProjectSharePointProposals['files'][number];
 interface PdfPreview { title: string; fileName: string; blob: Blob }
 
 const DOCUMENT_LABELS = { COMMERCIAL: 'PDF comercial', TECHNICAL: 'PDF técnico', OTHER: 'Documento' } as const;
@@ -37,7 +41,8 @@ function pdfFileName(name: string | null | undefined, fallback: string) {
 /**
  * Propostas do projeto (principal e adicionais) com os PDFs que o FiltroAPP já recebeu:
  * revisões do ComercialAPP (Precifica), documentos do PrismaCRM (links, em geral SharePoint)
- * e anexos do fluxo do projeto. Propostas do Access aparecem só como identificação.
+ * e anexos do fluxo do projeto. Propostas do Access aparecem só como identificação. Por último,
+ * as propostas encontradas na pasta do projeto no SharePoint (pasta informada pelo PrismaCRM).
  */
 export function ProjectProposalsButton({ projects, label = 'Propostas e PDFs' }: { projects: ProposalProject[]; label?: string }) {
   const [open, setOpen] = useState(false);
@@ -80,6 +85,22 @@ function ProjectProposalsDialog({ projects, onClose }: { projects: ProposalProje
     document.versionId, document.title, pdfFileName(document.fileName, document.title),
     () => downloadProjectProposalDocument(projectId, document.documentId, document.versionId));
 
+  async function openSharePointFile(projectId: string, file: SharePointFile) {
+    if (file.pdf) {
+      await openPdf(`sharepoint:${file.key}`, file.path, file.name, () => downloadProjectSharePointProposal(projectId, file.key));
+      return;
+    }
+    if (opening) return;
+    setOpening(`sharepoint:${file.key}`);
+    try {
+      downloadBlob(await downloadProjectSharePointProposal(projectId, file.key), file.name);
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Não foi possível baixar o arquivo.', 'error');
+    } finally {
+      setOpening(null);
+    }
+  }
+
   return <>
     <Modal open={!preview} onClose={onClose} closeOnBackdrop appearance="design-system" title="Propostas do projeto"
       size="lg" fullscreenOnMobile={false} panelClassName="acp-proposals-modal">
@@ -94,6 +115,8 @@ function ProjectProposalsDialog({ projects, onClose }: { projects: ProposalProje
                 : query?.data ? <ProposalList data={query.data} opening={opening}
                   onOpenRevision={(revision, document) => void openRevisionDocument(project.projectId, revision, document)}
                   onOpenDocument={document => void openProjectDocument(project.projectId, document)} /> : null}
+            <SharePointProposals projectId={project.projectId} opening={opening}
+              onOpen={file => void openSharePointFile(project.projectId, file)} />
           </section>;
         })}
       </div>
@@ -192,5 +215,67 @@ function ProposalList({ data, opening, onOpenRevision, onOpenDocument }: {
       <summary>Outras revisões recebidas ({others.length})</summary>
       <ul>{others.map(revisionCard)}</ul>
     </details> : null}
+  </div>;
+}
+
+const fmtSize = (bytes: number | null) => bytes == null ? null
+  : bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1).replace('.', ',')} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+
+/** Propostas encontradas na pasta do projeto no SharePoint; some quando a integração não está configurada. */
+function SharePointProposals({ projectId, opening, onOpen }: {
+  projectId: string; opening: string | null; onOpen: (file: SharePointFile) => void;
+}) {
+  const query = useQuery({
+    queryKey: ['project-proposals-sharepoint', projectId],
+    queryFn: () => getProjectSharePointProposals(projectId),
+    staleTime: 5 * 60_000
+  });
+  const data = query.data;
+  if (data?.status === 'NOT_CONFIGURED') return null;
+  const folderUrl = data?.folders.find(folder => folder.webUrl)?.webUrl ?? null;
+  const latest = data?.files.filter(file => file.latest) ?? [];
+  const older = data?.files.filter(file => !file.latest) ?? [];
+
+  const fileCard = (file: SharePointFile) => <li key={file.key} className="acp-proposal" data-acp-sharepoint-file={file.key}>
+    <div className="acp-proposal__head">
+      <strong>{file.name}</strong>
+      {file.revision ? <span>Revisão {file.revision}</span> : null}
+      {file.latest && file.revision ? <Badge tone="success">Revisão mais recente</Badge> : null}
+    </div>
+    <p className="acp-proposal__meta">
+      <span title={file.path}>{file.path.includes('/') ? file.path.slice(0, file.path.lastIndexOf('/')) : 'Pasta principal'}</span>
+      {file.modifiedAt ? <span>Alterado em {fmtDate(file.modifiedAt)}</span> : null}
+      {fmtSize(file.size) ? <span>{fmtSize(file.size)}</span> : null}
+      <span>SharePoint</span>
+    </p>
+    <div className="acp-proposal__actions">
+      <Button type="button" size="sm" variant="primary" iconLeft={<AppIcon icon={FileText} />}
+        disabled={Boolean(opening)} loading={opening === `sharepoint:${file.key}`} onClick={() => onOpen(file)}>
+        {file.pdf ? 'Abrir PDF' : 'Baixar arquivo'}
+      </Button>
+      {file.webUrl ? <a className="fv-button fv-button--secondary fv-button--sm" href={file.webUrl} target="_blank" rel="noopener noreferrer">
+        <AppIcon icon={ExternalLink} size="sm" /><span className="fv-button__label">Abrir no SharePoint</span>
+      </a> : null}
+    </div>
+  </li>;
+
+  return <div className="acp-proposals-list acp-proposals-sharepoint" data-acp-proposals-sharepoint>
+    <h4>Pasta do projeto no SharePoint</h4>
+    {query.isLoading ? <Skeleton height={64} />
+      : query.isError || data?.status === 'UNAVAILABLE' ? <Alert tone="warning"
+        title={data?.message || 'Não foi possível consultar a pasta do projeto no SharePoint.'}
+        action={<Button size="sm" variant="secondary" onClick={() => void query.refetch()}>Tentar novamente</Button>} />
+        : data?.status === 'NO_FOLDER' ? <p className="acp-proposal__empty">O PrismaCRM não tem pasta do SharePoint registrada para este projeto.</p>
+          : data ? <>
+            {latest.length ? <ul>{latest.map(fileCard)}</ul>
+              : <p className="acp-proposal__empty">Nenhum arquivo de proposta encontrado na pasta do projeto.</p>}
+            {older.length ? <details className="acp-proposals-others">
+              <summary>Revisões anteriores na pasta ({older.length})</summary>
+              <ul>{older.map(fileCard)}</ul>
+            </details> : null}
+            {folderUrl ? <a className="acp-proposals-folder" href={folderUrl} target="_blank" rel="noopener noreferrer">
+              <AppIcon icon={ExternalLink} size="sm" />Abrir a pasta no SharePoint
+            </a> : null}
+          </> : null}
   </div>;
 }

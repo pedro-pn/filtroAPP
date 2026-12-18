@@ -470,6 +470,9 @@ test('detalhe: estados e fronteira DS incluem cronograma e preservam diálogos d
   assert.match(proposals, /downloadCommercialAppDocument/);
   assert.match(proposals, /downloadProjectProposalDocument/);
   assert.match(proposals, /rel="noopener noreferrer"/);
+  // SharePoint: pasta informada pelo PrismaCRM; some quando a integração não está configurada.
+  assert.match(proposals, /downloadProjectSharePointProposal/);
+  assert.match(proposals, /data\?\.status === 'NOT_CONFIGURED'\) return null/);
   for (const dialog of ['ProjectRomaneiosDialog.tsx', 'ProjectStandbyHistoryDialog.tsx']) {
     assert.match(source(dialog), /appearance="design-system"/);
   }

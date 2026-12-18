@@ -1466,6 +1466,36 @@ export async function downloadProjectProposalDocument(projectId: string, documen
   return data;
 }
 
+/** Propostas na pasta do projeto no SharePoint (pasta informada pelo PrismaCRM). */
+export interface ProjectSharePointProposals {
+  status: 'NOT_CONFIGURED' | 'NO_FOLDER' | 'OK' | 'UNAVAILABLE';
+  message?: string;
+  folders: Array<{ webUrl: string | null; source: 'mission' | 'opportunity' }>;
+  files: Array<{
+    key: string;
+    name: string;
+    path: string;
+    revision: number;
+    latest: boolean;
+    pdf: boolean;
+    size: number | null;
+    modifiedAt: string | null;
+    webUrl: string | null;
+    source: 'mission' | 'opportunity';
+  }>;
+}
+
+export async function getProjectSharePointProposals(projectId: string) {
+  return (await apiClient.get<ProjectSharePointProposals>(`/acompanhamento/comercial/projetos/${projectId}/propostas/sharepoint`)).data;
+}
+
+export async function downloadProjectSharePointProposal(projectId: string, fileKey: string) {
+  const { data } = await apiClient.get<Blob>(
+    `/acompanhamento/comercial/projetos/${projectId}/propostas/sharepoint/arquivos/${fileKey}`,
+    { responseType: 'blob', timeout: 90_000 });
+  return data;
+}
+
 export async function resolveCommercialAppAdditionalScope(projectId: string, proposalCode: string,
   expectedSelectionVersion: number, choice: 'MANUAL' | 'COMMERCIAL', reason: string) {
   const { data } = await apiClient.post(`/acompanhamento/comercial/projetos/${projectId}/comercialapp/resolver-escopo`,
