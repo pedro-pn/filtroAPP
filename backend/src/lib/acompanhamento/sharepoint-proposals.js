@@ -66,8 +66,16 @@ async function graphToken(config, fetcher) {
 }
 
 /** Pastas confirmadas pelo PrismaCRM para o projeto e as oportunidades ligadas a ele. */
-async function prismaFolders(projectId, dealIds, config, fetcher) {
-  const queries = [{ filtroapp_project_id: projectId, ...(dealIds[0] ? { deal_id: dealIds[0] } : {}) },
+/**
+ * Projetos antigos foram cadastrados no FiltroAPP antes da integração e o Prisma não conhece o
+ * ID deles; o código do projeto é o número da missão (`work_code`). O Prisma só usa o número
+ * quando o ID não tem missão confirmada.
+ */
+export const missionNumber = code => (typeof code === 'string' && /^\d{1,9}$/.test(code.trim()) ? code.trim() : null);
+
+async function prismaFolders(projectId, workCode, dealIds, config, fetcher) {
+  const queries = [{ filtroapp_project_id: projectId, ...(workCode ? { work_code: workCode } : {}),
+    ...(dealIds[0] ? { deal_id: dealIds[0] } : {}) },
     ...dealIds.slice(1).map(dealId => ({ deal_id: dealId }))];
   const folders = new Map();
   for (const query of queries) {
@@ -145,6 +153,7 @@ export async function listSharePointProposals(projectId, { database = prisma, fe
   const cached = listCache.get(projectId);
   if (cached && cached.expiresAt > now) return cached.result;
 
+  const project = await database.project.findUnique({ where: { id: projectId }, select: { code: true } });
   const opportunities = await database.crmOpportunity.findMany({
     where: { sourceSystem: 'prismaCRM', OR: [{ projectId }, { targetProjectId: projectId }] },
     select: { externalId: true }, orderBy: { lastSyncedAt: 'desc' }, take: MAX_DEALS
@@ -153,7 +162,7 @@ export async function listSharePointProposals(projectId, { database = prisma, fe
 
   let result;
   try {
-    const folders = await prismaFolders(projectId, dealIds, config, fetcher);
+    const folders = await prismaFolders(projectId, missionNumber(project?.code), dealIds, config, fetcher);
     if (!folders.length) {
       result = { status: 'NO_FOLDER', folders: [], files: [] };
     } else {

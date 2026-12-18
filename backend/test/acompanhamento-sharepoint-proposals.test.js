@@ -4,6 +4,7 @@ import test from 'node:test';
 import {
   downloadSharePointProposal,
   isProposalFile,
+  missionNumber,
   listSharePointProposals,
   publicSharePointList,
   resetSharePointProposalCache,
@@ -15,7 +16,8 @@ const config = {
   sharepointTenantId: 'tenant', sharepointClientId: 'client', sharepointClientSecret: 'secret',
   prismaCrmFiltroappUrl: 'https://prisma.example.invalid/api/filtroapp/v1/production/', prismaCrmFiltroappToken: 'reader-token'
 };
-const database = (deals = [{ externalId: 'deal-1' }]) => ({
+const database = (deals = [{ externalId: 'deal-1' }], code = 'OBRA-X') => ({
+  project: { findUnique: async () => ({ code }) },
   crmOpportunity: { findMany: async ({ where }) => {
     assert.equal(where.sourceSystem, 'prismaCRM');
     return deals;
@@ -132,4 +134,19 @@ test('sem pasta no Prisma ou sem permissão no SharePoint, informa em vez de fal
   const prismaDown = await listSharePointProposals('proj_1', { config, database: database(), fetcher: async () => json({ error: 'UNAUTHORIZED' }, 401) });
   assert.equal(prismaDown.status, 'UNAVAILABLE');
   assert.match(prismaDown.message, /PrismaCRM/);
+});
+
+test('projeto antigo: envia o número da missão (código do projeto) ao PrismaCRM', async () => {
+  resetSharePointProposalCache();
+  assert.equal(missionNumber(' 5719 '), '5719');
+  assert.equal(missionNumber('OBRA-1'), null);
+  assert.equal(missionNumber(null), null);
+  const { fetcher, calls } = graphFake({
+    folders: [{ driveId: 'drive-1', folderId: 'root-5719', webUrl: null, source: 'mission', status: 'ready' }],
+    tree: { 'root-5719': [file('p', 'Proposta PC5719.pdf')] }
+  });
+  const result = await listSharePointProposals('proj_legado', { config, database: database([], '5719'), fetcher });
+  assert.equal(result.status, 'OK');
+  assert.deepEqual(result.files.map(item => item.name), ['Proposta PC5719.pdf']);
+  assert.ok(calls.some(url => url.includes('sharepoint-folders?filtroapp_project_id=proj_legado&work_code=5719')));
 });
