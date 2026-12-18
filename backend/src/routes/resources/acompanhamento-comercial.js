@@ -34,6 +34,7 @@ import { getMissionGroupRomaneios, getProjectRomaneios } from '../../lib/acompan
 import { groupProjectCards } from '../../lib/acompanhamento/project-card-groups.js';
 import { groupDashboardRows } from '../../lib/acompanhamento/dashboard-groups.js';
 import { getProjectDetail } from '../../lib/acompanhamento/project-detail.js';
+import { downloadSharePointProposal, listSharePointProposals, publicSharePointList, SharePointProposalError } from '../../lib/acompanhamento/sharepoint-proposals.js';
 import { sendAcompanhamentoResponse } from '../../lib/acompanhamento/read-cache.js';
 import { getProjectInvoices, getMissionGroupInvoices } from '../../lib/acompanhamento/project-invoices.js';
 import { createProjectManagementNote, listProjectManagementNotes, PROJECT_MANAGEMENT_NOTE_MAX_LENGTH } from '../../lib/acompanhamento/project-notes.js';
@@ -238,6 +239,29 @@ defineRoute(router, opsRoute('GET /projetos/:projectId/propostas/documentos/:doc
     const file = await resolveProjectDocumentFile(projectId, documentId, versionId);
     res.type(file.mimeType).setHeader('Content-Disposition', file.disposition);
     res.sendFile(file.targetPath);
+  }));
+
+defineRoute(router, opsRoute('GET /projetos/:projectId/propostas/sharepoint', { tag: 'acompanhamento-comercial', summary: 'Acompanhamento comercial: Listar as propostas da pasta do projeto no SharePoint', responses: { 200: jsonResponseSchema }, errors: [401, 403, 404] }), requireAuth, requireAcompanhamentoAccess,
+  asyncHandler(async (req, res) => {
+    const project = await prisma.project.findUnique({ where: { id: req.params.projectId }, select: { id: true } });
+    if (!project) return res.status(404).json({ error: 'Projeto não encontrado.' });
+    res.json(publicSharePointList(await listSharePointProposals(project.id)));
+  }));
+
+defineRoute(router, opsRoute('GET /projetos/:projectId/propostas/sharepoint/arquivos/:fileKey', { tag: 'acompanhamento-comercial', summary: 'Acompanhamento comercial: Abrir uma proposta da pasta do projeto no SharePoint', responses: { 200: FILE }, errors: [401, 403, 404] }), requireAuth, requireAcompanhamentoAccess,
+  asyncHandler(async (req, res) => {
+    const { projectId, fileKey } = req.params;
+    if (!/^[A-Za-z0-9_-]{32}$/.test(fileKey)) return res.status(404).json({ error: 'Arquivo não encontrado na pasta do projeto.' });
+    try {
+      const file = await downloadSharePointProposal(projectId, fileKey);
+      res.type(file.mimeType)
+        .setHeader('Content-Disposition', `${file.mimeType === 'application/pdf' ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(file.fileName)}`)
+        .setHeader('Cache-Control', 'private, no-store')
+        .send(file.buffer);
+    } catch (error) {
+      if (error instanceof SharePointProposalError) return res.status(error.status).json({ error: error.message });
+      throw error;
+    }
   }));
 
 defineRoute(router, opsRoute('POST /projetos/:projectId/comercialapp/consultar-adicional', { tag: 'acompanhamento-comercial', summary: 'Acompanhamento comercial: Consultar proposta adicional no ComercialAPP', body: libValidatedBodySchema, validatedBy: 'handler/serviço (corpo conferido fora do contrato)', responses: { 200: jsonResponseSchema }, errors: [400, 401, 403] }), requireAuth, requireAcompanhamentoManager,
