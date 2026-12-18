@@ -1,5 +1,5 @@
 import type { ProjectDistributionSettings } from '../../../shared/modules/project-distribution.js';
-import type { AccountType, AcompanhamentoExtraPermission, ModuleRole, RdoExtraPermission, ReportEmissionPermission, UserRole } from './auth';
+import type { AccountType, AcompanhamentoExtraPermission, EfetivoExtraPermission, ModuleRole, RdoExtraPermission, ReportEmissionPermission, UserRole } from './auth';
 
 export type UnitCategory = string;
 export type ReportType = 'RDO' | 'RDO_MAINTENANCE' | 'RDO_PRODUCTION' | 'RTP' | 'RLQ' | 'RCPU' | 'RLM' | 'RLF' | 'RLI';
@@ -200,6 +200,7 @@ export interface InternalUserSummary {
   reportEmissionPermissions?: ReportEmissionPermission[];
   acompanhamentoExtraPermissions?: AcompanhamentoExtraPermission[];
   rdoExtraPermissions?: RdoExtraPermission[];
+  efetivoExtraPermissions?: EfetivoExtraPermission[];
   isActive: boolean;
   collaboratorId?: string | null;
   collaborator?: Collaborator | null;

@@ -9,6 +9,7 @@ import { serializeReportEmissionPermissions } from './operational-reports/permis
 import { twoFactorRequirement, TwoFactorRequirement } from './accounts/two-factor.js';
 import { normalizeAcompanhamentoExtraPermissions } from '../../../shared/modules/acompanhamento-permissions.js';
 import { normalizeRdoExtraPermissions } from '../../../shared/modules/rdo-permissions.js';
+import { normalizeEfetivoExtraPermissions } from '../../../shared/modules/efetivo-permissions.js';
 
 const HOUR_MS = 60 * 60 * 1000;
 const PASSWORD_RESET_HOURS = 1;
@@ -90,6 +91,10 @@ export function publicUser(user) {
       moduleRoles: serializeModuleRoles(user)
     }),
     rdoExtraPermissions: normalizeRdoExtraPermissions(user.rdoExtraPermissions, {
+      accountType: user.accountType || accountTypeForLegacyRole(user.role),
+      moduleRoles: serializeModuleRoles(user)
+    }),
+    efetivoExtraPermissions: normalizeEfetivoExtraPermissions(user.efetivoExtraPermissions, {
       accountType: user.accountType || accountTypeForLegacyRole(user.role),
       moduleRoles: serializeModuleRoles(user)
     }),

@@ -1,0 +1,73 @@
+/* Simulador de transporte (feature 044). Só tokens de styles/variables.css. */
+.transport-simulation { display: grid; gap: var(--space-4); min-width: 0; }
+.transport-simulation :where(h2, p, dl, dd, ul) { margin: 0; }
+.transport-simulation h2 { color: var(--ink); font-size: var(--text-md); line-height: var(--leading-md); }
+.transport-simulation__inputs,
+.transport-simulation__modes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  gap: var(--space-4);
+  min-width: 0;
+}
+.transport-simulation__modes { align-items: start; }
+.transport-simulation__inputs > *, .transport-simulation__modes > * { min-width: 0; }
+.transport-simulation :is(input[type='checkbox'], input[type='radio']) { width: 18px; height: 18px; min-height: 0; margin: 0; accent-color: var(--brand-text); }
+.transport-hint { max-width: 80ch; color: var(--muted); font-size: var(--text-sm); line-height: var(--leading-sm); }
+
+.transport-trip { display: grid; gap: var(--space-4); min-width: 0; }
+.transport-trip > button { justify-self: start; }
+.transport-trip__result { display: grid; gap: var(--space-1); color: var(--muted); font-size: var(--text-sm); overflow-wrap: anywhere; }
+.transport-trip__result strong { color: var(--ink); font-size: var(--text-base); }
+
+.transport-team { display: grid; gap: var(--space-3); min-width: 0; }
+.transport-team > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); }
+.transport-team > header > span { color: var(--muted); font-size: var(--text-sm); }
+.transport-team__list {
+  max-height: 320px;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius-md);
+  list-style: none;
+}
+.transport-team__list li + li { border-block-start: var(--border-width) solid var(--line); }
+.transport-team__list label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+  cursor: pointer;
+}
+.transport-team__list label:hover { background: var(--surface-2); }
+.transport-team__person { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.transport-team__person strong { color: var(--ink); font-size: var(--text-base); font-weight: var(--font-medium); }
+.transport-team__person small, .transport-team__rate { color: var(--muted); font-size: var(--text-xs); }
+.transport-team__rate { font-variant-numeric: tabular-nums; text-align: end; }
+
+.transport-mode > .fv-card__body { display: grid; gap: var(--space-4); min-width: 0; }
+.transport-mode__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.transport-mode__head h2 { display: inline-flex; align-items: center; gap: var(--space-2); }
+.transport-mode__loading { display: grid; gap: var(--space-2); color: var(--muted); font-size: var(--text-sm); }
+.transport-mode__tickets { display: grid; gap: var(--space-2); min-width: 0; margin: 0; padding: 0; border: 0; }
+.transport-mode__tickets legend { padding: 0 0 var(--space-2); color: var(--muted); font-size: var(--text-sm); }
+.transport-ticket { min-width: 0; padding: var(--space-3); border: var(--border-width) solid var(--line); border-radius: var(--radius-md); }
+.transport-ticket.is-selected { border-color: var(--brand-text); background: var(--brand-soft); }
+.transport-ticket label { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-3); cursor: pointer; }
+.transport-ticket__body { display: grid; gap: var(--space-1); min-width: 0; color: var(--ink); font-size: var(--text-sm); overflow-wrap: anywhere; }
+.transport-ticket__head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-3); font-size: var(--text-base); }
+.transport-ticket__fare { font-variant-numeric: tabular-nums; }
+.transport-ticket__route { color: var(--muted); font-size: var(--text-xs); line-height: var(--leading-xs); }
+.transport-ticket__foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); margin-block-start: var(--space-2); font-size: var(--text-xs); }
+.transport-ticket__foot a { display: inline-flex; align-items: center; gap: var(--space-1); min-height: 24px; color: var(--link); overflow-wrap: anywhere; }
+.transport-ticket__foot a:hover { color: var(--link-hover); }
+.transport-mode__fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: var(--space-3); align-items: start; }
+.transport-mode__total { display: grid; gap: var(--space-2); padding-block-start: var(--space-3); border-block-start: var(--border-width) solid var(--line); font-size: var(--text-sm); }
+.transport-mode__total > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: var(--space-3); }
+.transport-mode__total dt { color: var(--muted); }
+.transport-mode__total dd { color: var(--ink); font-variant-numeric: tabular-nums; }
+.transport-mode__total .transport-mode__sum :is(dt, dd) { color: var(--ink); font-size: var(--text-md); font-weight: var(--font-semibold); }
+
+.transport-people > .fv-card__body { display: grid; gap: var(--space-3); min-width: 0; }

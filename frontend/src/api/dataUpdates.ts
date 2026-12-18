@@ -36,6 +36,7 @@ export function dataUpdatesForRequest(method = 'get', url = ''): string[] {
     || /\/historical-services\/[^/]+\/preview$/.test(path)
     || path === '/workforce/availability/check'
     || path === '/acompanhamento/custo/simular'
+    || path.startsWith('/efetivo/simulador-transporte/')
     || /^\/admin\/api-credentials\/[^/]+\/test$/.test(path)) return [];
 
   let prefixes: string[] = [];

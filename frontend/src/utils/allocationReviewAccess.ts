@@ -26,6 +26,9 @@ export function canReviewAllocation(user: AccessUser) {
   return user?.accountType === 'ADMIN' || hasAnyModuleRole(user, [ALLOCATION_REVIEW_ROLE]);
 }
 
+// Simulador de transporte (feature 044): permissão adicional do Efetivo, marcada na Gestão de contas.
+export { canSimulateTransport } from '../../../shared/modules/efetivo-permissions.js';
+
 export function isAppAdmin(user: AccessUser) {
   return user?.accountType === 'ADMIN';
 }

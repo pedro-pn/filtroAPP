@@ -142,7 +142,7 @@ export function AdministrationBoard({ canManage, tab, onTabChange }: {
       </Card>
       <Card className="efetivo-administration-section">
         <div className="efetivo-section-heading"><div><h2>Acessos do módulo</h2><p>Usuários com papéis de gestão, consulta e responsabilidade por área no Efetivo.</p></div></div>
-        {users.isLoading ? <Skeleton variant="card" /> : users.isError ? <EmptyState variant="error" title="Não foi possível carregar os acessos." action={{ label: 'Tentar novamente', onClick: () => void users.refetch() }} /> : users.data?.length ? <div className="efetivo-user-grid">{users.data.map(user => <article key={user.id}><strong>{user.name}</strong><span>{user.accountType === 'ADMIN' ? 'Administrador' : user.moduleRoles.map(role => EFETIVO_ROLE_LABELS[role.role] || role.role).join(', ')}</span></article>)}</div> : <EmptyState title="Nenhum acesso registrado." />}
+        {users.isLoading ? <Skeleton variant="card" /> : users.isError ? <EmptyState variant="error" title="Não foi possível carregar os acessos." action={{ label: 'Tentar novamente', onClick: () => void users.refetch() }} /> : users.data?.length ? <div className="efetivo-user-grid">{users.data.map(user => <article key={user.id}><strong>{user.name}</strong><span>{user.accountType === 'ADMIN' ? 'Administrador' : [...user.moduleRoles.map(role => EFETIVO_ROLE_LABELS[role.role] || role.role), ...(user.efetivoExtraPermissions?.includes('TRANSPORT_SIMULATION') ? ['Simulador de transporte'] : [])].join(', ')}</span></article>)}</div> : <EmptyState title="Nenhum acesso registrado." />}
       </Card>
     </> : null}
     {tab === 'feriados' ? <HolidayManager canManage={canManage} /> : null}

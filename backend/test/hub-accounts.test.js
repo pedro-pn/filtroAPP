@@ -31,6 +31,7 @@ test('publicUser exposes hub account fields with legacy fallback', () => {
       reportEmissionPermissions: ['SITE_RDO'],
       acompanhamentoExtraPermissions: [],
       rdoExtraPermissions: [],
+      efetivoExtraPermissions: [],
       isActive: true,
       clientCnpj: null,
       privacyPolicyAcceptedAt: null,

@@ -274,6 +274,7 @@ test('Phase 5 listing primitives stay within migrated surfaces', () => {
     'src/pages/efetivo/components/AllocationReviewBoard.tsx',
     'src/pages/efetivo/components/AllocationReviewParticipants.tsx',
     'src/pages/efetivo/components/WorkSitesSection.tsx',
+    'src/pages/efetivo/components/TransportSimulationBoard.tsx',
     'src/pages/efetivo/components/MissionTeamSelector.tsx',
     'src/pages/assinaturas/components/DocumentLibrary.tsx',
     'src/pages/admin/AdminAccountsPage.tsx',

@@ -19,7 +19,8 @@ import { EfetivoPlanningNovelty } from './EfetivoPlanningNovelty';
 import { EfetivoSectionNavigation } from './EfetivoSectionNavigation';
 import { EfetivoTutorial } from './EfetivoTutorial';
 import { ProjectWorkflowNovelty } from './ProjectWorkflowNovelty';
-import { canReviewAllocation, canViewEfetivoModule } from '../../utils/allocationReviewAccess';
+import { canReviewAllocation, canSimulateTransport, canViewEfetivoModule } from '../../utils/allocationReviewAccess';
+import { shouldShowTransportSimulationNovelty } from '../../utils/transportSimulationNovelty';
 import './efetivo.css';
 import './EfetivoPage.ds.css';
 import './EfetivoDialogs.css';
@@ -34,6 +35,8 @@ const WorkSitesSection = lazy(() => import('./components/WorkSitesSection').then
 // Tutoriais da Conferência: só carregam quando a seção está aberta para quem confere.
 const AllocationReviewNovelty = lazy(() => import('./AllocationReviewNovelty').then(module => ({ default: module.AllocationReviewNovelty })));
 const AllocationReviewLocationNovelty = lazy(() => import('./AllocationReviewLocationNovelty').then(module => ({ default: module.AllocationReviewLocationNovelty })));
+const TransportSimulationBoard = lazy(() => import('./components/TransportSimulationBoard').then(module => ({ default: module.TransportSimulationBoard })));
+const TransportSimulationNovelty = lazy(() => import('./TransportSimulationNovelty').then(module => ({ default: module.TransportSimulationNovelty })));
 const AvailabilityBoard = lazy(() => import('./components/AvailabilityBoard').then(module => ({ default: module.AvailabilityBoard })));
 const TeamBoard = lazy(() => import('./components/TeamBoard').then(module => ({ default: module.TeamBoard })));
 const CollaboratorsBoard = lazy(() => import('./components/CollaboratorsBoard').then(module => ({ default: module.CollaboratorsBoard })));
@@ -51,6 +54,8 @@ const SECTIONS: readonly EfetivoSectionDefinition[] = [
   { id: 'evolucao', label: 'Evolução', description: 'Acompanhamento das etapas de cada missão.' },
   { id: 'produtividade', label: 'Produtividade', description: 'Indicadores realizados e evolução mensal.' },
   { id: 'conferencia', label: 'Conferência', description: 'Conferência semanal da alocação dos colaboradores.' },
+  // Depois da Conferência: quem só confere alocação continua abrindo direto nela.
+  { id: 'transporte', label: 'Simulador de transporte', description: 'Ônibus ou avião: compare a passagem somada às horas da equipe em viagem.' },
   { id: 'administracao', label: 'Administração', description: 'Regras, feriados e atividade do módulo.' }
 ];
 
@@ -64,13 +69,16 @@ export function EfetivoPage() {
   const tutorialTrigger = useRef<(() => void) | null>(null);
   const canView = canViewEfetivoModule(user);
   const canReview = canReviewAllocation(user);
+  const canSimulate = canSimulateTransport(user);
+  // Decidido uma vez por usuário: o guia marca a novidade como vista ao abrir e não pode ser desmontado no meio.
+  const showTransportNovelty = useMemo(() => canSimulate && shouldShowTransportSimulationNovelty(user?.id || ''), [canSimulate, user?.id]);
   // Quem tem só o papel de conferência vê só a seção Conferência (o restante exige leitura do Efetivo).
   const reviewPending = useQuery({ queryKey: ['allocation-review-pending'], queryFn: getAllocationReviewPendingCount, enabled: canReview, staleTime: 60_000 });
   const workSiteReconciliationsOpen = reviewPending.data?.workSiteReconciliationsOpen || 0;
   const reviewBadge = (reviewPending.data?.openWeeks.length || 0) + workSiteReconciliationsOpen;
   const visibleSections = useMemo(() => SECTIONS
-    .filter(item => (item.id === 'conferencia' ? canReview : canView))
-    .map(item => (item.id === 'conferencia' && reviewBadge ? { ...item, badge: reviewBadge } : item)), [canReview, canView, reviewBadge]);
+    .filter(item => (item.id === 'conferencia' ? canReview : item.id === 'transporte' ? canSimulate : canView))
+    .map(item => (item.id === 'conferencia' && reviewBadge ? { ...item, badge: reviewBadge } : item)), [canReview, canSimulate, canView, reviewBadge]);
   const requestedSection = parsePlanningSection(searchParams.get('section'));
   const section: EfetivoPlanningSection = visibleSections.some(item => item.id === requestedSection)
     ? requestedSection
@@ -246,6 +254,7 @@ export function EfetivoPage() {
             {section === 'quadro-equipes' ? <TeamBoard date={date} jobRoleId={jobRoleId} userKey={userSearchKey} canManage={canManage} /> : null}
             {section === 'evolucao' ? <ProjectWorkflowBoard canManage={canManage} search={workflowSearch} page={workflowPage} mobileStage={workflowStage} selectedProjectId={selectedWorkflowProjectId} onSearchChange={handleWorkflowSearchChange} onPageChange={value => updateParam('pagina', value > 1 ? String(value) : undefined)} onMobileStageChange={value => updateParam('faseProjeto', value === 'HANDOVER' ? undefined : value)} onProjectSelect={value => updateParam('projeto', value, false)} /> : null}
             {section === 'produtividade' ? <ProductivityBoard canManage={canManage} /> : null}
+            {section === 'transporte' ? <TransportSimulationBoard /> : null}
             {section === 'conferencia' && reviewView === 'mes' ? (
               <AllocationReviewMonthView
                 yearMonth={reviewMonth}
@@ -300,6 +309,9 @@ export function EfetivoPage() {
           <AllocationReviewNovelty userId={user?.id || ''} enabled />
           <AllocationReviewLocationNovelty userId={user?.id || ''} enabled={reviewView === 'semana'} />
         </Suspense>
+      ) : null}
+      {showTransportNovelty ? (
+        <Suspense fallback={null}><TransportSimulationNovelty userId={user?.id || ''} goToSection={setSection} /></Suspense>
       ) : null}
       <ProjectWorkflowNovelty userId={user?.id || ''} enabled={section === 'evolucao'} />
     </EfetivoAppShell>

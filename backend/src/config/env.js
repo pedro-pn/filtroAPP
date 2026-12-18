@@ -241,6 +241,11 @@ const rawEnvSchema = z.object({
   OPENAI_BUDGET_ALERT_PERCENT: integerWithDefault('OPENAI_BUDGET_ALERT_PERCENT', 80, { min: 1, max: 100 }),
   // Opcional: preço médio por milhão de tokens (USD) só para mostrar estimativa de custo.
   OPENAI_USD_PER_MILLION_TOKENS: numberWithDefault('OPENAI_USD_PER_MILLION_TOKENS', 0, { min: 0 }),
+  // Google Maps (simulador de transporte do Efetivo): off, fake (testes) ou real. Tetos diários de chamadas no banco.
+  GOOGLE_MAPS_MODE: z.preprocess(emptyToUndefined, z.enum(['off', 'fake', 'real']).default('off')),
+  GOOGLE_MAPS_API_KEY: stringWithDefault(''),
+  GOOGLE_MAPS_MAX_DIA: integerWithDefault('GOOGLE_MAPS_MAX_DIA', 300, { min: 1 }),
+  GOOGLE_MAPS_MAX_DIA_SUGESTOES: integerWithDefault('GOOGLE_MAPS_MAX_DIA_SUGESTOES', 300, { min: 1 }),
   // Detecção de abuso (pilar 10.3): limites por janela; acima deles sai alerta.
   ABUSE_WINDOW_MINUTES: integerWithDefault('ABUSE_WINDOW_MINUTES', 15, { min: 5, max: 1440 }),
   ABUSE_LOGIN_FAILURES_TOTAL: integerWithDefault('ABUSE_LOGIN_FAILURES_TOTAL', 100, { min: 1 }),
@@ -454,6 +459,10 @@ export function loadEnv(source = process.env) {
     openaiUserDailyCalls: raw.OPENAI_USER_DAILY_CALLS,
     openaiBudgetAlertPercent: raw.OPENAI_BUDGET_ALERT_PERCENT,
     openaiUsdPerMillionTokens: raw.OPENAI_USD_PER_MILLION_TOKENS,
+    googleMapsMode: raw.GOOGLE_MAPS_MODE,
+    googleMapsApiKey: raw.GOOGLE_MAPS_API_KEY,
+    googleMapsDailyCalls: raw.GOOGLE_MAPS_MAX_DIA,
+    googleMapsDailySuggestions: raw.GOOGLE_MAPS_MAX_DIA_SUGESTOES,
     abuseWindowMs: raw.ABUSE_WINDOW_MINUTES * 60 * 1000,
     abuseLoginFailuresTotal: raw.ABUSE_LOGIN_FAILURES_TOTAL,
     abuseLoginFailuresPerIp: raw.ABUSE_LOGIN_FAILURES_PER_IP,
