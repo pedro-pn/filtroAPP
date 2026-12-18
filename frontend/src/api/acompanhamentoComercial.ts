@@ -1417,6 +1417,49 @@ export async function downloadCommercialAppDocument(projectId: string, proposalI
   return data;
 }
 
+/** Propostas do projeto e os PDFs que o FiltroAPP já tem (ComercialAPP/Precifica, PrismaCRM, anexos e Access). */
+export interface ProjectProposalsResponse {
+  projectId: string;
+  proposalCode: string | null;
+  commercialApp: Array<{
+    externalId: string;
+    proposalCode: string;
+    revisionNumber: number;
+    kind: 'MAIN' | 'ADDITIONAL';
+    parentProposalCode: string | null;
+    title: string;
+    salePrice: number | null;
+    selected: boolean;
+    approvedAt: string | null;
+    receivedAt: string;
+    documents: Array<{ id: string; kind: 'COMMERCIAL' | 'TECHNICAL' | 'OTHER'; fileName: string; available: boolean }>;
+  }>;
+  documents: Array<{
+    documentId: string;
+    versionId: string;
+    type: 'COMMERCIAL' | 'TECHNICAL';
+    title: string;
+    source: 'MANUAL' | 'CRM' | 'SYSTEM';
+    fileName: string | null;
+    versionLabel: string | null;
+    createdAt: string;
+    file: { mimeType: string | null } | null;
+    externalUrl: string | null;
+  }>;
+  access: Array<{ proposalCode: string; revisionNumber: number; kind: 'MAIN' | 'ADDITIONAL'; salePrice: number | null; proposalDate: string | null }>;
+}
+
+export async function getProjectProposals(projectId: string) {
+  return (await apiClient.get<ProjectProposalsResponse>(`/acompanhamento/comercial/projetos/${projectId}/propostas`)).data;
+}
+
+export async function downloadProjectProposalDocument(projectId: string, documentId: string, versionId: string) {
+  const { data } = await apiClient.get<Blob>(
+    `/acompanhamento/comercial/projetos/${projectId}/propostas/documentos/${documentId}/versoes/${versionId}/arquivo`,
+    { responseType: 'blob' });
+  return data;
+}
+
 export async function resolveCommercialAppAdditionalScope(projectId: string, proposalCode: string,
   expectedSelectionVersion: number, choice: 'MANUAL' | 'COMMERCIAL', reason: string) {
   const { data } = await apiClient.post(`/acompanhamento/comercial/projetos/${projectId}/comercialapp/resolver-escopo`,

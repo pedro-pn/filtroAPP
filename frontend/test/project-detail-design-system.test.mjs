@@ -463,6 +463,13 @@ test('detalhe: estados e fronteira DS incluem cronograma e preservam diálogos d
   assert.match(main, /if \(!canManageManualCosts \|\| isGroup \|\| createManualCostMutation.isPending\) return/);
   assert.match(main, /if \(!canManageProjectNotes \|\| !activeNoteProjectId \|\| !content \|\| createProjectNoteMutation.isPending\) return/);
   assert.doesNotMatch(main, /mini-btn|page-card|className="badge|<input\b|<textarea\b/);
+  // Propostas e PDFs: botão no card do cabeçalho, fora da cópia de apresentação.
+  assert.match(main, /\{!data\.presentation \? <div className="acp-detail-header-actions">\s*<ProjectProposalsButton/);
+  const proposals = source('ProjectProposalsDialog.tsx');
+  assert.match(proposals, /appearance="design-system"/);
+  assert.match(proposals, /downloadCommercialAppDocument/);
+  assert.match(proposals, /downloadProjectProposalDocument/);
+  assert.match(proposals, /rel="noopener noreferrer"/);
   for (const dialog of ['ProjectRomaneiosDialog.tsx', 'ProjectStandbyHistoryDialog.tsx']) {
     assert.match(source(dialog), /appearance="design-system"/);
   }

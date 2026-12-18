@@ -64,6 +64,7 @@ import {
   listCommercialAppRevisions, selectCommercialAppRevision
 } from '../../lib/acompanhamento/comercialapp-bridge.js';
 import { resolveProjectDocumentFile } from '../../lib/efetivo/project-workflow/documents.js';
+import { findProjectProposalFileVersion, listProjectProposals } from '../../lib/acompanhamento/project-proposals.js';
 import { removeContribution, resolveContributionScope } from '../../lib/acompanhamento/commercial-contributions.js';
 import { progressReadModeSchema } from '../../lib/acompanhamento/progress-projection.js';
 import { requestAdditionalProposalQuery } from '../../lib/projects/commercial-proposal-sync.js';
@@ -217,6 +218,24 @@ defineRoute(router, opsRoute('GET /projetos/:projectId/comercialapp/documentos',
     } });
     if (!version) return res.status(404).json({ error: 'Documento ainda não sincronizado. Aguarde a consulta da revisão.' });
     const file = await resolveProjectDocumentFile(req.params.projectId, version.documentId, version.id);
+    res.type(file.mimeType).setHeader('Content-Disposition', file.disposition);
+    res.sendFile(file.targetPath);
+  }));
+
+defineRoute(router, opsRoute('GET /projetos/:projectId/propostas', { tag: 'acompanhamento-comercial', summary: 'Acompanhamento comercial: Listar as propostas do projeto e os PDFs disponíveis', responses: { 200: jsonResponseSchema }, errors: [401, 403, 404] }), requireAuth, requireAcompanhamentoAccess,
+  asyncHandler(async (req, res) => {
+    const result = await listProjectProposals(req.params.projectId);
+    if (!result) return res.status(404).json({ error: 'Projeto não encontrado.' });
+    res.json(result);
+  }));
+
+defineRoute(router, opsRoute('GET /projetos/:projectId/propostas/documentos/:documentId/versoes/:versionId/arquivo', { tag: 'acompanhamento-comercial', summary: 'Acompanhamento comercial: Abrir o arquivo de um documento de proposta do projeto', responses: { 200: FILE }, errors: [401, 403, 404] }), requireAuth, requireAcompanhamentoAccess,
+  asyncHandler(async (req, res) => {
+    const { projectId, documentId, versionId } = req.params;
+    if (!await findProjectProposalFileVersion(projectId, documentId, versionId)) {
+      return res.status(404).json({ error: 'Arquivo da proposta não encontrado.' });
+    }
+    const file = await resolveProjectDocumentFile(projectId, documentId, versionId);
     res.type(file.mimeType).setHeader('Content-Disposition', file.disposition);
     res.sendFile(file.targetPath);
   }));

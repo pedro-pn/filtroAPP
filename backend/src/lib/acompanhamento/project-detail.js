@@ -43,6 +43,13 @@ import { getProjectInvoices } from './project-invoices.js';
 import { progressReadOptions } from './progress-projection.js';
 import { addCalendarDays, projectProgressCalendar, projectProgressProjection } from './project-progress-projection.js';
 import { projectAccessCacheKey } from '../projects/access-scope.js';
+
+/** O projeto guarda o slug do segmento (ex.: geracao_energia); o cabeçalho mostra o nome cadastrado. */
+async function clientSegmentLabel(slug) {
+  if (!slug) return null;
+  const row = await prisma.clientSegment.findUnique({ where: { slug }, select: { label: true } }).catch(() => null);
+  return row?.label ?? slug;
+}
 export { buildProjectCalendarPeriod } from './project-progress-projection.js';
 
 function toNum(value) {
@@ -736,6 +743,7 @@ export async function getProjectDetail(projectId, {
   })];
   const divisionInvoices = division ? (await getProjectInvoices(projectId))?.invoices
     .filter(invoice => dateInDivision(invoice.issuedAt, division)) ?? [] : null;
+  const segment = await clientSegmentLabel(project?.clientSegment);
 
   return {
     rentalTracking: rentalTracking(project),
@@ -746,7 +754,7 @@ export async function getProjectDetail(projectId, {
       clientCnpj: row.clientCnpj ?? null,
       proposalCode: row.proposalCode,
       lastRdoDate,
-      segment: project?.clientSegment ?? null
+      segment
     },
     alerts: project?.serviceCategory === 'RENTAL' ? alerts.filter(alert => alert.code === 'CUSTO') : alerts,
     diasCorridos,

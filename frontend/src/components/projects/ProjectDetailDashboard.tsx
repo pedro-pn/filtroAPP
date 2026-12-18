@@ -58,6 +58,7 @@ import { ProjectDetailTaxes } from './ProjectDetailCosts';
 import { ProjectDetailOverview, ProjectDetailServiceComposition } from './ProjectDetailOverview';
 import { ProjectBillingSnapshot, ProjectFinancialSnapshot, ProjectReportsDetail, ProjectTimeDetail } from './ProjectDetailStory';
 import { ProjectMeetingSummary } from './ProjectMeetingSummary';
+import { ProjectProposalsButton } from './ProjectProposalsDialog';
 import { ProjectDetailTabs } from './ProjectDetailTabs';
 import { readProjectDetailTab, writeProjectDetailTab } from './projectDetailPreferences';
 import { MEETING_HEALTH_WEIGHTS, projectMeeting, type MeetingKpiKey } from './projectMeetingModel';
@@ -450,8 +451,13 @@ export function ProjectDetailDashboard({
             {h.proposalCode ? <span>Proposta <strong>{h.proposalCode}</strong></span> : null}
             {!data.rentalTracking ? <span>Último RDO <strong>{fmtDate(h.lastRdoDate)}</strong></span> : <Badge tone="neutral">Locação de equipamentos</Badge>}
             <span>{data.division ? 'Início do escopo' : 'Início'} <strong>{fmtDate(data.footer.startDate)}</strong></span>
-            {h.segment ? <Badge tone="neutral" multiline>{h.segment}</Badge> : null}
+            {h.segment ? <span>Segmento <strong>{h.segment}</strong></span> : null}
           </div>
+          {!data.presentation ? <div className="acp-detail-header-actions">
+            <ProjectProposalsButton projects={isGroup
+              ? (data.group?.members ?? []).filter(member => member.visible !== false).map(member => ({ projectId: member.projectId, code: member.code }))
+              : projectId ? [{ projectId, code: h.code }] : []} />
+          </div> : null}
         </div>
         <div className={`acp-detail-hero-progress acp-detail-health is-${health.status.tone}`} data-acp-health>
           <span>Saúde do projeto</span>
