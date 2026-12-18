@@ -253,8 +253,13 @@ dcp up -d --no-deps worker                      # o script não sobe o worker
 No mesmo servidor, com o worker rodando, pare-o antes do restore (`dcp stop worker`).
 
 Servidor novo: antes, instale Docker, clone o repositório, recupere
-`backend/.env.production` do cofre e crie volumes e redes externos como em
-`deploy/PRODUCTION.md` e `deploy/INFRA-PROXY.md`. Tempo de referência do restore
+`backend/.env.production` e crie volumes e redes externos como em
+`deploy/PRODUCTION.md` e `deploy/INFRA-PROXY.md`. O `.env` vem do próprio backup
+(`segredos.tar.gz.enc`). Antes de abri-lo, instale a senha do cofre (entrada
+`filtroAPP — senha dos segredos do backup`) em
+`/root/.config/filtroapp-backup/segredos.senha`, root, modo `600`; a chave do B2 também
+vem do cofre. Passo a passo em `deploy/BACKUP.md`, seções "Mudança de servidor" e
+"Abrir os segredos". Tempo de referência do restore
 do banco: veja `sanity.restoreSeconds` no último `restore-latest.json`.
 
 ---
