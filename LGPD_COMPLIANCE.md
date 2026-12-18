@@ -168,6 +168,8 @@ Todos impressos no PDF de evidência final sem o titular ter sido informado.
 - **OpenAI** (desde 2026-10-13): recebe o texto de Atividades do dia/Observações do RDO quando o gestor/coordenador usa
   "Adequar para relatório" e, desde 2026-12-01, automaticamente ao preencher ou revisar o RDO, para identificar pausas
   (standby) (`backend/src/lib/anotacoes/`). Envolve **transferência internacional** (art. 33). Detalhes no item 3.2.
+- **Google Maps Platform** (desde 2026-12-17): recebe os endereços digitados no Simulador de transporte do Efetivo
+  (`backend/src/lib/efetivo/transport-simulation/`). Detalhes no item 3.2.
 
 **Art. 37 LGPD:** O controlador deve manter registro das operações de tratamento. O operador deve oferecer garantias suficientes de conformidade.
 
@@ -608,6 +610,13 @@ acima: `signature_avulsa_v1` (assinatura de documento avulso), `client_account_p
   (`rdo:manager`, `rdo:coordinator`, `rdo:collaborator`); sem a chave, a identificação é local.
 - [ ] Diferente da adequação, o envio é **automático** (não depende de clique) e inclui colaboradores: incluir na
   avaliação de legítimo interesse (LIA) e na orientação aos usuários sobre dados pessoais nas anotações.
+
+**Google Maps e OpenAI — simulador de transporte (2026-12-17):**
+- [x] Documentado no ROPA (`ropa_v9`).
+- [x] Minimização no código: a OpenAI recebe só cidade, UF e data; o Google, só os endereços digitados; nomes, cargos e
+  valores não saem do sistema; nada é gravado; logs sem endereço.
+- [ ] Orientar os usuários a usar a cidade ou a unidade como origem, em vez do endereço residencial do colaborador.
+- [ ] Avaliar a inclusão do Google na política de privacidade e arquivar a evidência dos termos de tratamento de dados.
 
 **Critério de aceite:** operadores externos críticos possuem documentação contratual ou evidência formal de conformidade.
 

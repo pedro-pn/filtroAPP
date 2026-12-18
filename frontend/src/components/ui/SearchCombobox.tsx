@@ -29,6 +29,8 @@ interface Props {
   variant?: 'default' | 'select';
   portal?: boolean;
   clearOnFocus?: boolean;
+  /** false quando as opções já vêm filtradas do servidor (ex.: sugestões de endereço). */
+  filterOptions?: boolean;
 }
 
 export function SearchCombobox({
@@ -50,7 +52,8 @@ export function SearchCombobox({
   toggleLabel,
   variant = 'default',
   portal = false,
-  clearOnFocus = false
+  clearOnFocus = false,
+  filterOptions = true
 }: Props) {
   const generatedId = useId();
   const inputId = id || `combobox-${generatedId}`;
@@ -154,11 +157,11 @@ export function SearchCombobox({
   }, [open, portal, updateListPosition]);
 
   const filtered = useMemo(() => {
-    if (allowCustomValue && showAllOptions) return options;
+    if (!filterOptions || (allowCustomValue && showAllOptions)) return options;
     if (!query.trim() || selected?.label === query) return options;
     const matches = createSearchMatcher(query);
     return options.filter(option => matches([option.label, option.description]));
-  }, [options, query, selected?.label, allowCustomValue, showAllOptions]);
+  }, [options, query, selected?.label, allowCustomValue, showAllOptions, filterOptions]);
 
   function choose(option: SearchComboboxOption) {
     onChange(option.value);

@@ -20,6 +20,7 @@ import { requireAuth, requireHubAdmin } from '../../middleware/auth.js';
 import { normalizeReportEmissionPermissions } from '../../lib/operational-reports/permissions.js';
 import { PROJECT_TAXES_AND_BILLING, canReceiveAcompanhamentoExtraPermissions, normalizeAcompanhamentoExtraPermissions } from '../../../../shared/modules/acompanhamento-permissions.js';
 import { REVIEW_REPORTS, CREATE_SERVICE_ONLY_REPORTS, canReceiveRdoExtraPermissions, normalizeRdoExtraPermissions } from '../../../../shared/modules/rdo-permissions.js';
+import { TRANSPORT_SIMULATION, canReceiveEfetivoExtraPermissions, normalizeEfetivoExtraPermissions } from '../../../../shared/modules/efetivo-permissions.js';
 
 import { defineRoute } from '../../lib/api-contract/registry.js';
 import { opsRoute, EMPTY, jsonResponseSchema, libValidatedBodySchema } from '../../lib/api-contract/domains/operacoes.js';
@@ -41,6 +42,7 @@ const schema = z.object({
   moduleRoles: z.array(z.string()).optional(),
   acompanhamentoExtraPermissions: z.array(z.enum([PROJECT_TAXES_AND_BILLING])).optional(),
   rdoExtraPermissions: z.array(z.enum([REVIEW_REPORTS, CREATE_SERVICE_ONLY_REPORTS])).optional(),
+  efetivoExtraPermissions: z.array(z.enum([TRANSPORT_SIMULATION])).optional(),
   reportEmissionPermissions: z.array(z.enum(['SITE_RDO', 'MAINTENANCE', 'PRODUCTION'])).optional(),
   isActive: z.boolean().optional(),
   collaboratorId: z.string().nullable().optional()
@@ -229,6 +231,18 @@ export function resolveAccountPayload(data, existingUser = null) {
     rdoAccount
   );
 
+  const efetivoAccount = { accountType: targetAccountType, moduleRoles };
+  if (data.efetivoExtraPermissions?.length && !canReceiveEfetivoExtraPermissions(efetivoAccount)) {
+    const error = new Error('Permissões adicionais do Efetivo só podem ser concedidas a contas internas com algum papel do módulo.');
+    error.status = 400;
+    throw error;
+  }
+  // Tirar o papel do Efetivo apaga a permissão: ela não volta sozinha se o papel for devolvido depois.
+  const efetivoExtraPermissions = normalizeEfetivoExtraPermissions(
+    data.efetivoExtraPermissions ?? existingUser?.efetivoExtraPermissions,
+    efetivoAccount
+  );
+
   return {
     accountType: targetAccountType,
     role,
@@ -236,7 +250,8 @@ export function resolveAccountPayload(data, existingUser = null) {
     moduleRoles,
     reportEmissionPermissions,
     acompanhamentoExtraPermissions,
-    rdoExtraPermissions
+    rdoExtraPermissions,
+    efetivoExtraPermissions
   };
 }
 
@@ -405,6 +420,7 @@ defineRoute(router, opsRoute('POST /', { tag: 'admin', summary: 'Contas: Criar c
           reportEmissionPermissions: accountPayload.reportEmissionPermissions,
           acompanhamentoExtraPermissions: accountPayload.acompanhamentoExtraPermissions,
           rdoExtraPermissions: accountPayload.rdoExtraPermissions,
+          efetivoExtraPermissions: accountPayload.efetivoExtraPermissions,
           moduleRoles: {
             create: moduleRoleRows('', accountPayload.moduleRoles).map(({ module, role }) => ({ module, role }))
           }
@@ -490,6 +506,7 @@ defineRoute(router, opsRoute('PUT /:id', { tag: 'admin', summary: 'Contas: Atual
       reportEmissionPermissions: accountPayload.reportEmissionPermissions,
       acompanhamentoExtraPermissions: accountPayload.acompanhamentoExtraPermissions,
       rdoExtraPermissions: accountPayload.rdoExtraPermissions,
+      efetivoExtraPermissions: accountPayload.efetivoExtraPermissions,
       ...(data.password ? { passwordHash: await hashPassword(data.password) } : {}),
       ...(data.moduleRoles !== undefined || accountShapeChanged(data, currentUser)
         ? {

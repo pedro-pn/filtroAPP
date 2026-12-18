@@ -6,6 +6,7 @@ import {
   Bell,
   Boxes,
   Building2,
+  Bus,
   CalendarDays,
   ChevronUp,
   CircleCheck,
@@ -106,6 +107,7 @@ const SECTION_NAVIGATION_ICONS: Record<string, Record<string, LucideIcon>> = {
     'quadro-equipes': Columns3,
     evolucao: TrendingUp,
     produtividade: BarChart3,
+    transporte: Bus,
     administracao: Cog
   },
   assinaturas: {

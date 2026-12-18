@@ -143,7 +143,7 @@ export async function listEfetivoRoleUsers(dependencies = {}) {
         { moduleRoles: { some: { module: 'EFETIVO' } } }
       ]
     },
-    select: { id: true, name: true, accountType: true, moduleRoles: { where: { module: 'EFETIVO' }, select: { role: true } } },
+    select: { id: true, name: true, accountType: true, efetivoExtraPermissions: true, moduleRoles: { where: { module: 'EFETIVO' }, select: { role: true } } },
     orderBy: { name: 'asc' }
   });
 }

@@ -3,6 +3,8 @@ import type { AcompanhamentoExtraPermission } from '../../../shared/modules/acom
 export type { AcompanhamentoExtraPermission } from '../../../shared/modules/acompanhamento-permissions.js';
 import type { RdoExtraPermission } from '../../../shared/modules/rdo-permissions.js';
 export type { RdoExtraPermission } from '../../../shared/modules/rdo-permissions.js';
+import type { EfetivoExtraPermission } from '../../../shared/modules/efetivo-permissions.js';
+export type { EfetivoExtraPermission } from '../../../shared/modules/efetivo-permissions.js';
 
 export type UserRole = 'COLLABORATOR' | 'MANAGER' | 'COORDINATOR' | 'CLIENT';
 export type AccountType = 'ADMIN' | 'INTERNAL' | 'CLIENT';
@@ -20,6 +22,7 @@ export interface AuthUser {
   reportEmissionPermissions: ReportEmissionPermission[];
   acompanhamentoExtraPermissions?: AcompanhamentoExtraPermission[];
   rdoExtraPermissions?: RdoExtraPermission[];
+  efetivoExtraPermissions?: EfetivoExtraPermission[];
   isActive: boolean;
   clientCnpj?: string | null;
   privacyPolicyAcceptedAt?: string | null;
