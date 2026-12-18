@@ -269,6 +269,22 @@ categorias do levantamento separadas dos componentes históricos do Access;
 campos sem equivalência segura, como dias trabalhados por projeto, não são
 inferidos de fases que podem ocorrer em paralelo.
 
+### Prazos previstos (`schedule`)
+
+O envio pode trazer `schedule: { calendarDays, workingDays }`, inteiros de 0 a
+3650 ou `null`:
+
+- `calendarDays`: permanência prevista em obra, em dias corridos (`n_dias`).
+- `workingDays`: prazo efetivo de execução, em dias trabalhados
+  (`n_dias_trabalhados`), os mesmos sentidos do Access.
+
+Sem o campo, o FiltroAPP lê `permanence` e `execution` da cópia da proposta
+(`proposalSnapshot`) já recebida, sem exigir reenvio. Os valores alimentam os
+dias corridos e os dias úteis previstos do card Prazo e o avanço por dias
+trabalhados. `schedule` fica fora dos hashes de identidade da entrega: reenviar
+a mesma revisão com ou sem o campo não vira conflito. Por isso o FiltroAPP deve
+ser publicado antes do ComercialAPP que passa a enviar o campo.
+
 ## Escopo previsto no cronograma
 
 Ao selecionar uma revisão do ComercialAPP, o FiltroAPP lê os circuitos,

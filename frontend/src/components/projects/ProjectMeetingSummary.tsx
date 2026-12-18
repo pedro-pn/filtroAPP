@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { ChevronRight } from 'lucide-react';
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { CalendarCog, Check, ChevronRight, X } from 'lucide-react';
 
-import { todayDateOnly } from '../../utils/dateOnly';
+import { dateInputValue, todayDateOnly } from '../../utils/dateOnly';
 import { AppIcon } from '../icons/AppIcon';
-import { Badge, Button } from '../ui/ds';
+import { Badge, Button, IconButton, Input } from '../ui/ds';
 import { brl, clampPct, fmtDate, fmtPct } from './projectDetailModel';
-import { dateGapDays, type MeetingKpiKey, type MeetingTone, type ProjectMeeting } from './projectMeetingModel';
+import { dateGapDays, type MeetingKpiKey, type MeetingWorkedDays, type MeetingTone, type ProjectMeeting } from './projectMeetingModel';
 import './ProjectMeetingSummary.css';
 
 const KPI_LABELS: Record<MeetingKpiKey, string> = { cost: 'Gastos', scope: 'Avanço do escopo', rdo: 'Relatórios assinados', time: 'Prazo' };
@@ -32,12 +32,62 @@ function daysAgo(date: string | null) {
   return gap == null || gap < 0 ? null : gap === 0 ? 'hoje' : gap === 1 ? 'há 1 dia' : `há ${gap} dias`;
 }
 
+/** Dias de trabalho (úteis) no card Prazo: realizados e previstos pela proposta ou pela simulação. */
+function WorkedDaysNote({ workedDays, simulatedPlanned }: { workedDays: MeetingWorkedDays; simulatedPlanned: number | null }) {
+  const planned = simulatedPlanned ?? workedDays.planned;
+  return <span className="acp-meeting-kpi__note" data-acp-worked-days>
+    Dias úteis <strong>{workedDays.worked}</strong>
+    {planned != null ? <> de <strong>{planned}</strong> {simulatedPlanned != null ? 'na simulação' : 'previstos'}</>
+      : <> trabalhados · previsão não informada na proposta</>}
+    {planned != null && workedDays.partial ? <Badge tone="warning">Parcial</Badge> : null}
+  </span>;
+}
+
+/** Simulação de término feita no card Prazo: troca a projeção pelo ritmo por uma data escolhida. */
+export interface EndSimulationControl {
+  onSimulate: (date: string | null) => void;
+  /** Início do projeto (ou mobilização da divisão): a data simulada não pode ser anterior. */
+  startDate: string | null;
+}
+
+/** Mini formulário do card Prazo; fica acima do botão que cobre o card. */
+function EndSimulationEditor({ initial, startDate, active, onSimulate, onClose }: {
+  initial: string; startDate: string | null; active: boolean;
+  onSimulate: (date: string | null) => void; onClose: () => void;
+}) {
+  const [value, setValue] = useState(initial);
+  const [error, setError] = useState<string | null>(null);
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) { setError('Informe a data de término.'); return; }
+    const start = dateInputValue(startDate);
+    if (start && value < start) { setError('A data precisa ser posterior ao início.'); return; }
+    onSimulate(value);
+    onClose();
+  };
+  return <form className="acp-meeting-simulation-form" onSubmit={submit} data-acp-end-simulation-form
+    onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); onClose(); } }}>
+    <label htmlFor="acp-end-simulation-date">Término simulado</label>
+    <span className="acp-meeting-simulation-form__row">
+      <Input id="acp-end-simulation-date" size="sm" type="date" value={value} autoFocus aria-invalid={Boolean(error)}
+        aria-describedby={error ? 'acp-end-simulation-error' : undefined}
+        onChange={event => { setValue(event.target.value); setError(null); }} />
+      <IconButton type="submit" size="sm" variant="primary" icon={Check} label="Simular término" />
+      <IconButton size="sm" variant="ghost" icon={X} label="Cancelar" onClick={onClose} />
+    </span>
+    {error ? <small id="acp-end-simulation-error" className="acp-meeting-simulation-form__error">{error}</small> : null}
+    {active ? <Button type="button" size="sm" variant="link" onClick={() => { onSimulate(null); onClose(); }}>Voltar à projeção pelo ritmo</Button> : null}
+  </form>;
+}
+
 /**
  * Resumo de reunião do dashboard do projeto: quatro indicadores, leitura e pontos de
  * atenção. Cada card abre o seu detalhe logo abaixo da fileira, um por vez.
  */
-export function ProjectMeetingSummary({ meeting, scopeLabel, weekly, details, defaultOpen = null, onOpenChange }: {
+export function ProjectMeetingSummary({ meeting, scopeLabel, weekly, details, defaultOpen = null, onOpenChange, endSimulation }: {
   meeting: ProjectMeeting;
+  /** Habilita o ícone de simulação ao lado da projeção, no card Prazo. */
+  endSimulation?: EndSimulationControl;
   scopeLabel?: string;
   weekly?: ReactNode;
   details: Partial<Record<MeetingKpiKey, ReactNode>>;
@@ -46,6 +96,8 @@ export function ProjectMeetingSummary({ meeting, scopeLabel, weekly, details, de
 }) {
   const [open, setOpen] = useState<MeetingKpiKey | null>(defaultOpen);
   const [scrollToDetail, setScrollToDetail] = useState(false);
+  const [simulating, setSimulating] = useState(false);
+  const simulateRef = useRef<HTMLButtonElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLElement>(null);
   const cardRefs = useRef<Partial<Record<MeetingKpiKey, HTMLButtonElement | null>>>({});
@@ -71,6 +123,11 @@ export function ProjectMeetingSummary({ meeting, scopeLabel, weekly, details, de
   };
 
   const cards: Array<{ key: MeetingKpiKey; label?: string; tone: MeetingTone; status: string; value: string; unit?: string; sub: ReactNode; meter: ReactNode; extra?: ReactNode }> = [];
+  const toggle = (key: MeetingKpiKey) => {
+    const next = open === key ? null : key;
+    setOpen(next);
+    onOpenChange?.(next);
+  };
   cards.push({
     key: 'cost', tone: cost.status.tone, status: cost.status.label,
     value: cost.spentPct != null && !cost.presentation ? number(cost.spentPct) : brl(cost.actual),
@@ -79,8 +136,8 @@ export function ProjectMeetingSummary({ meeting, scopeLabel, weekly, details, de
       : cost.planned != null ? <><strong>{brl(cost.actual)}</strong> de {brl(cost.planned)} previstos</> : 'Custo previsto não informado',
     meter: cost.spentPct != null && !cost.presentation ? <Meter value={cost.spentPct} tone={cost.status.tone}
       reference={cost.progressPct != null ? { value: cost.progressPct, label: `avanço ${fmtPct(cost.progressPct)}` } : null} /> : null,
-    extra: cost.projection?.showInCard ? <span className={`acp-meeting-kpi__note${cost.projection.factor > 1 ? ' is-over' : ''}`}>
-      No ritmo atual: <strong>≈ {brl(cost.projection.amount)}</strong> <Badge tone="info">Estimativa</Badge>
+    extra: cost.projection?.showInCard ? <span className={`acp-meeting-kpi__note${(cost.projection.factor ?? 0) > 1 ? ' is-over' : ''}`}>
+      {cost.projection.simulated ? 'Com término simulado' : 'No ritmo atual'}: <strong>≈ {brl(cost.projection.amount)}</strong> <Badge tone="info">Estimativa</Badge>
     </span> : null
   });
   if (scope) cards.push({
@@ -103,8 +160,17 @@ export function ProjectMeetingSummary({ meeting, scopeLabel, weekly, details, de
     key: 'time', label: time.rental ? 'Dias de locação' : undefined, tone: time.status.tone, status: time.status.label,
     value: time.elapsed != null ? String(time.elapsed) : '—', unit: ` / ${time.planned ?? '—'} dias`,
     sub: time.rental ? <>Fim <strong>{fmtDate(time.expectedEnd)}</strong>{time.remaining != null && time.remaining >= 0 ? ` · restam ${time.remaining}` : ''}</>
-      : <>Término <strong>{fmtDate(time.expectedEnd)}</strong>{time.projectedEnd ? <> · projeção <strong>{fmtDate(time.projectedEnd)}</strong></> : null}</>,
-    meter: <Meter value={time.pct} tone="neutral" />
+      : <>Término <strong>{fmtDate(time.expectedEnd)}</strong>
+        {time.projectedEnd ? <> · {time.simulation ? 'simulado' : 'projeção'} <strong>{fmtDate(time.projectedEnd)}</strong></> : null}
+        {endSimulation ? <IconButton ref={simulateRef} size="sm" variant="ghost" icon={CalendarCog}
+          className={`acp-meeting-simulate${time.simulation ? ' is-active' : ''}`} aria-expanded={simulating}
+          label={time.simulation ? 'Alterar término simulado' : 'Simular data de término'} data-acp-end-simulation-open
+          onClick={() => setSimulating(value => !value)} /> : null}</>,
+    meter: <Meter value={time.pct} tone="neutral" />,
+    extra: <>{!time.rental && time.workedDays ? <WorkedDaysNote workedDays={time.workedDays} simulatedPlanned={time.simulation?.plannedWorkedDays ?? null} /> : null}
+      {endSimulation && simulating ? <EndSimulationEditor initial={time.projectedEnd ? dateInputValue(time.projectedEnd) : todayDateOnly()}
+      startDate={endSimulation.startDate} active={Boolean(time.simulation)} onSimulate={endSimulation.onSimulate}
+      onClose={() => { setSimulating(false); simulateRef.current?.focus(); }} /> : null}</>
   });
 
   const openFromAttention = (key: MeetingKpiKey) => {
@@ -114,16 +180,21 @@ export function ProjectMeetingSummary({ meeting, scopeLabel, weekly, details, de
   };
 
   return <div className="acp-meeting" ref={rootRef} onKeyDown={onKeyDown} data-acp-meeting-summary>
+    {time.simulation ? <div className="acp-meeting-simulation" role="status" data-acp-end-simulation-banner>
+      <Badge tone="info">Simulação</Badge>
+      <span>Indicadores recalculados com término em <strong>{fmtDate(time.simulation.date)}</strong>
+        {time.simulation.paceEnd ? <> no lugar da projeção pelo ritmo ({fmtDate(time.simulation.paceEnd)})</> : null}. Nada foi salvo.</span>
+      {endSimulation ? <Button type="button" size="sm" variant="secondary" onClick={() => endSimulation.onSimulate(null)}>Encerrar simulação</Button> : null}
+    </div> : null}
     <div className="acp-meeting-kpis" role="group" aria-label="Indicadores do projeto">
-      {cards.map(card => <button key={card.key} type="button" ref={element => { cardRefs.current[card.key] = element; }}
-        className={`acp-meeting-kpi is-${card.tone}`} aria-expanded={open === card.key} aria-controls={`acp-meeting-detail-${card.key}`}
-        data-acp-meeting-kpi={card.key} onClick={() => {
-          const next = open === card.key ? null : card.key;
-          setOpen(next);
-          onOpenChange?.(next);
-        }}>
+      {cards.map(card => <div key={card.key} className={`acp-meeting-kpi is-${card.tone}${open === card.key ? ' is-open' : ''}`}
+        data-acp-meeting-kpi={card.key}>
         <span className="acp-meeting-kpi__top">
-          <span className="acp-meeting-kpi__label">{card.label ?? KPI_LABELS[card.key]}</span>
+          {/* O botão cobre o card inteiro; controles internos (simulação) ficam acima dele. */}
+          <button type="button" ref={element => { cardRefs.current[card.key] = element; }} className="acp-meeting-kpi__toggle"
+            aria-expanded={open === card.key} aria-controls={`acp-meeting-detail-${card.key}`} onClick={() => toggle(card.key)}>
+            <span className="acp-meeting-kpi__label">{card.label ?? KPI_LABELS[card.key]}</span>
+          </button>
           <Badge tone={card.tone}>{card.status}</Badge>
         </span>
         <span className="acp-meeting-kpi__value">{card.value}{card.unit ? <small>{card.unit}</small> : null}</span>
@@ -131,7 +202,7 @@ export function ProjectMeetingSummary({ meeting, scopeLabel, weekly, details, de
         {card.meter}
         {card.extra}
         <span className="acp-meeting-kpi__more">{DETAIL_HINTS[card.key]}<AppIcon icon={ChevronRight} size="sm" /></span>
-      </button>)}
+      </div>)}
     </div>
 
     {open ? <section ref={panelRef} id={`acp-meeting-detail-${open}`} className="acp-meeting-detail" data-acp-meeting-detail={open}
@@ -141,9 +212,13 @@ export function ProjectMeetingSummary({ meeting, scopeLabel, weekly, details, de
         <Button type="button" size="sm" variant="secondary" onClick={close}>Fechar</Button>
       </header>
       {open === 'cost' && cost.projection ? <p className="acp-meeting-projection">
-        <Badge tone="info">Estimativa</Badge>
-        <span>No ritmo atual, o custo final fica em cerca de <strong>{brl(cost.projection.amount)}</strong> ({number(cost.projection.factor)}× o previsto).
-          A conta divide o gasto pelo avanço e supõe que o restante custa o mesmo por ponto de avanço.</span>
+        <Badge tone="info">{cost.projection.simulated ? 'Simulação' : 'Estimativa'}</Badge>
+        {cost.projection.simulated ? <span>Com término em {fmtDate(time.projectedEnd)}, o custo final fica em cerca de <strong>{brl(cost.projection.amount)}</strong>
+          {cost.projection.factor != null ? ` (${number(cost.projection.factor)}× o previsto)` : ''}.
+          A conta soma ao gasto atual o gasto médio por dia corrido até a data simulada.</span>
+          : <span>No ritmo atual, o custo final fica em cerca de <strong>{brl(cost.projection.amount)}</strong>
+          {cost.projection.factor != null ? ` (${number(cost.projection.factor)}× o previsto)` : ''}.
+          A conta divide o gasto pelo avanço e supõe que o restante custa o mesmo por ponto de avanço.</span>}
       </p> : null}
       <div className="acp-meeting-detail__body">{details[open]}</div>
     </section> : null}

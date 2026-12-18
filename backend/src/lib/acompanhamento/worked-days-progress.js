@@ -1,3 +1,4 @@
+import { commercialAppScheduleDays } from './commercialapp-schedule.js';
 import { normalizeAdditionalMetricInclusion } from '../../../../shared/modules/additional-proposal-metrics.js';
 import { isValidReportDate } from '../../../../shared/modules/report-date.js';
 import { reportAllCollaboratorIds } from './report-time.js';
@@ -30,9 +31,9 @@ export async function loadWorkedDaysSources(projects, database) {
   const [plans, reports] = await Promise.all([
     database.project.findMany({ where: { id: { in: ids } }, select: {
       id: true, proposalPercentage: true,
-      budgets: { where: { version: 1 }, select: { source: true, sourceProposalCodBd: true, plannedDays: true } },
+      budgets: { where: { version: 1 }, select: { source: true, sourceProposalCodBd: true, commercialAppProposalId: true, plannedDays: true } },
       additionalProposals: { where: { active: true }, select: {
-        source: true, sourceProposalCodBd: true, metricInclusion: true
+        source: true, sourceProposalCodBd: true, commercialAppProposalId: true, metricInclusion: true
       } }
     } }),
     database.report.findMany({ where: { projectId: { in: ids }, reportType: 'RDO', deletedAt: null }, select: {
@@ -47,13 +48,21 @@ export async function loadWorkedDaysSources(projects, database) {
     where: { codBd: { in: codBds } }, select: { codBd: true, plannedDays: true, workedDays: true }
   }) : [];
   const byCodBd = new Map(proposals.map(row => [row.codBd, row]));
+  // Revisões do ComercialAPP (Precifica): dias corridos e trabalhados vêm dos prazos da proposta.
+  const externalIds = [...new Set(selections.filter(row => row.source === 'COMERCIAL_APP')
+    .map(row => row.commercialAppProposalId).filter(Boolean))];
+  const appProposals = externalIds.length && database.commercialAppProposal ? await database.commercialAppProposal.findMany({
+    where: { externalId: { in: externalIds } }, select: { externalId: true, snapshot: true }
+  }) : [];
+  const byExternalId = new Map(appProposals.map(row => [row.externalId, commercialAppScheduleDays(row.snapshot)]));
+  const proposalOf = row => row?.source === 'COMERCIAL_APP' ? byExternalId.get(row.commercialAppProposalId) : byCodBd.get(row?.sourceProposalCodBd);
   const reportsByProject = new Map(ids.map(id => [id, []]));
   for (const report of reports) reportsByProject.get(report.projectId)?.push(report);
   return new Map(plans.map(project => {
     const budget = project.budgets[0];
-    const source = budget?.source === 'COMERCIAL_APP' ? null : byCodBd.get(budget?.sourceProposalCodBd);
-    const additionals = project.additionalProposals.filter(row => row.source !== 'COMERCIAL_APP').map(row => ({
-      proposal: byCodBd.get(row.sourceProposalCodBd), metrics: normalizeAdditionalMetricInclusion(row.metricInclusion)
+    const source = budget ? proposalOf(budget) : null;
+    const additionals = project.additionalProposals.map(row => ({
+      proposal: proposalOf(row), metrics: normalizeAdditionalMetricInclusion(row.metricInclusion)
     }));
     const workedDays = sum([source?.workedDays, ...additionals.map(row => row.metrics.workedDays ? row.proposal?.workedDays : null)]);
     const plannedDays = sum([budget?.plannedDays ?? source?.plannedDays,

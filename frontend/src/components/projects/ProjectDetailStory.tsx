@@ -8,20 +8,23 @@ import { CalendarClock, ClipboardList, Clock3, Coins, FileText, HardHat, Hourgla
 import { brl, DAY_META, fmtDate, fmtHM, fmtHours, toNum } from './projectDetailModel';
 import { ProposalContributionDetails } from './ProjectDetailVisuals';
 import { ProjectDetailSection } from './ProjectDetailSection';
-import { dateGapDays, durationLabel } from './projectMeetingModel';
+import { dateGapDays, durationLabel, plannedWorkedDays, type MeetingEndSimulation } from './projectMeetingModel';
 import './ProjectDetailStory.css';
 
 function pct(value: number | null) {
   return value == null ? '—' : `${value.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`;
 }
 
-export function ProjectTimelineCard({ data }: { data: ProjectDetail }) {
+const weekPace = (value: number) => `${value.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} p.p./semana`;
+
+export function ProjectTimelineCard({ data, simulation = null }: { data: ProjectDetail; simulation?: MeetingEndSimulation | null }) {
   if (data.rentalTracking) return <Card padding="sm" className="acp-story-timeline"><h3>Período da locação</h3><p>{fmtDate(data.rentalTracking.startDate)} a {fmtDate(data.rentalTracking.endDate)}</p></Card>;
-  const gap = dateGapDays(data.footer.projectedEndByPace, data.footer.expectedEndDate);
+  const projectedEnd = simulation?.date ?? data.footer.projectedEndByPace;
+  const gap = dateGapDays(projectedEnd, data.footer.expectedEndDate);
   const milestones = [
     { label: data.division ? 'Mobilização do escopo' : 'Mobilização', date: data.division ? data.division.mobilizationDate : data.footer.mobilizationDate, icon: HardHat },
     { label: data.division ? 'Início do escopo' : 'Início real', date: data.division ? data.division.startDate : data.footer.startDate, icon: CalendarClock },
-    { label: 'Projeção pelo ritmo', date: data.footer.projectedEndByPace, icon: Hourglass },
+    { label: simulation ? 'Término simulado' : 'Projeção pelo ritmo', date: projectedEnd, icon: Hourglass },
     { label: data.division ? 'Fim do escopo' : 'Término previsto', date: data.division ? data.division.endDate : data.footer.expectedEndDate, icon: CalendarClock }
   ];
   return <Card padding="sm" className="acp-story-timeline" data-acp-timeline>
@@ -34,7 +37,12 @@ export function ProjectTimelineCard({ data }: { data: ProjectDetail }) {
       <span className="acp-story-milestone-icon"><AppIcon icon={milestone.icon} size="sm" /></span>
       <span>{milestone.label}</span><strong>{fmtDate(milestone.date)}</strong>
     </li>)}</ol>
-    <p className="acp-story-timeline-note">{gap == null ? 'A projeção aparece quando há dados suficientes de prazo e avanço.' : gap > 0 ? 'O ritmo acumulado projeta conclusão depois da data prevista.' : gap < 0 ? 'O ritmo acumulado projeta conclusão antes da data prevista.' : 'O ritmo acumulado projeta conclusão na data prevista.'}</p>
+    {simulation ? <p className="acp-story-timeline-note" data-acp-end-simulation-note>
+      Simulação: {gap == null ? `término em ${fmtDate(simulation.date)}.` : gap > 0 ? `${durationLabel(gap)} após a data prevista.` : gap < 0 ? `${durationLabel(Math.abs(gap))} antes da data prevista.` : 'conclusão na data prevista.'}
+      {simulation.paceEnd ? ` Pelo ritmo, a projeção seria ${fmtDate(simulation.paceEnd)}.` : ''}
+      {simulation.remainingDays != null && simulation.remainingDays <= 0 ? ' A data simulada já passou.'
+        : simulation.requiredPctPerWeek != null ? ` Para terminar nessa data, o avanço precisa de ${weekPace(simulation.requiredPctPerWeek)}${simulation.currentPctPerWeek != null ? ` (atual: ${weekPace(simulation.currentPctPerWeek)})` : ''}.` : ''}
+    </p> : <p className="acp-story-timeline-note">{gap == null ? 'A projeção aparece quando há dados suficientes de prazo e avanço.' : gap > 0 ? 'O ritmo acumulado projeta conclusão depois da data prevista.' : gap < 0 ? 'O ritmo acumulado projeta conclusão antes da data prevista.' : 'O ritmo acumulado projeta conclusão na data prevista.'}</p>}
   </Card>;
 }
 
@@ -69,13 +77,18 @@ function TimeItems({ items }: { items: TimeItem[] }) {
 }
 
 /** Detalhe do card Prazo: linha do tempo, dias e horas da execução registrada. */
-export function ProjectTimeDetail({ data, onOpenStandbyHistory }: { data: ProjectDetail; onOpenStandbyHistory?: () => void }) {
+export function ProjectTimeDetail({ data, onOpenStandbyHistory, simulation = null }: {
+  data: ProjectDetail; onOpenStandbyHistory?: () => void;
+  /** Simulação de término ativa (feita no card Prazo); troca a projeção na linha do tempo. */
+  simulation?: MeetingEndSimulation | null;
+}) {
   if (data.rentalTracking) return <div className="acp-story-time-detail" data-acp-time-detail><ProjectTimelineCard data={data} />
     <TimeItems items={[
       { label: 'Dias de locação', value: `${data.rentalTracking.elapsedDays ?? '—'} / ${data.rentalTracking.plannedDays ?? '—'}`, sub: 'Dias corridos do período', icon: CalendarClock },
       { label: 'Dias restantes', value: `${data.rentalTracking.remainingDays ?? '—'}`, sub: data.rentalTracking.remainingDays == null ? 'Informe início e fim no cadastro do projeto.' : 'Até o fim da locação', icon: Hourglass }
     ]} /></div>;
   const hours = data.workedHours;
+  const workedDays = plannedWorkedDays(data);
   const workedHoursPct = hours?.plannedTotalHours != null && hours.plannedTotalHours > 0
     ? hours.totalPct ?? Math.round((hours.totalWorkedHours / hours.plannedTotalHours) * 100)
     : null;
@@ -86,7 +99,11 @@ export function ProjectTimeDetail({ data, onOpenStandbyHistory }: { data: Projec
   const overtimeWidth = Math.min(100 - normalWidth, Math.round(overtimeHours / hoursScale * 1000) / 10);
   const items: TimeItem[] = [
     { label: 'Dias corridos', value: `${data.diasCorridos.elapsed ?? '—'} / ${data.diasCorridos.planned ?? '—'}`, sub: `${pct(data.diasCorridos.pct)} do prazo`, percent: data.diasCorridos.pct, icon: CalendarClock },
-    { label: 'Dias trabalhados', value: `${data.diasTrabalhados.worked} / ${data.diasTrabalhados.planned ?? '—'}`, sub: `${pct(data.diasTrabalhados.pct)} do planejado`, percent: data.diasTrabalhados.pct, icon: HardHat },
+    { label: 'Dias trabalhados', value: `${workedDays.worked} / ${workedDays.planned ?? '—'}`,
+      sub: workedDays.planned == null ? 'Previsão de dias úteis não informada na proposta'
+        : `${pct(data.diasTrabalhados.pct)} dos dias úteis previstos${workedDays.partial ? ' (parcial)' : ''}`,
+      percent: workedDays.planned == null ? null : data.diasTrabalhados.pct, icon: HardHat,
+      help: 'Dias com relatório de execução, comparados aos dias de trabalho previstos na proposta (Access) ou no cronograma da divisão. O Precifica não envia esse total por projeto.' },
     { label: 'Horas trabalhadas', value: `${fmtHours(hours?.totalWorkedHours ?? 0)}${workedHoursPct != null ? ` · ${pct(workedHoursPct)}` : ''}`, sub: hours?.plannedTotalHours != null ? `de ${fmtHours(hours.plannedTotalHours)} previstas` : 'Sem previsão de horas', icon: Clock3,
       help: 'Soma das horas-homem dos relatórios de execução, separando horas normais e horas extras. Cada turno é multiplicado pela quantidade de colaboradores daquele turno. O percentual compara o total trabalhado com as horas previstas.',
       extra: <div className="acp-story-hours-breakdown" role="group" aria-label="Composição das horas trabalhadas">
@@ -104,7 +121,7 @@ export function ProjectTimeDetail({ data, onOpenStandbyHistory }: { data: Projec
     { label: 'Pausas por nossa conta', value: fmtHM(data.internalStandby?.minutes ?? 0), sub: `${data.internalStandby?.count ?? 0} ${(data.internalStandby?.count ?? 0) === 1 ? 'relatório' : 'relatórios'} · uso interno`, icon: Hourglass, help: 'Paradas causadas por nós (falha em nossos equipamentos, acidentes, falta de recurso nosso), em horas-homem. Registro interno: não aparece no RDO nem é cobrado como standby.' }
   ];
   return <div className="acp-story-time-detail" data-acp-time-detail>
-    <ProjectTimelineCard data={data} />
+    <ProjectTimelineCard data={data} simulation={simulation} />
     <TimeItems items={items} />
     {onOpenStandbyHistory ? <div className="acp-story-time-actions">
       <Button type="button" size="sm" variant="secondary" aria-haspopup="dialog" data-acp-standby-history-trigger onClick={onOpenStandbyHistory}>Ver histórico de standby</Button>

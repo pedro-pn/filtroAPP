@@ -296,6 +296,14 @@ test('detalhe: DS preserva valores, escopo, metas e apropriação', async t => {
       assert.doesNotMatch(time, /Horas extras totais/);
       assert.match(time, /Ver histórico de standby/);
       assert.doesNotMatch(render(story.ProjectTimeDetail, { data: detail }), /Ver histórico de standby/);
+      // Simulação de término (feita no card Prazo): a linha do tempo troca a projeção pela data simulada.
+      const simulated = render(story.ProjectTimeDetail, { data: detail, simulation: {
+        date: '2026-10-10', paceEnd: detail.footer.projectedEndByPace, remainingDays: 20, totalDays: 39, requiredPctPerWeek: 2.5, currentPctPerWeek: 3
+      } });
+      assert.match(simulated, /Término simulado<\/span><strong>10\/10\/2026/);
+      assert.match(simulated, /Simulação: 10 dias após a data prevista\. Pelo ritmo, a projeção seria 28\/09\/2026\./);
+      assert.match(simulated, /precisa de 2,5 p\.p\.\/semana \(atual: 3 p\.p\.\/semana\)/);
+      assert.doesNotMatch(time, /Término simulado/);
       const rental = render(story.ProjectTimeDetail, { data: { ...detail, rentalTracking: {
         startDate: '2026-09-01', endDate: '2026-09-30', plannedDays: 30, elapsedDays: 9, remainingDays: 21, status: 'ACTIVE'
       } } });
@@ -455,6 +463,13 @@ test('detalhe: estados e fronteira DS incluem cronograma e preservam diálogos d
   assert.match(main, /if \(!canManageManualCosts \|\| isGroup \|\| createManualCostMutation.isPending\) return/);
   assert.match(main, /if \(!canManageProjectNotes \|\| !activeNoteProjectId \|\| !content \|\| createProjectNoteMutation.isPending\) return/);
   assert.doesNotMatch(main, /mini-btn|page-card|className="badge|<input\b|<textarea\b/);
+  // Propostas e PDFs: botão no card do cabeçalho, fora da cópia de apresentação.
+  assert.match(main, /\{!data\.presentation \? <div className="acp-detail-header-actions">\s*<ProjectProposalsButton/);
+  const proposals = source('ProjectProposalsDialog.tsx');
+  assert.match(proposals, /appearance="design-system"/);
+  assert.match(proposals, /downloadCommercialAppDocument/);
+  assert.match(proposals, /downloadProjectProposalDocument/);
+  assert.match(proposals, /rel="noopener noreferrer"/);
   for (const dialog of ['ProjectRomaneiosDialog.tsx', 'ProjectStandbyHistoryDialog.tsx']) {
     assert.match(source(dialog), /appearance="design-system"/);
   }

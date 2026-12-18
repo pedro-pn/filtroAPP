@@ -43,6 +43,13 @@ import { getProjectInvoices } from './project-invoices.js';
 import { progressReadOptions } from './progress-projection.js';
 import { addCalendarDays, projectProgressCalendar, projectProgressProjection } from './project-progress-projection.js';
 import { projectAccessCacheKey } from '../projects/access-scope.js';
+
+/** O projeto guarda o slug do segmento (ex.: geracao_energia); o cabeçalho mostra o nome cadastrado. */
+async function clientSegmentLabel(slug) {
+  if (!slug) return null;
+  const row = await prisma.clientSegment.findUnique({ where: { slug }, select: { label: true } }).catch(() => null);
+  return row?.label ?? slug;
+}
 export { buildProjectCalendarPeriod } from './project-progress-projection.js';
 
 function toNum(value) {
@@ -675,7 +682,12 @@ export async function getProjectDetail(projectId, {
   // --- Prazos / dias ---
   const calendar = projectProgressCalendar(row, division, lastRdoDate);
   const { plannedDays, referenceDate: projectReferenceDate, startDate: activeStartDate, elapsed: elapsedCorridos, expectedEndDate } = calendar;
-  const plannedWorkedDays = division ? division.plannedDays : toNum(row.workedDays) ?? plannedDays;
+  const proposalWorkedDays = division ? null : toNum(row.workedDays);
+  const plannedWorkedDays = division ? division.plannedDays : proposalWorkedDays ?? plannedDays;
+  // De onde vêm os dias de trabalho previstos: a proposta (Access `n_dias_trabalhados`), o cronograma da
+  // divisão ou, sem nenhum dos dois, os dias corridos repetidos (o Precifica não envia total por projeto).
+  const plannedWorkedDaysSource = plannedWorkedDays == null ? null
+    : division ? 'DIVISION' : proposalWorkedDays != null ? 'PROPOSAL' : 'CALENDAR_DAYS';
 
   // --- Equipamentos em obra, no mesmo período usado pelo avanço ---
   const equipmentEndDate = projectReferenceDate;
@@ -699,7 +711,8 @@ export async function getProjectDetail(projectId, {
   const diasTrabalhados = {
     worked: workedDays,
     planned: plannedWorkedDays,
-    pct: plannedWorkedDays ? Math.round((workedDays / plannedWorkedDays) * 100) : null
+    pct: plannedWorkedDays ? Math.round((workedDays / plannedWorkedDays) * 100) : null,
+    plannedSource: plannedWorkedDaysSource
   };
   const hours = hoursByProject.get(projectId);
   const plannedNormalHours = hours?.normalHours ?? [];
@@ -736,6 +749,7 @@ export async function getProjectDetail(projectId, {
   })];
   const divisionInvoices = division ? (await getProjectInvoices(projectId))?.invoices
     .filter(invoice => dateInDivision(invoice.issuedAt, division)) ?? [] : null;
+  const segment = await clientSegmentLabel(project?.clientSegment);
 
   return {
     rentalTracking: rentalTracking(project),
@@ -746,7 +760,7 @@ export async function getProjectDetail(projectId, {
       clientCnpj: row.clientCnpj ?? null,
       proposalCode: row.proposalCode,
       lastRdoDate,
-      segment: project?.clientSegment ?? null
+      segment
     },
     alerts: project?.serviceCategory === 'RENTAL' ? alerts.filter(alert => alert.code === 'CUSTO') : alerts,
     diasCorridos,

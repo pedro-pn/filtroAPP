@@ -1139,6 +1139,12 @@ export interface ProjectDetail {
     worked: number;
     planned: number | null;
     pct: number | null;
+    /**
+     * Origem dos dias de trabalho previstos. PROPOSAL: proposta do Access (`n_dias_trabalhados`);
+     * DIVISION: cronograma da divisão; CALENDAR_DAYS: sem previsão própria, repete os dias corridos
+     * (o Precifica não envia o total por projeto); MIXED: grupo com fontes diferentes.
+     */
+    plannedSource?: 'PROPOSAL' | 'DIVISION' | 'CALENDAR_DAYS' | 'MIXED' | null;
   };
   consumo: {
     gasto: number;
@@ -1414,6 +1420,49 @@ export async function removeCommercialAppAdditional(projectId: string, proposalC
 export async function downloadCommercialAppDocument(projectId: string, proposalId: string, documentId: string) {
   const { data } = await apiClient.get<Blob>(`/acompanhamento/comercial/projetos/${projectId}/comercialapp/documentos`,
     { params: { proposalId, documentId }, responseType: 'blob' });
+  return data;
+}
+
+/** Propostas do projeto e os PDFs que o FiltroAPP já tem (ComercialAPP/Precifica, PrismaCRM, anexos e Access). */
+export interface ProjectProposalsResponse {
+  projectId: string;
+  proposalCode: string | null;
+  commercialApp: Array<{
+    externalId: string;
+    proposalCode: string;
+    revisionNumber: number;
+    kind: 'MAIN' | 'ADDITIONAL';
+    parentProposalCode: string | null;
+    title: string;
+    salePrice: number | null;
+    selected: boolean;
+    approvedAt: string | null;
+    receivedAt: string;
+    documents: Array<{ id: string; kind: 'COMMERCIAL' | 'TECHNICAL' | 'OTHER'; fileName: string; available: boolean }>;
+  }>;
+  documents: Array<{
+    documentId: string;
+    versionId: string;
+    type: 'COMMERCIAL' | 'TECHNICAL';
+    title: string;
+    source: 'MANUAL' | 'CRM' | 'SYSTEM';
+    fileName: string | null;
+    versionLabel: string | null;
+    createdAt: string;
+    file: { mimeType: string | null } | null;
+    externalUrl: string | null;
+  }>;
+  access: Array<{ proposalCode: string; revisionNumber: number; kind: 'MAIN' | 'ADDITIONAL'; salePrice: number | null; proposalDate: string | null }>;
+}
+
+export async function getProjectProposals(projectId: string) {
+  return (await apiClient.get<ProjectProposalsResponse>(`/acompanhamento/comercial/projetos/${projectId}/propostas`)).data;
+}
+
+export async function downloadProjectProposalDocument(projectId: string, documentId: string, versionId: string) {
+  const { data } = await apiClient.get<Blob>(
+    `/acompanhamento/comercial/projetos/${projectId}/propostas/documentos/${documentId}/versoes/${versionId}/arquivo`,
+    { responseType: 'blob' });
   return data;
 }
 

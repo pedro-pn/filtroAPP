@@ -112,6 +112,69 @@ test('resumo de reunião: selos, nota ponderada, leitura e pontos de atenção',
       assert.doesNotMatch(render({ meeting: noBudget, details: {} }), /NaN|Infinity/);
     });
 
+    await t.test('simulação de término recalcula prazo, ritmo e custo a partir da data escolhida', () => {
+      const simulation = model.simulateProjectEnd(onTrack, '2026-12-31', '2026-12-17');
+      assert.deepEqual(simulation, { date: '2026-12-31', paceEnd: '2026-11-12T12:00:00Z', remainingDays: 14, totalDays: 54,
+        requiredPctPerWeek: 16.3, currentPctPerWeek: 11.8, plannedWorkedDays: 18 });
+      // Gasto atual (105.000) + gasto médio por dia corrido (105.000 ÷ 40) × 14 dias até a data simulada.
+      const cost = model.meetingCost(onTrack, simulation);
+      assert.equal(Math.round(cost.projection.amount), 141750);
+      // Pouco avanço não multiplica o custo: terminar em poucos dias soma só esses dias.
+      const lowProgress = { ...onTrack, avancoPct: 25 };
+      assert.equal(Math.round(model.meetingCost(lowProgress, model.simulateProjectEnd(lowProgress, '2026-12-24', '2026-12-17')).projection.amount), 123375);
+      assert.equal(model.meetingCost(onTrack, model.simulateProjectEnd(onTrack, '2026-12-01', '2026-12-17')).projection.amount, 105000);
+      assert.equal(cost.projection.simulated, true);
+      assert.equal(cost.projection.showInCard, true);
+      const time = model.meetingTime(onTrack, simulation);
+      assert.equal(time.projectedEnd, '2026-12-31');
+      assert.deepEqual(time.status, { tone: 'danger', label: 'Simulação após o término' });
+
+      const meeting = model.projectMeeting(onTrack, onTrack.avancoPct, '2027-03-01');
+      assert.equal(meeting.time.simulation.date, '2027-03-01');
+      assert.ok(meeting.health.contributors.some(item => item.key === 'time'));
+      assert.match(meeting.readout[0], /^Com término em 01\/03\/2027, o projeto fecha cerca de 4 meses depois do previsto\.$/);
+      assert.ok(meeting.attention.some(item => item.label.startsWith('Término simulado')));
+      const html = render({ meeting, details: {}, endSimulation: { onSimulate() {}, startDate: onTrack.footer.startDate } });
+      assert.match(html, /data-acp-end-simulation-banner/);
+      assert.match(html, /simulado <strong>01\/03\/2027<\/strong>/);
+      assert.match(html, /Com término simulado: <strong>/);
+      assert.match(html, /Encerrar simulação/);
+      // Ícone discreto ao lado da data, fora do botão que abre o detalhe do card.
+      assert.match(html, /simulado <strong>01\/03\/2027<\/strong><button[^>]*aria-label="Alterar término simulado"/);
+      assert.doesNotMatch(html, /<button[^>]*acp-meeting-kpi__toggle[^>]*>(?:(?!<\/button>).)*<button/);
+      assert.doesNotMatch(render({ meeting, details: {} }), /data-acp-end-simulation-open/);
+      const plain = model.projectMeeting(onTrack, onTrack.avancoPct, null);
+      assert.match(render({ meeting: plain, details: {}, endSimulation: { onSimulate() {}, startDate: null } }),
+        /projeção <strong>12\/11\/2026<\/strong><button[^>]*aria-label="Simular data de término"/);
+      assert.equal(plain.time.simulation, null);
+      assert.doesNotMatch(render({ meeting: plain, details: {} }), /Simulação/);
+      const rental = model.projectMeeting({ ...onTrack, rentalTracking: {
+        startDate: '2026-09-01', endDate: '2026-09-30', plannedDays: 30, elapsedDays: 28, remainingDays: 2, status: 'ACTIVE'
+      } }, onTrack.avancoPct, '2027-03-01');
+      assert.equal(rental.time.simulation, undefined);
+    });
+
+    await t.test('dias úteis previstos: só da proposta ou da divisão, e proporcionais na simulação', () => {
+      const withSource = plannedSource => ({ ...onTrack, diasTrabalhados: { worked: 30, planned: plannedSource === 'CALENDAR_DAYS' ? 61 : 44, pct: 68, plannedSource } });
+      assert.deepEqual(model.plannedWorkedDays(withSource('PROPOSAL')), { worked: 30, planned: 44, fromPlan: true, partial: false });
+      // Sem dias úteis na proposta (Precifica), os dias corridos repetidos não viram previsão.
+      assert.deepEqual(model.plannedWorkedDays(withSource('CALENDAR_DAYS')), { worked: 30, planned: null, fromPlan: false, partial: false });
+      assert.equal(model.plannedWorkedDays(withSource('MIXED')).partial, true);
+      // Respostas sem origem: valor igual aos dias corridos é tratado como repetição.
+      assert.equal(model.plannedWorkedDays({ ...onTrack, diasTrabalhados: { worked: 30, planned: 61, pct: 49 } }).planned, null);
+      assert.equal(model.plannedWorkedDays({ ...onTrack, diasTrabalhados: { worked: 30, planned: 44, pct: 68 } }).planned, 44);
+
+      const proposal = withSource('PROPOSAL');
+      const html = render({ meeting: model.projectMeeting(proposal, proposal.avancoPct), details: {} });
+      assert.match(html, /Dias úteis <strong>30<\/strong> de <strong>44<\/strong> previstos/);
+      const calendar = withSource('CALENDAR_DAYS');
+      assert.match(render({ meeting: model.projectMeeting(calendar, calendar.avancoPct), details: {} }), /previsão não informada na proposta/);
+      // 44 úteis em 61 corridos; simulação com 54 dias corridos no total → 39 úteis.
+      const simulation = model.simulateProjectEnd(proposal, '2026-12-31', '2026-12-17');
+      assert.equal(simulation.plannedWorkedDays, 39);
+      assert.equal(model.simulateProjectEnd(calendar, '2026-12-31', '2026-12-17').plannedWorkedDays, null);
+    });
+
     await t.test('prazos longos ficam legíveis', () => {
       assert.equal(model.durationLabel(1), '1 dia');
       assert.equal(model.durationLabel(59), '59 dias');
