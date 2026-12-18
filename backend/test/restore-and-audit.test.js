@@ -562,3 +562,152 @@ test('client report review keeps audit evidence when client account is deleted',
   assert.match(migration, /ALTER COLUMN "clientUserId" DROP NOT NULL/);
   assert.match(migration, /ON DELETE SET NULL ON UPDATE CASCADE/);
 });
+
+// Backup e ensaio com Docker de mentira. O backup-prod.sh põe /usr/bin antes do PATH herdado, então
+// um `docker` falso no PATH perderia para o real: a função vem pelo BASH_ENV, que vence o PATH.
+function backupFixture() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'backup-segredos-'));
+  const project = path.join(root, 'filtroAPP');
+  const backupRoot = path.join(root, 'backups');
+  const passphrase = path.join(root, 'segredos.senha');
+  const fakeDocker = path.join(root, 'fake-docker.sh');
+  fs.mkdirSync(path.join(project, 'backend'), { recursive: true });
+  fs.mkdirSync(path.join(project, 'deploy', 'logs'), { recursive: true });
+  fs.writeFileSync(path.join(project, 'backend', '.env.production'), 'SEGREDO_FICTICIO=valor-ficticio-de-teste\n');
+  fs.writeFileSync(path.join(project, 'deploy', 'logs', '.env'), 'GCLOUD_FICTICIO=outro-valor-ficticio\n');
+  fs.writeFileSync(passphrase, 'senha-ficticia-do-teste\n', { mode: 0o600 });
+  fs.writeFileSync(fakeDocker, `docker() {
+  case "$*" in
+    *" pg_dump "*) printf 'SELECT 1;\\n' ;;
+    *" -At "*) cat > /dev/null; printf '3|2|4|5|6|2026-12-17|1|9 MB\\n' ;;
+    *" psql "*) cat > /dev/null ;;
+  esac
+  return 0
+}
+`);
+  const baseEnv = {
+    ...process.env,
+    BASH_ENV: fakeDocker,
+    TELEGRAM_TOKEN: '',
+    TELEGRAM_CHAT_ID: ''
+  };
+  return {
+    root,
+    project,
+    backupRoot,
+    passphrase,
+    backup(env = {}) {
+      return spawnSync('bash', [new URL('../../deploy/backup-prod.sh', import.meta.url).pathname], {
+        cwd: root,
+        env: {
+          ...baseEnv,
+          PROJECT_DIR: project,
+          BACKUP_ROOT: backupRoot,
+          INCLUDE_REPORTS: 'false',
+          INCLUDE_CERTS: 'false',
+          INCLUDE_PROXY: 'false',
+          B2_URI: '',
+          SECRETS_PASSPHRASE_FILE: passphrase,
+          ...env
+        },
+        encoding: 'utf8'
+      });
+    },
+    drill(source, env = {}) {
+      const statusFile = path.join(root, 'restore-latest.json');
+      const result = spawnSync('bash', [new URL('../../deploy/restore-drill.sh', import.meta.url).pathname], {
+        cwd: root,
+        env: {
+          ...baseEnv,
+          RESTORE_DRILL_SOURCE: source,
+          RESTORE_DRILL_WORK_ROOT: path.join(root, 'drill'),
+          RESTORE_STATUS_FILE: statusFile,
+          SECRETS_PASSPHRASE_FILE: passphrase,
+          ...env
+        },
+        encoding: 'utf8'
+      });
+      return { result, status: JSON.parse(fs.readFileSync(statusFile, 'utf8')) };
+    },
+    latest() {
+      return fs.realpathSync(path.join(backupRoot, 'latest'));
+    },
+    backupStatus() {
+      return JSON.parse(fs.readFileSync(path.join(backupRoot, 'status', 'backup-latest.json'), 'utf8'));
+    },
+    cleanup() {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  };
+}
+
+function decryptSecrets(file, passphrase, tarArgs) {
+  return spawnSync('bash', ['-c',
+    'openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass "file:$1" < "$2" | tar -zf - "${@:3}"',
+    'decrypt', passphrase, file, ...tarArgs], { encoding: 'utf8' });
+}
+
+test('backup cifra os .env com a senha em arquivo e o ensaio confere que abrem', t => {
+  const fx = backupFixture();
+  t.after(() => fx.cleanup());
+
+  const backup = fx.backup();
+  assert.equal(backup.status, 0, backup.stderr);
+  const runDir = fx.latest();
+  const encrypted = path.join(runDir, 'segredos.tar.gz.enc');
+  assert.ok(fs.existsSync(encrypted), 'segredos.tar.gz.enc deve estar no backup');
+  assert.ok(!fs.readFileSync(encrypted).includes('valor-ficticio-de-teste'), 'o .env não pode ir em claro');
+  assert.match(fs.readFileSync(path.join(runDir, 'SHA256SUMS'), 'utf8'), /\s\.\/segredos\.tar\.gz\.enc$/m);
+  assert.equal(fx.backupStatus().secretsIncluded, true);
+
+  const listing = decryptSecrets(encrypted, fx.passphrase, ['-t']);
+  assert.equal(listing.status, 0, listing.stderr);
+  assert.deepEqual(listing.stdout.trim().split('\n').sort(), ['backend/.env.production', 'deploy/logs/.env']);
+  const content = decryptSecrets(encrypted, fx.passphrase, ['-xO', 'backend/.env.production']);
+  assert.equal(content.stdout, 'SEGREDO_FICTICIO=valor-ficticio-de-teste\n');
+
+  const { result, status } = fx.drill(runDir);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.equal(status.status, 'SUCCESS');
+  assert.equal(status.sanity.secrets, 'conferidos');
+
+  const wrongPassphrase = path.join(fx.root, 'outra.senha');
+  fs.writeFileSync(wrongPassphrase, 'senha-errada\n');
+  const wrong = fx.drill(runDir, { SECRETS_PASSPHRASE_FILE: wrongPassphrase });
+  assert.notEqual(wrong.result.status, 0);
+  assert.equal(wrong.status.status, 'FAILURE');
+});
+
+test('sem o arquivo de senha, o backup segue sem os segredos e o status registra', t => {
+  const fx = backupFixture();
+  t.after(() => fx.cleanup());
+
+  const backup = fx.backup({ SECRETS_PASSPHRASE_FILE: path.join(fx.root, 'nao-existe.senha') });
+  assert.equal(backup.status, 0, backup.stderr);
+  assert.match(backup.stderr, /segredos NÃO incluídos/);
+  const runDir = fx.latest();
+  assert.ok(!fs.existsSync(path.join(runDir, 'segredos.tar.gz.enc')));
+  assert.equal(fx.backupStatus().status, 'SUCCESS');
+  assert.equal(fx.backupStatus().secretsIncluded, false);
+
+  const { result, status } = fx.drill(runDir);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.equal(status.sanity.secrets, 'ausentes');
+});
+
+test('com a senha e sem o .env.production, o backup falha em vez de seguir sem ele', t => {
+  const fx = backupFixture();
+  t.after(() => fx.cleanup());
+  fs.rmSync(path.join(fx.project, 'backend', '.env.production'));
+
+  const backup = fx.backup();
+  assert.notEqual(backup.status, 0);
+  assert.match(backup.stderr, /backend\/\.env\.production não encontrado/);
+  assert.equal(fx.backupStatus().status, 'FAILURE');
+});
+
+test('dump antes do deploy não leva os segredos', () => {
+  const script = fs.readFileSync(new URL('../../deploy/deploy-prod.sh', import.meta.url), 'utf8');
+  const call = script.slice(script.indexOf('pre_deploy_backup() {'), script.indexOf('"$BACKUP_CMD"'));
+  assert.match(call, /INCLUDE_SECRETS=false/);
+});

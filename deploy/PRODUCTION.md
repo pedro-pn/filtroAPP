@@ -165,6 +165,10 @@ docker compose --env-file backend/.env.production -f docker-compose.prod.yml exe
 ```
 
 1. Preencher `backend/.env.production` com segredos e URLs reais
+   - Num servidor novo que substitui o atual, ele vem pronto do backup
+     (`segredos.tar.gz.enc`). Instale antes a senha dos segredos em
+     `/root/.config/filtroapp-backup/segredos.senha` (root, modo `600`) e siga
+     [BACKUP.md › Mudança de servidor](BACKUP.md#mudança-de-servidor-ou-vps-reinstalada).
    - Definir `TRUST_PROXY=uniquelocal` para a stack Docker com Nginx, ou CIDRs explícitos da rede/proxy confiável.
    - Definir `SURVEY_TOKEN_SECRET` com um segredo longo e estável para tokens de pesquisa.
    - Definir `SIGNATURE_TOKEN_SECRET` com um segredo longo e estável para os links de assinatura de RDO.
@@ -1030,8 +1034,11 @@ Configuração conferida em **25/11/2026**, com o servidor em `Etc/UTC`:
 As três rotinas de backup executam `/usr/local/sbin/filtroapp-backup-run`, que
 carrega `/root/.config/filtroapp-backup/env` e chama `deploy/backup-prod.sh`.
 Cada execução completa inclui dump PostgreSQL, relatórios, certificados, o
-volume de dados do Caddy e checksums. Os arquivos de ambiente e o Caddyfile
-precisam ser recuperados separadamente do cofre/configuração da infraestrutura.
+volume de dados do Caddy, os `.env` cifrados (`segredos.tar.gz.enc`) e checksums.
+A senha que abre os segredos fica em `/root/.config/filtroapp-backup/segredos.senha`
+e no cofre; numa mudança de servidor, ela é instalada antes de tudo (veja
+[BACKUP.md › Senha dos segredos](BACKUP.md#senha-dos-segredos-onde-fica)). O Caddyfile e
+os arquivos de `/root/.config/filtroapp-backup/` continuam fora do backup.
 Toda execução grava `status/backup-latest.json`; diário e mensal gravam também
 `status/offsite-latest.json`, que o painel usa para o cartão "Cópia externa (B2)".
 

@@ -31,9 +31,10 @@ diária e mensal. O ensaio usa a CLI `/root/.local/bin/b2` e o arquivo
 ### Conteúdo e retenção efetivos
 
 Cada backup completo gera `postgres.sql.gz`, `relatorios.tar.gz`,
-`certs.tar.gz`, `proxy.tar.gz` e `SHA256SUMS`. Os arquivos correspondem ao dump do
-PostgreSQL e aos volumes `filtrovali_relatorios`, `filtrovali_certs` e
-`infra_proxy_data` (Caddy). Os volumes permanecem montados somente para leitura
+`certs.tar.gz`, `proxy.tar.gz`, `segredos.tar.gz.enc` (só com a senha configurada; veja
+[Segredos cifrados](#segredos-cifrados-segredostargzenc)) e `SHA256SUMS`. Os arquivos
+correspondem ao dump do PostgreSQL e aos volumes `filtrovali_relatorios`,
+`filtrovali_certs` e `infra_proxy_data` (Caddy). Os volumes permanecem montados somente para leitura
 durante o arquivamento. `latest` aponta para o último diretório que chegou à
 etapa de checksum; o link sozinho não comprova upload para o B2.
 
@@ -57,7 +58,9 @@ Não se trata de retenção diária de 60 dias ou mensal de 365 dias. O prefixo
 mensal está configurado como `monthly`, sem barra final. Esta verificação não
 altera o cron nem as regras do bucket.
 
-`backend/.env.production`, os arquivos protegidos em `/root/.config` e o
+`backend/.env.production` e os outros `.env` do checkout vão **cifrados** em
+`segredos.tar.gz.enc`, no mesmo esquema do Omni. Os arquivos protegidos em
+`/root/.config` (chave do B2, Telegram e a própria senha dos segredos) e o
 Caddyfile do infra-proxy **não são copiados pelo script**: precisam ser
 recuperáveis separadamente do cofre/configuração da infraestrutura. O volume
 `filtrovali_pgdata` é persistência local; o backup do banco é o dump lógico.
@@ -96,6 +99,8 @@ O arquivo `deploy/backup-prod.sh` faz:
 - compactação do volume `filtrovali_relatorios`
 - compactação do volume `filtrovali_certs`
 - compactação do volume `infra_proxy_data` (Caddy), se existir
+- `.env` da produção cifrados com AES-256 (`segredos.tar.gz.enc`), se existir o arquivo
+  de senha
 - checksum SHA256
 - envio opcional para Backblaze B2
 - limpeza dos backups locais antigos (por quantidade com `LOCAL_BACKUP_KEEP`, ou
@@ -139,6 +144,10 @@ Por padrão ele usa:
 - `LOCAL_BACKUP_KEEP` vazio, sem retenção local por quantidade
 - `BACKUP_NICE_LEVEL=19`, reduzindo a prioridade da compressão local
 - `BACKUP_DOCKER_CPUS=0.5`, limitando CPU dos arquivos tar executados em containers auxiliares
+- `INCLUDE_SECRETS=true`, com a senha em
+  `SECRETS_PASSPHRASE_FILE=/root/.config/filtroapp-backup/segredos.senha`
+- `SECRETS_ENV_FILE=backend/.env.production` (obrigatório quando há senha) e
+  `SECRETS_EXTRA_FILES="backend/.env.staging .env deploy/logs/.env"` (entram os que existirem)
 - mantém localmente o backup mais recente em `latest`
 
 ## Variáveis opcionais
@@ -189,6 +198,7 @@ Ao final de cada backup, ou quando ocorre falha, o script atualiza um JSON em
   "includeReports": true,
   "includeCerts": true,
   "includeProxy": true,
+  "secretsIncluded": true,
   "b2Configured": true,
   "uploadSucceeded": true,
   "exitCode": 0,
@@ -243,6 +253,102 @@ OPERATIONS_OFFSITE_BACKUP_STATUS_FILE=/ops-status/offsite-latest.json
 OPERATIONS_OFFSITE_BACKUP_MAX_AGE_HOURS=26
 OPERATIONS_REQUIRE_OFFSITE_BACKUP_STATUS=true
 ```
+
+## Segredos cifrados (`segredos.tar.gz.enc`)
+
+Mesmo esquema do Omni (`docs/producao/backup.md` dele). Sem o `.env` da produção, um servidor
+novo não sobe: perdem-se as chaves de assinatura dos links, a chave HMAC dos tokens de API, as
+credenciais do Omie, ZapSign, OpenAI e e-mail. Por isso eles vão no backup, cifrados:
+
+```bash
+tar -czf - backend/.env.production [extras] \
+  | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass file:/root/.config/filtroapp-backup/segredos.senha
+```
+
+- **O que entra:** `backend/.env.production` (obrigatório: com a senha e sem ele, o backup
+  falha) e, se existirem, `backend/.env.staging`, `.env` da raiz e `deploy/logs/.env` (Grafana).
+  Caminhos relativos ao checkout, como no servidor.
+- **O que não entra:** `/root/.config/filtroapp-backup/` (chave do B2, Telegram, a senha). Quem
+  tem o backup e a senha não ganha também a chave do bucket.
+- **Sem o arquivo de senha:** o backup segue sem os segredos, avisa no log
+  (`segredos NÃO incluídos`) e grava `"secretsIncluded": false` no `backup-latest.json`.
+- **Dump antes do deploy:** não leva os segredos (`INCLUDE_SECRETS=false` no `deploy-prod.sh`).
+
+### Senha dos segredos: onde fica
+
+| | filtroAPP |
+|---|---|
+| Arquivo | `/root/.config/filtroapp-backup/segredos.senha` |
+| Dono e permissão | `root:root`, modo `600`; a pasta `/root/.config/filtroapp-backup`, modo `700` |
+| Quem lê | `deploy/backup-prod.sh` (cron de `root`, pelo `filtroapp-backup-run`) e `deploy/restore-drill.sh` |
+| Outro caminho | variável `SECRETS_PASSPHRASE_FILE` no cron (backup e ensaio) |
+| Cópia fora da VPS | cofre de senhas da empresa, entrada **`filtroAPP — senha dos segredos do backup`** |
+
+O arquivo tem uma linha só: a senha. Cada app da VPS tem a sua senha e o seu arquivo, no usuário
+que roda o backup dele: Omni em `docs/producao/backup.md` e Precifica em `deploy/BACKUP.md`, cada
+um no próprio repositório. Não reaproveite a senha de um app no outro.
+
+### Configurar pela primeira vez (como root)
+
+```bash
+install -d -m 700 /root/.config/filtroapp-backup
+(umask 077 && openssl rand -base64 48 > /root/.config/filtroapp-backup/segredos.senha)
+cat /root/.config/filtroapp-backup/segredos.senha   # copie para o cofre, na entrada acima, e limpe a tela
+```
+
+**Sem a cópia no cofre, perder a VPS é perder a senha**, e os segredos do backup não abrem mais.
+Se a senha for trocada, os backups antigos continuam abrindo só com a antiga: guarde as duas no
+cofre até o último backup antigo expirar no B2 (uns 2 meses, pela regra do `monthly`).
+
+### Mudança de servidor (ou VPS reinstalada)
+
+A senha **não** está no backup: ela vem do cofre e precisa ser instalada no servidor novo
+**antes** de abrir os segredos e antes de religar o cron. Como root:
+
+```bash
+install -d -m 700 /root/.config/filtroapp-backup
+(umask 077 && read -rsp 'Senha dos segredos (cofre): ' senha && echo \
+  && printf '%s\n' "$senha" > /root/.config/filtroapp-backup/segredos.senha)
+ls -l /root/.config/filtroapp-backup/segredos.senha   # -rw------- root root
+```
+
+Depois, [abra os segredos](#abrir-os-segredos) do backup baixado do B2. O mesmo diretório guarda
+outros arquivos que não estão no backup e vêm do cofre ou desta documentação:
+
+| No servidor novo | Conteúdo | De onde vem |
+|---|---|---|
+| `/root/.config/filtroapp-backup/segredos.senha` | senha dos segredos | cofre |
+| `/root/.config/filtroapp-backup/b2.env` | `B2_APPLICATION_KEY_ID` e `B2_APPLICATION_KEY` | cofre ([Backblaze B2](#backblaze-b2)) |
+| `/root/.config/filtroapp-backup/env` | `POSTGRES_PASSWORD`, `TELEGRAM_TOKEN`, `TELEGRAM_CHAT_ID` | `POSTGRES_PASSWORD` do `backend/.env.production`; Telegram, cofre |
+| `/usr/local/sbin/filtroapp-backup-run` (modo `700`) | exporta o `env` acima e chama `deploy/backup-prod.sh` | [Configuração verificada](#configuração-verificada-em-produção-em-25112026) |
+| crontab de `root` | backup local, diário, mensal e ensaio | [Agendamento no cron](#agendamento-no-cron) |
+
+### Conferir a senha
+
+Depois de criar ou instalar a senha, confira com um backup local, sem B2, e com o ensaio sobre ele:
+
+```bash
+cd /root/apps/filtroAPP
+LOCAL_BACKUP_KEEP=2 /usr/local/sbin/filtroapp-backup-run
+grep secretsIncluded /root/backups/filtrovali/status/backup-latest.json      # true
+RESTORE_DRILL_SOURCE=/root/backups/filtrovali/latest bash deploy/restore-drill.sh
+grep '"secrets"' /root/backups/filtrovali/status/restore-latest.json          # "conferidos"
+```
+
+### Abrir os segredos
+
+Em um servidor novo, depois de [instalar a senha](#mudança-de-servidor-ou-vps-reinstalada), baixar
+o backup do B2 e conferir o `SHA256SUMS`:
+
+```bash
+cd /root/apps/filtroAPP
+openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass file:/root/.config/filtroapp-backup/segredos.senha \
+  < /root/restore/<timestamp>/segredos.tar.gz.enc | tar -xzf -
+chmod 600 backend/.env.production
+```
+
+Para só listar o conteúdo, sem gravar: troque `tar -xzf -` por `tar -tzf -`. Senha errada
+termina em `bad decrypt`.
 
 ## Backblaze B2
 
@@ -484,13 +590,16 @@ Backup que nunca foi restaurado não é backup comprovado. O ensaio:
 
 1. pega o backup mais recente de `b2://filtrovali-backups/daily` (ou
    `RESTORE_DRILL_B2_URI`, ou uma pasta local em `RESTORE_DRILL_SOURCE`);
-2. confere `SHA256SUMS`, a integridade do `postgres.sql.gz` e a leitura do
-   `relatorios.tar.gz`;
+2. confere `SHA256SUMS`, a integridade do `postgres.sql.gz`, a leitura do
+   `relatorios.tar.gz` e, se houver `segredos.tar.gz.enc` e a senha em
+   `SECRETS_PASSPHRASE_FILE`, que os segredos abrem e trazem o `.env.production` (só lista,
+   não grava nada; senha errada reprova o ensaio);
 3. restaura o dump com `ON_ERROR_STOP` num container `postgres:16-alpine`
    descartável, **sem rede** e apagado no fim (nunca no banco de produção);
 4. confere migrations aplicadas, usuários, projetos, relatórios (todos maiores que
    zero) e a idade do último relatório (`RESTORE_DRILL_MAX_DATA_AGE_HOURS`, padrão 96);
-   a contagem de colaboradores e o tamanho do banco só são registrados;
+   a contagem de colaboradores, o tamanho do banco e `secrets` (`conferidos`, `ausentes`
+   ou `sem senha para conferir`) só são registrados;
 5. grava `restore-latest.json` (`kind: restore-drill`, duração, contagens), lido
    pelo painel de Operações.
 
@@ -501,8 +610,9 @@ cd ~/apps/filtroAPP
 B2_BIN=/root/.local/bin/b2 B2_ENV_FILE=/root/.config/filtroapp-backup/b2.env bash deploy/restore-drill.sh
 ```
 
-Passe sempre `B2_ENV_FILE`: o padrão do script ainda é o caminho antigo
-`/root/.config/newrdo-backup/b2.env`, que não existe nessa VPS. Outras variáveis:
+O padrão de `B2_ENV_FILE` é `/root/.config/filtroapp-backup/b2.env` (antes era o caminho
+antigo `/root/.config/newrdo-backup/b2.env`, que não existe nessa VPS); o de
+`SECRETS_PASSPHRASE_FILE`, `/root/.config/filtroapp-backup/segredos.senha`. Outras variáveis:
 `RESTORE_DRILL_B2_URI` (ex.: `b2://filtrovali-backups/monthly`), `RESTORE_DRILL_SOURCE`
 (pasta local, sem B2), `RESTORE_DRILL_WORK_ROOT` (padrão
 `/root/backups/filtrovali/restore-drill`, onde o dump é baixado e apagado no fim),
