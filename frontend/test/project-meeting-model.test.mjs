@@ -115,7 +115,7 @@ test('resumo de reunião: selos, nota ponderada, leitura e pontos de atenção',
     await t.test('simulação de término recalcula prazo, ritmo e custo a partir da data escolhida', () => {
       const simulation = model.simulateProjectEnd(onTrack, '2026-12-31', '2026-12-17');
       assert.deepEqual(simulation, { date: '2026-12-31', paceEnd: '2026-11-12T12:00:00Z', remainingDays: 14, totalDays: 54,
-        requiredPctPerWeek: 16.3, currentPctPerWeek: 11.8 });
+        requiredPctPerWeek: 16.3, currentPctPerWeek: 11.8, plannedWorkedDays: 18 });
       // Gasto atual (105.000) + gasto médio por dia corrido (105.000 ÷ 40) × 14 dias até a data simulada.
       const cost = model.meetingCost(onTrack, simulation);
       assert.equal(Math.round(cost.projection.amount), 141750);
@@ -152,6 +152,27 @@ test('resumo de reunião: selos, nota ponderada, leitura e pontos de atenção',
         startDate: '2026-09-01', endDate: '2026-09-30', plannedDays: 30, elapsedDays: 28, remainingDays: 2, status: 'ACTIVE'
       } }, onTrack.avancoPct, '2027-03-01');
       assert.equal(rental.time.simulation, undefined);
+    });
+
+    await t.test('dias úteis previstos: só da proposta ou da divisão, e proporcionais na simulação', () => {
+      const withSource = plannedSource => ({ ...onTrack, diasTrabalhados: { worked: 30, planned: plannedSource === 'CALENDAR_DAYS' ? 61 : 44, pct: 68, plannedSource } });
+      assert.deepEqual(model.plannedWorkedDays(withSource('PROPOSAL')), { worked: 30, planned: 44, fromPlan: true, partial: false });
+      // Sem dias úteis na proposta (Precifica), os dias corridos repetidos não viram previsão.
+      assert.deepEqual(model.plannedWorkedDays(withSource('CALENDAR_DAYS')), { worked: 30, planned: null, fromPlan: false, partial: false });
+      assert.equal(model.plannedWorkedDays(withSource('MIXED')).partial, true);
+      // Respostas sem origem: valor igual aos dias corridos é tratado como repetição.
+      assert.equal(model.plannedWorkedDays({ ...onTrack, diasTrabalhados: { worked: 30, planned: 61, pct: 49 } }).planned, null);
+      assert.equal(model.plannedWorkedDays({ ...onTrack, diasTrabalhados: { worked: 30, planned: 44, pct: 68 } }).planned, 44);
+
+      const proposal = withSource('PROPOSAL');
+      const html = render({ meeting: model.projectMeeting(proposal, proposal.avancoPct), details: {} });
+      assert.match(html, /Dias úteis <strong>30<\/strong> de <strong>44<\/strong> previstos/);
+      const calendar = withSource('CALENDAR_DAYS');
+      assert.match(render({ meeting: model.projectMeeting(calendar, calendar.avancoPct), details: {} }), /previsão não informada na proposta/);
+      // 44 úteis em 61 corridos; simulação com 54 dias corridos no total → 39 úteis.
+      const simulation = model.simulateProjectEnd(proposal, '2026-12-31', '2026-12-17');
+      assert.equal(simulation.plannedWorkedDays, 39);
+      assert.equal(model.simulateProjectEnd(calendar, '2026-12-31', '2026-12-17').plannedWorkedDays, null);
     });
 
     await t.test('prazos longos ficam legíveis', () => {

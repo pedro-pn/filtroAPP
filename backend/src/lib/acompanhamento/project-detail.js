@@ -682,7 +682,12 @@ export async function getProjectDetail(projectId, {
   // --- Prazos / dias ---
   const calendar = projectProgressCalendar(row, division, lastRdoDate);
   const { plannedDays, referenceDate: projectReferenceDate, startDate: activeStartDate, elapsed: elapsedCorridos, expectedEndDate } = calendar;
-  const plannedWorkedDays = division ? division.plannedDays : toNum(row.workedDays) ?? plannedDays;
+  const proposalWorkedDays = division ? null : toNum(row.workedDays);
+  const plannedWorkedDays = division ? division.plannedDays : proposalWorkedDays ?? plannedDays;
+  // De onde vêm os dias de trabalho previstos: a proposta (Access `n_dias_trabalhados`), o cronograma da
+  // divisão ou, sem nenhum dos dois, os dias corridos repetidos (o Precifica não envia total por projeto).
+  const plannedWorkedDaysSource = plannedWorkedDays == null ? null
+    : division ? 'DIVISION' : proposalWorkedDays != null ? 'PROPOSAL' : 'CALENDAR_DAYS';
 
   // --- Equipamentos em obra, no mesmo período usado pelo avanço ---
   const equipmentEndDate = projectReferenceDate;
@@ -706,7 +711,8 @@ export async function getProjectDetail(projectId, {
   const diasTrabalhados = {
     worked: workedDays,
     planned: plannedWorkedDays,
-    pct: plannedWorkedDays ? Math.round((workedDays / plannedWorkedDays) * 100) : null
+    pct: plannedWorkedDays ? Math.round((workedDays / plannedWorkedDays) * 100) : null,
+    plannedSource: plannedWorkedDaysSource
   };
   const hours = hoursByProject.get(projectId);
   const plannedNormalHours = hours?.normalHours ?? [];

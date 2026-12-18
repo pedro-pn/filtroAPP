@@ -8,7 +8,7 @@ import { CalendarClock, ClipboardList, Clock3, Coins, FileText, HardHat, Hourgla
 import { brl, DAY_META, fmtDate, fmtHM, fmtHours, toNum } from './projectDetailModel';
 import { ProposalContributionDetails } from './ProjectDetailVisuals';
 import { ProjectDetailSection } from './ProjectDetailSection';
-import { dateGapDays, durationLabel, type MeetingEndSimulation } from './projectMeetingModel';
+import { dateGapDays, durationLabel, plannedWorkedDays, type MeetingEndSimulation } from './projectMeetingModel';
 import './ProjectDetailStory.css';
 
 function pct(value: number | null) {
@@ -88,6 +88,7 @@ export function ProjectTimeDetail({ data, onOpenStandbyHistory, simulation = nul
       { label: 'Dias restantes', value: `${data.rentalTracking.remainingDays ?? '—'}`, sub: data.rentalTracking.remainingDays == null ? 'Informe início e fim no cadastro do projeto.' : 'Até o fim da locação', icon: Hourglass }
     ]} /></div>;
   const hours = data.workedHours;
+  const workedDays = plannedWorkedDays(data);
   const workedHoursPct = hours?.plannedTotalHours != null && hours.plannedTotalHours > 0
     ? hours.totalPct ?? Math.round((hours.totalWorkedHours / hours.plannedTotalHours) * 100)
     : null;
@@ -98,7 +99,11 @@ export function ProjectTimeDetail({ data, onOpenStandbyHistory, simulation = nul
   const overtimeWidth = Math.min(100 - normalWidth, Math.round(overtimeHours / hoursScale * 1000) / 10);
   const items: TimeItem[] = [
     { label: 'Dias corridos', value: `${data.diasCorridos.elapsed ?? '—'} / ${data.diasCorridos.planned ?? '—'}`, sub: `${pct(data.diasCorridos.pct)} do prazo`, percent: data.diasCorridos.pct, icon: CalendarClock },
-    { label: 'Dias trabalhados', value: `${data.diasTrabalhados.worked} / ${data.diasTrabalhados.planned ?? '—'}`, sub: `${pct(data.diasTrabalhados.pct)} do planejado`, percent: data.diasTrabalhados.pct, icon: HardHat },
+    { label: 'Dias trabalhados', value: `${workedDays.worked} / ${workedDays.planned ?? '—'}`,
+      sub: workedDays.planned == null ? 'Previsão de dias úteis não informada na proposta'
+        : `${pct(data.diasTrabalhados.pct)} dos dias úteis previstos${workedDays.partial ? ' (parcial)' : ''}`,
+      percent: workedDays.planned == null ? null : data.diasTrabalhados.pct, icon: HardHat,
+      help: 'Dias com relatório de execução, comparados aos dias de trabalho previstos na proposta (Access) ou no cronograma da divisão. O Precifica não envia esse total por projeto.' },
     { label: 'Horas trabalhadas', value: `${fmtHours(hours?.totalWorkedHours ?? 0)}${workedHoursPct != null ? ` · ${pct(workedHoursPct)}` : ''}`, sub: hours?.plannedTotalHours != null ? `de ${fmtHours(hours.plannedTotalHours)} previstas` : 'Sem previsão de horas', icon: Clock3,
       help: 'Soma das horas-homem dos relatórios de execução, separando horas normais e horas extras. Cada turno é multiplicado pela quantidade de colaboradores daquele turno. O percentual compara o total trabalhado com as horas previstas.',
       extra: <div className="acp-story-hours-breakdown" role="group" aria-label="Composição das horas trabalhadas">

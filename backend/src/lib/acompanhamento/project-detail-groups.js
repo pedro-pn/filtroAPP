@@ -512,7 +512,8 @@ export function groupProjectDetails(group, memberDetails = [], { progressProject
     diasTrabalhados: {
       worked: workedDays,
       planned: plannedWorkedDays,
-      pct: ratioPct(workedDays, plannedWorkedDays)
+      pct: ratioPct(workedDays, plannedWorkedDays),
+      plannedSource: groupWorkedDaysSource(details.map(item => item.detail.diasTrabalhados?.plannedSource ?? null))
     },
     rdoSignatures: {
       signed: sumValues(details, item => item.detail.rdoSignatures?.signed, { nullWhenEmpty: false }),
@@ -589,6 +590,13 @@ export function groupProjectDetails(group, memberDetails = [], { progressProject
       projectedEndByPace: maxIsoDate(details.map(item => item.detail.footer?.projectedEndByPace))
     }
   };
+}
+
+/** Fonte única quando todas as missões concordam; senão MIXED (algumas sem dias úteis na proposta). */
+function groupWorkedDaysSource(sources) {
+  const known = sources.filter(Boolean);
+  if (!known.length) return null;
+  return known.every(source => source === known[0]) && known.length === sources.length ? known[0] : 'MIXED';
 }
 
 export async function getMissionGroupDetail(groupId, {

@@ -1139,6 +1139,12 @@ export interface ProjectDetail {
     worked: number;
     planned: number | null;
     pct: number | null;
+    /**
+     * Origem dos dias de trabalho previstos. PROPOSAL: proposta do Access (`n_dias_trabalhados`);
+     * DIVISION: cronograma da divisão; CALENDAR_DAYS: sem previsão própria, repete os dias corridos
+     * (o Precifica não envia o total por projeto); MIXED: grupo com fontes diferentes.
+     */
+    plannedSource?: 'PROPOSAL' | 'DIVISION' | 'CALENDAR_DAYS' | 'MIXED' | null;
   };
   consumo: {
     gasto: number;

@@ -58,6 +58,8 @@ export interface MeetingEndSimulation {
   requiredPctPerWeek: number | null;
   /** Avanço médio por semana desde o início. */
   currentPctPerWeek: number | null;
+  /** Dias de trabalho previstos na nova duração, na mesma proporção dos dias corridos previstos. */
+  plannedWorkedDays: number | null;
 }
 
 /** Ritmo necessário acima deste múltiplo do ritmo atual vira ponto de atenção. */
@@ -73,7 +75,31 @@ export function simulateProjectEnd(data: ProjectDetail, date: string, today = to
     ? Math.round((100 - progress) / (remainingDays / 7) * 10) / 10 : null;
   const currentPctPerWeek = progress != null && elapsed != null && elapsed > 0
     ? Math.round(progress / (elapsed / 7) * 10) / 10 : null;
-  return { date, paceEnd: data.footer.projectedEndByPace, remainingDays, totalDays, requiredPctPerWeek, currentPctPerWeek };
+  const worked = plannedWorkedDays(data);
+  const plannedCalendar = data.diasCorridos.planned;
+  const simulatedWorkedDays = worked.planned != null && worked.fromPlan && totalDays != null && finite(plannedCalendar) && plannedCalendar > 0
+    ? Math.round(worked.planned * totalDays / plannedCalendar) : null;
+  return { date, paceEnd: data.footer.projectedEndByPace, remainingDays, totalDays, requiredPctPerWeek, currentPctPerWeek,
+    plannedWorkedDays: simulatedWorkedDays };
+}
+
+export interface MeetingWorkedDays {
+  worked: number;
+  /** Dias de trabalho previstos; null quando a proposta não informa (não repete os dias corridos). */
+  planned: number | null;
+  /** true quando a previsão vem da proposta ou do cronograma da divisão. */
+  fromPlan: boolean;
+  /** Algumas missões do grupo não têm a previsão na proposta. */
+  partial: boolean;
+}
+
+/** Dias de trabalho (úteis) previstos, sem tratar a repetição dos dias corridos como previsão. */
+export function plannedWorkedDays(data: ProjectDetail): MeetingWorkedDays {
+  const { worked, planned, plannedSource } = data.diasTrabalhados;
+  // Respostas antigas não têm a origem: mantém o valor só se for diferente dos dias corridos.
+  const fromPlan = plannedSource ? plannedSource !== 'CALENDAR_DAYS'
+    : planned != null && planned !== data.diasCorridos.planned;
+  return { worked, planned: fromPlan && finite(planned) ? planned : null, fromPlan, partial: plannedSource === 'MIXED' };
 }
 
 export interface MeetingCost {
@@ -163,6 +189,8 @@ export interface MeetingTime {
   gap: number | null;
   /** Presente quando a projeção foi trocada por uma data simulada. */
   simulation?: MeetingEndSimulation | null;
+  /** Dias de trabalho (úteis) realizados e previstos. */
+  workedDays?: MeetingWorkedDays | null;
 }
 
 export function meetingTime(data: ProjectDetail, simulation?: MeetingEndSimulation | null): MeetingTime {
@@ -189,7 +217,8 @@ export function meetingTime(data: ProjectDetail, simulation?: MeetingEndSimulati
   else status = { tone: 'neutral', label: 'Sem projeção' };
   return { status, rental: false, elapsed, planned, pct: pctValue,
     remaining: elapsed != null && planned != null ? planned - elapsed : null,
-    expectedEnd: data.footer.expectedEndDate, projectedEnd, gap, simulation: simulation ?? null };
+    expectedEnd: data.footer.expectedEndDate, projectedEnd, gap, simulation: simulation ?? null,
+    workedDays: plannedWorkedDays(data) };
 }
 
 export interface MeetingHealth {

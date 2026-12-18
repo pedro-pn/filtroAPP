@@ -5,7 +5,7 @@ import { dateInputValue, todayDateOnly } from '../../utils/dateOnly';
 import { AppIcon } from '../icons/AppIcon';
 import { Badge, Button, IconButton, Input } from '../ui/ds';
 import { brl, clampPct, fmtDate, fmtPct } from './projectDetailModel';
-import { dateGapDays, type MeetingKpiKey, type MeetingTone, type ProjectMeeting } from './projectMeetingModel';
+import { dateGapDays, type MeetingKpiKey, type MeetingWorkedDays, type MeetingTone, type ProjectMeeting } from './projectMeetingModel';
 import './ProjectMeetingSummary.css';
 
 const KPI_LABELS: Record<MeetingKpiKey, string> = { cost: 'Gastos', scope: 'Avanço do escopo', rdo: 'Relatórios assinados', time: 'Prazo' };
@@ -30,6 +30,17 @@ function Meter({ value, tone, reference }: { value: number | null; tone: Meeting
 function daysAgo(date: string | null) {
   const gap = date ? dateGapDays(todayDateOnly(), date.slice(0, 10)) : null;
   return gap == null || gap < 0 ? null : gap === 0 ? 'hoje' : gap === 1 ? 'há 1 dia' : `há ${gap} dias`;
+}
+
+/** Dias de trabalho (úteis) no card Prazo: realizados e previstos pela proposta ou pela simulação. */
+function WorkedDaysNote({ workedDays, simulatedPlanned }: { workedDays: MeetingWorkedDays; simulatedPlanned: number | null }) {
+  const planned = simulatedPlanned ?? workedDays.planned;
+  return <span className="acp-meeting-kpi__note" data-acp-worked-days>
+    Dias úteis <strong>{workedDays.worked}</strong>
+    {planned != null ? <> de <strong>{planned}</strong> {simulatedPlanned != null ? 'na simulação' : 'previstos'}</>
+      : <> trabalhados · previsão não informada na proposta</>}
+    {planned != null && workedDays.partial ? <Badge tone="warning">Parcial</Badge> : null}
+  </span>;
 }
 
 /** Simulação de término feita no card Prazo: troca a projeção pelo ritmo por uma data escolhida. */
@@ -156,9 +167,10 @@ export function ProjectMeetingSummary({ meeting, scopeLabel, weekly, details, de
           label={time.simulation ? 'Alterar término simulado' : 'Simular data de término'} data-acp-end-simulation-open
           onClick={() => setSimulating(value => !value)} /> : null}</>,
     meter: <Meter value={time.pct} tone="neutral" />,
-    extra: endSimulation && simulating ? <EndSimulationEditor initial={time.projectedEnd ? dateInputValue(time.projectedEnd) : todayDateOnly()}
+    extra: <>{!time.rental && time.workedDays ? <WorkedDaysNote workedDays={time.workedDays} simulatedPlanned={time.simulation?.plannedWorkedDays ?? null} /> : null}
+      {endSimulation && simulating ? <EndSimulationEditor initial={time.projectedEnd ? dateInputValue(time.projectedEnd) : todayDateOnly()}
       startDate={endSimulation.startDate} active={Boolean(time.simulation)} onSimulate={endSimulation.onSimulate}
-      onClose={() => { setSimulating(false); simulateRef.current?.focus(); }} /> : null
+      onClose={() => { setSimulating(false); simulateRef.current?.focus(); }} /> : null}</>
   });
 
   const openFromAttention = (key: MeetingKpiKey) => {
