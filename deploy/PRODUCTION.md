@@ -663,6 +663,10 @@ com permissão `read` no site de arquivos). Esse app é separado do app de e-mai
 Com qualquer uma vazia, a seção não aparece. Sem a permissão no site, a janela
 avisa que o FiltroAPP não tem leitura na pasta.
 
+O FiltroAPP pede a pasta pelo ID do projeto e pelo código do projeto (o número da
+missão). Projetos cadastrados antes da integração não têm o ID conhecido pelo
+Prisma e são encontrados pelo número; um vínculo confirmado pelo Prisma prevalece.
+
 ## Observabilidade operacional
 
 O backend expõe `GET /api/operations/status` só para contas ADMIN. A tela é o módulo
