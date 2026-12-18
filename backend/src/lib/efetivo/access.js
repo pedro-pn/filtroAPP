@@ -1,4 +1,4 @@
-import { canSimulateTransport } from '../../../../shared/modules/efetivo-permissions.js';
+import { canSeeTransportRates, canSimulateTransport } from '../../../../shared/modules/efetivo-permissions.js';
 import { hasModuleRole } from '../module-roles.js';
 import { requireManager } from '../../middleware/auth.js';
 
@@ -61,7 +61,7 @@ export function requireAllocationReviewer(req, res, next) {
 }
 
 // Simulador de transporte (feature 044): permissão adicional própria, marcada na Gestão de contas.
-export { canSimulateTransport };
+export { canSeeTransportRates, canSimulateTransport };
 
 export function requireTransportSimulation(req, res, next) {
   if (!canSimulateTransport(req.auth?.user)) {

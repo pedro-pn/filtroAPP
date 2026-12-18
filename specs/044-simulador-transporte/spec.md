@@ -41,19 +41,27 @@ A passagem de ônibus quase sempre é mais barata, mas a viagem é longa e a emp
 
 - Cidade sem aeroporto ou rodoviária: usa o terminal mais próximo; o traslado até ele entra no tempo.
 - Sem rota rodoviária até o terminal: o tempo de traslado fica em branco, com aviso.
-- Só um modal com valores: mostra o custo dele, sem veredito.
+- Só um modal com valores: cada colaborador fica com a melhor opção dele, sem comparação com o outro modal.
+- Cidade pequena sem linha direta: a pesquisa monta o trajeto em até 3 trechos (bilhetes em sequência), somando preços
+  e tempos; um trecho sem fonte derruba a opção inteira.
 
 ## Requirements *(mandatory)*
 
-- **FR-001**: Custo por pessoa = passagem + parte do traslado + horas porta a porta × valor-hora. Horas porta a porta =
-  traslado até o embarque + espera + viagem + traslado até o destino.
+- **FR-001**: Custo por pessoa = passagem + traslado (por pessoa) + horas porta a porta × valor-hora. Horas porta a
+  porta = traslado até o embarque + espera + viagem + traslado até o destino. Todas as opções encontradas (ônibus e
+  avião) entram na conta, e cada colaborador fica com a mais barata para ele. O resumo mostra o total da equipe e a
+  economia em relação a mandar todos na passagem mais barata.
 - **FR-002**: Valor-hora do cenário **viagem** do Custo, pelo cargo vigente na data da viagem, sem hora extra.
 - **FR-003**: Espera padrão de 30 min (ônibus) e 2 h (avião), editável.
 - **FR-004**: Opção de passagem sem preço, sem duração, sem terminais ou cuja página não foi consultada pela pesquisa é
   descartada.
 - **FR-005**: Permissão adicional própria (`TRANSPORT_SIMULATION`), marcada conta a conta em Gestão de contas, ao lado dos
   papéis do Efetivo. Só conta interna com algum papel do Efetivo pode recebê-la; tirar o papel apaga a permissão. Contas
-  ADMIN têm acesso automático. A tela mostra o valor-hora individual, por isso não vem junto com nenhum papel.
+  ADMIN têm acesso automático. A tela mostra o custo da viagem de cada colaborador, por isso não vem junto com nenhum
+  papel.
+- **FR-005a**: O valor-hora e o custo das horas só aparecem para ADMIN e o Gestor do Efetivo. Para os demais, o custo é
+  calculado no servidor e a resposta vem sem esses valores; o custo total por pessoa continua visível (decisão de
+  18/12/2026, ciente de que dele se deduz o valor-hora).
 - **FR-006**: Só cidade, UF e data vão para a OpenAI. Os endereços digitados vão para o Google. Nomes, cargos e valores
   não saem do sistema.
 - **FR-007**: Nada é gravado: nem endereço, nem equipe, nem resultado.

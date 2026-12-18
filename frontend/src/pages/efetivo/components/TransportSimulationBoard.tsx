@@ -9,16 +9,22 @@ import {
   listSimulationCollaborators,
   locateTransportTrip,
   searchTransportTickets,
+  simulateTransportCosts,
+  type SimulationCollaborator,
+  type TicketOption,
+  type TransportCostInput,
   type TransportLocation
 } from '../../../api/transportSimulation';
-import { Alert, Badge, Button, Card, DataTable, EmptyState, Field, Input, SearchInput, Skeleton } from '../../../components/ui/ds';
+import { Alert, Button, Card, EmptyState, Field, Input, SearchInput, Skeleton } from '../../../components/ui/ds';
+import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
 import { useUsefulQueryContent } from '../../../observability/useUsefulContent';
 import { todayDateOnly } from '../../../utils/calendarGrid';
 import { createSearchMatcher } from '../../../utils/search';
-import { draftFields, emptyDraft, fieldsToTrip, formatDuration, formatMoney, invalidFields, type TransportDraft, type TransportDraftField } from '../../../utils/transportSimulation';
-import { DEFAULT_WAIT_MINUTES, bestTicketIndex, compareTransport, type TransportMode, type TransportVerdict } from '../../../../../shared/modules/transport-simulation.js';
+import { draftFields, emptyDraft, formatDuration, formatMoney, invalidFields, modePaths, type TransportDraft, type TransportDraftField } from '../../../utils/transportSimulation';
+import { DEFAULT_WAIT_MINUTES, type TransportMode } from '../../../../../shared/modules/transport-simulation.js';
 import { TransportAddressField } from './TransportAddressField';
 import { TransportModeCard } from './TransportModeCard';
+import { TransportPeopleResult, type TransportOptionLabel } from './TransportPeopleResult';
 import './TransportSimulationBoard.css';
 
 const addressSchema = z.object({ address: z.string().trim().min(3, 'Informe o endereço.'), placeId: z.string() });
@@ -29,22 +35,23 @@ const tripFormSchema = z.object({
 });
 type TripForm = z.infer<typeof tripFormSchema>;
 
-const MODE_NAME: Record<TransportMode, string> = { BUS: 'ônibus', PLANE: 'avião' };
 // Cada busca gasta cota e leva até um minuto: só repete quando o usuário pede.
 const ON_DEMAND = { staleTime: Infinity, gcTime: 30 * 60_000, retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false } as const;
+// Recalcula no servidor depois que a pessoa para de digitar.
+const COST_DELAY_MS = 400;
 
 function place(location: TransportLocation) {
   return location.city && location.state ? `${location.city}/${location.state}` : location.address;
 }
 
-function verdictText(verdict: TransportVerdict) {
-  if (verdict.cheaper === null) return '—';
-  if (verdict.cheaper === 'TIE') return 'Mesmo custo';
-  return verdict.cheaper === 'BUS' ? 'Ônibus' : 'Avião';
+function rateText(person: SimulationCollaborator) {
+  if (person.hourlyCost !== undefined) return person.hourlyCost ? `${formatMoney(person.hourlyCost)}/h` : 'Sem valor-hora';
+  return person.hasRate ? null : 'Sem custo do cargo';
 }
 
-function verdictTone(verdict: TransportVerdict) {
-  return verdict.cheaper && verdict.cheaper !== 'TIE' ? 'success' : 'neutral';
+function optionLabel(mode: TransportMode, option: TicketOption | undefined): TransportOptionLabel {
+  if (!option) return { mode, company: 'Passagem informada à mão', route: null };
+  return { mode, company: option.company, route: `${option.departure.city} → ${option.arrival.city}` };
 }
 
 export function TransportSimulationBoard() {
@@ -95,19 +102,19 @@ export function TransportSimulationBoard() {
     const matches = createSearchMatcher(search);
     return (collaborators.data || []).filter(person => !search.trim() || matches([person.name, person.role || '']));
   }, [collaborators.data, search]);
-  const withoutRate = team.filter(person => !person.hourlyCost);
+  const withoutRate = team.filter(person => !person.hasRate);
 
   const modeState = (mode: TransportMode) => {
     const query = queries[mode];
     const draft = drafts[mode];
     const options = query.data?.options || [];
-    const selectedIndex = draft.choice ?? bestTicketIndex(options, team);
-    const fields = draftFields(draft, options[selectedIndex]);
+    const selectedIndex = Math.min(draft.choice, Math.max(options.length - 1, 0));
+    const fields = draftFields(draft, options[selectedIndex], selectedIndex);
     return {
       selectedIndex,
       fields,
       invalid: invalidFields(fields),
-      trip: fieldsToTrip(fields),
+      paths: modePaths(mode, options, draft),
       tickets: {
         searched: query.isSuccess,
         loading: query.isFetching || (Boolean(submitted) && trip.isFetching && Boolean(config.data?.tickets)),
@@ -117,10 +124,32 @@ export function TransportSimulationBoard() {
     };
   };
   const modes = { BUS: modeState('BUS'), PLANE: modeState('PLANE') };
-  const comparison = compareTransport({ collaborators: team, trips: { BUS: modes.BUS.trip, PLANE: modes.PLANE.trip } });
-  const bothModes = Boolean(comparison.modes.BUS && comparison.modes.PLANE);
+
+  // O custo de cada colaborador sai do servidor: o valor-hora só chega ao navegador de quem pode vê-lo.
+  const paths = [...modes.BUS.paths, ...modes.PLANE.paths];
+  const costInput: TransportCostInput | null = team.length && paths.length ? { date: rateDate, collaboratorIds: team.map(person => person.id), paths } : null;
+  const costKey = useDebouncedValue(costInput ? JSON.stringify(costInput) : '', COST_DELAY_MS);
+  const costs = useQuery({
+    queryKey: ['transport-simulation-costs', costKey],
+    queryFn: ({ signal }) => simulateTransportCosts(JSON.parse(costKey) as TransportCostInput, signal),
+    enabled: Boolean(costKey),
+    placeholderData: previous => previous,
+    staleTime: 60_000,
+    retry: false
+  });
+  const costsPending = Boolean(costInput) && (costKey !== JSON.stringify(costInput) || costs.isFetching);
+  const labelFor = (key: string) => {
+    const [mode, index] = key.split(':') as [TransportMode, string];
+    return mode in queries ? optionLabel(mode, queries[mode].data?.options[Number(index)]) : undefined;
+  };
 
   const updateDraft = (mode: TransportMode, patch: Partial<TransportDraft>) => setDrafts(current => ({ ...current, [mode]: { ...current[mode], ...patch } }));
+  const updateField = (mode: TransportMode, field: TransportDraftField, value: string) => setDrafts(current => {
+    const draft = current[mode];
+    if (field === 'wait') return { ...current, [mode]: { ...draft, wait: value } };
+    const index = modes[mode].selectedIndex;
+    return { ...current, [mode]: { ...draft, edits: { ...draft.edits, [index]: { ...draft.edits[index], [field]: value } } } };
+  });
   const submit = handleSubmit(values => {
     // Nova viagem: descarta escolhas e ajustes da anterior, menos a espera, que é preferência de quem simula.
     if (JSON.stringify(values) !== JSON.stringify(submitted)) {
@@ -133,7 +162,7 @@ export function TransportSimulationBoard() {
   });
   const toggle = (id: string, checked: boolean) => setSelectedIds(current => checked ? [...current, id] : current.filter(item => item !== id));
   const searching = trip.isFetching || busTickets.isFetching || planeTickets.isFetching;
-  const rows = team.map((person, index) => ({ ...person, ...comparison.people[index] }));
+  const costError = costs.isError && !costsPending ? costs.error.message : null;
 
   return (
     <div className="transport-simulation">
@@ -184,7 +213,7 @@ export function TransportSimulationBoard() {
                         <label>
                           <input type="checkbox" checked={selectedIds.includes(person.id)} onChange={event => toggle(person.id, event.target.checked)} />
                           <span className="transport-team__person"><strong>{person.name}</strong><small>{person.role || 'Cargo não informado'}</small></span>
-                          <span className="transport-team__rate">{person.hourlyCost ? `${formatMoney(person.hourlyCost)}/h` : 'Sem valor-hora'}</span>
+                          <span className="transport-team__rate">{rateText(person)}</span>
                         </label>
                       </li>
                     ))}
@@ -199,57 +228,24 @@ export function TransportSimulationBoard() {
           {withoutRate.map(person => person.name).join(', ')}: o cargo não tem parâmetros de custo na data. Cadastre em Acompanhamento › Custo ou remova da equipe para comparar o total.
         </Alert>
       ) : null}
-      {comparison.cheaper ? (
-        <Alert tone="success" data-transport-verdict title={comparison.cheaper === 'TIE'
-          ? 'Ônibus e avião têm o mesmo custo total.'
-          : `De ${MODE_NAME[comparison.cheaper]} a equipe gasta ${formatMoney(comparison.difference || 0)} a menos.`}>
-          Ônibus: {formatMoney(comparison.modes.BUS?.total || 0)} · Avião: {formatMoney(comparison.modes.PLANE?.total || 0)}, com passagem, traslados e horas em viagem.
-        </Alert>
+      {team.length ? (
+        <TransportPeopleResult team={team} result={costInput ? costs.data : undefined} loading={Boolean(costInput) && !costs.data && !costError}
+          updating={costsPending && Boolean(costs.data)} error={costError} onRetry={() => void costs.refetch()} labelFor={labelFor} />
       ) : null}
 
       <div className="transport-simulation__modes" data-transport-modes>
         {(['BUS', 'PLANE'] as const).map(mode => (
           <TransportModeCard key={mode} mode={mode} tickets={modes[mode].tickets} selectedIndex={modes[mode].selectedIndex} fields={modes[mode].fields}
-            invalid={modes[mode].invalid} cost={comparison.modes[mode]} teamSize={team.length} cheapest={comparison.cheaper === mode}
-            onSelect={choice => updateDraft(mode, { choice, fare: undefined, travel: undefined, transfer: undefined })}
-            onFieldChange={(field: TransportDraftField, value) => updateDraft(mode, { [field]: value })}
+            invalid={modes[mode].invalid} choices={costInput ? costs.data?.choices || {} : {}} teamSize={team.length}
+            onSelect={choice => updateDraft(mode, { choice })}
+            onFieldChange={(field: TransportDraftField, value) => updateField(mode, field, value)}
             onRetry={() => void queries[mode].refetch()} />
         ))}
       </div>
 
-      {team.length && bothModes ? (
-        <Card padding="md" elevation="none" className="transport-people">
-          <h2>Custo por colaborador</h2>
-          <DataTable rows={rows} getRowId={row => row.id} ariaLabel="Custo da viagem por colaborador" density="compact" mobileBreakpoint="md"
-            columns={[
-              { key: 'name', header: 'Colaborador', rowHeader: true, render: row => row.name },
-              { key: 'role', header: 'Cargo', render: row => row.role || '—' },
-              { key: 'hourlyCost', header: 'Valor/hora', align: 'right', render: row => row.hourlyCost ? formatMoney(row.hourlyCost) : '—' },
-              { key: 'bus', header: 'Ônibus', align: 'right', render: row => row.bus === null ? '—' : formatMoney(row.bus) },
-              { key: 'plane', header: 'Avião', align: 'right', render: row => row.plane === null ? '—' : formatMoney(row.plane) },
-              { key: 'cheaper', header: 'Mais barato', sortable: false, render: row => <PersonVerdict verdict={row} /> }
-            ]}
-            mobile={{ renderItem: row => ({
-              title: row.name,
-              subtitle: row.role || 'Cargo não informado',
-              status: <Badge tone={verdictTone(row)}>{verdictText(row)}</Badge>,
-              metadata: [
-                { label: 'Ônibus', value: row.bus === null ? '—' : formatMoney(row.bus) },
-                { label: 'Avião', value: row.plane === null ? '—' : formatMoney(row.plane) },
-                { label: 'Diferença', value: row.difference === null ? '—' : formatMoney(row.difference) }
-              ]
-            }) }} />
-        </Card>
-      ) : null}
       <p className="transport-hint">
-        Horas em viagem pelo valor-hora do cargo em viagem, sem hora extra. Preços pesquisados na web por IA: confira na fonte antes de comprar. Endereços e rotas: Google Maps. A simulação não é gravada.
+        Horas em viagem pelo custo do cargo em viagem, sem hora extra. Preços pesquisados na web por IA: confira na fonte antes de comprar. Endereços e rotas: Google Maps. A simulação não é gravada.
       </p>
     </div>
   );
-}
-
-function PersonVerdict({ verdict }: { verdict: TransportVerdict }) {
-  return <Badge tone={verdictTone(verdict)}>
-    {verdictText(verdict)}{verdict.difference ? ` (−${formatMoney(verdict.difference)})` : ''}
-  </Badge>;
 }

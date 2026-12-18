@@ -1,5 +1,5 @@
 import { apiClient } from './client';
-import type { TransportMode } from '../../../shared/modules/transport-simulation.js';
+import type { TransportMode, TransportPath, TransportTeamSimulation } from '../../../shared/modules/transport-simulation.js';
 
 // Simulador de transporte do Efetivo (feature 044). Contrato em specs/044-simulador-transporte/spec.md.
 const BASE = '/efetivo/simulador-transporte';
@@ -36,8 +36,10 @@ export interface SimulationCollaborator {
   id: string;
   name: string;
   role: string | null;
-  /** Custo por hora em viagem, vigente na data. Null quando o cargo não tem parâmetros de custo. */
-  hourlyCost: number | null;
+  /** O cargo tem parâmetros de custo na data. */
+  hasRate: boolean;
+  /** Custo por hora em viagem. Só vem para administradores e o Gestor do Efetivo. */
+  hourlyCost?: number | null;
 }
 
 interface Terminal {
@@ -46,7 +48,18 @@ interface Terminal {
   state: string;
 }
 
+export interface TicketLeg {
+  company: string;
+  fare: number;
+  travelMinutes: number;
+  connections: number | null;
+  departure: Terminal;
+  arrival: Terminal;
+  source: { url: string; site: string };
+}
+
 export interface TicketOption {
+  /** Empresas dos trechos, separadas por " + ". */
   company: string;
   fare: number;
   fareKind: 'ON_DATE' | 'REFERENCE';
@@ -56,6 +69,8 @@ export interface TicketOption {
   arrival: Terminal;
   source: { url: string; site: string };
   note: string | null;
+  /** Bilhetes em sequência; mais de um quando não há linha direta. */
+  legs?: TicketLeg[];
   transfers: { toTerminal: RoadLeg | null; fromTerminal: RoadLeg | null };
   transferMinutes: number | null;
 }
@@ -65,6 +80,15 @@ export interface TicketSearchResult {
   searchedAt: string;
   options: TicketOption[];
 }
+
+export interface TransportCostInput {
+  date: string;
+  collaboratorIds: string[];
+  paths: TransportPath[];
+}
+
+/** Custos calculados no servidor. Sem "showRates", as opções vêm sem o custo das horas. */
+export type TransportCostResult = TransportTeamSimulation & { showRates: boolean };
 
 export async function getTransportSimulationConfig() {
   const { data } = await apiClient.get<{ maps: boolean; tickets: boolean }>(`${BASE}/config`);
@@ -88,5 +112,10 @@ export async function locateTransportTrip(trip: TransportTripInput) {
 
 export async function searchTransportTickets(mode: TransportMode, date: string, trip: TransportTripInput) {
   const { data } = await apiClient.post<TicketSearchResult>(`${BASE}/passagens`, { mode, date, ...trip });
+  return data;
+}
+
+export async function simulateTransportCosts(input: TransportCostInput, signal?: AbortSignal) {
+  const { data } = await apiClient.post<TransportCostResult>(`${BASE}/custos`, input, { signal });
   return data;
 }

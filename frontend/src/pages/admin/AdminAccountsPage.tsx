@@ -542,7 +542,7 @@ export function AdminAccountsPage() {
                     />
                     <span>Simulador de transporte: comparar ônibus e avião na mobilização de equipes</span>
                   </label>
-                  <div className="form-hint">A tela mostra o valor-hora de cada colaborador, calculado a partir do salário do cargo.</div>
+                  <div className="form-hint">Mostra o custo da viagem de cada colaborador, calculado a partir do salário do cargo. O valor-hora só aparece para o Gestor do Efetivo.</div>
                 </>
               )}
             </section>

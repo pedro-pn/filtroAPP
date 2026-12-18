@@ -16,9 +16,10 @@
   - `google-maps.js`: sugestões (Places API New), endereço → cidade/UF (Geocoding) e km/tempo de carro (Routes). Mesma
     forma do adaptador do Precifica: modos `off`, `fake` e `real`, cota diária no banco (`UsageCounter`) e cache.
   - `tickets.js`: pesquisa de passagens, descarte do que não tem fonte, limite por usuário e cache de 30 min.
-  - `service.js`: valor-hora da equipe (`buildCollaboratorHourlyRates`) e traslado até os terminais.
+  - `service.js`: valor-hora da equipe (`buildCollaboratorHourlyRates`), traslado até os terminais e o cálculo por
+    colaborador (`simulateTeam` do módulo compartilhado), sem o custo das horas para quem não vê o valor-hora.
 - **Rotas**: `/api/efetivo/simulador-transporte` — `GET /config`, `GET /colaboradores`, `POST /enderecos`,
-  `POST /trajeto`, `POST /passagens`. Contrato em `docs/api/openapi.internal.json`.
+  `POST /trajeto`, `POST /passagens`, `POST /custos`. Contrato em `docs/api/openapi.internal.json`.
 - **Frontend**: seção `?section=transporte` do Efetivo. Uma busca por modal, em paralelo: a falha de um não derruba o outro.
 - **Permissão**: `User.efetivoExtraPermissions` (`EfetivoExtraPermission[]`), no mesmo formato das permissões adicionais do
   RDO e do Acompanhamento; regra em `shared/modules/efetivo-permissions.js`, usada pelo backend e pela tela.
@@ -27,7 +28,9 @@
 ## Limites
 
 - Tempo máximo de 65 s por busca: o nginx corta em 75 s, e a tela precisa receber a mensagem certa.
-- Até 6 pesquisas na web por busca, 3 opções por modal e 40 buscas por usuário por dia.
+- Até 6 pesquisas na web por busca, esforço de raciocínio médio, 3 opções por modal (cada uma com até 3 trechos) e 40
+  buscas por usuário por dia. Medido em 18/12/2026 (São Simão/GO → Itajaí/SC): 30 a 45 s por busca; com esforço baixo e
+  sem trechos, a busca voltava vazia.
 - `GOOGLE_MAPS_MAX_DIA` (300) e `GOOGLE_MAPS_MAX_DIA_SUGESTOES` (300).
 
 ## Configuração

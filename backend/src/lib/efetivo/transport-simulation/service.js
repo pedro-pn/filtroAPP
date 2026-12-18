@@ -3,12 +3,13 @@ import { getRoleParamsResolver } from '../../acompanhamento/labor-cost.js';
 import { getAnnualCollaboratorCosts } from '../../acompanhamento/settings.js';
 import { collaboratorVisibilityWhere } from '../../collaborators/workforce-policy.js';
 import prisma from '../../prisma.js';
+import { simulateTeam, withoutLabor } from '../../../../../shared/modules/transport-simulation.js';
 import { TransportSimulationError, drivingRoute, locateAddress, mapsAvailable } from './google-maps.js';
 import { searchTickets, ticketSearchAvailable } from './tickets.js';
 
 /*
- * Simulador de transporte (feature 044). Só leitura: nada da simulação é gravado. O cálculo da comparação fica em
- * shared/modules/transport-simulation.js, para a tela recalcular na hora quando um valor é ajustado.
+ * Simulador de transporte (feature 044). Só leitura: nada da simulação é gravado. O cálculo fica em
+ * shared/modules/transport-simulation.js e roda aqui, porque o valor-hora só vai para quem pode vê-lo.
  */
 
 export function simulationAvailability() {
@@ -19,14 +20,14 @@ export function simulationAvailability() {
  * Colaboradores ativos com o valor-hora do cenário "viagem" (com adicional de transferência) na data da viagem: o mesmo
  * número do diálogo "Valor/hora do colaborador" do Acompanhamento.
  */
-export async function listSimulationCollaborators({ date }, {
+export async function loadCollaboratorRates({ date, ids = null }, {
   database = prisma,
   loadRoleParams = getRoleParamsResolver,
   loadAnnualCosts = getAnnualCollaboratorCosts
 } = {}) {
   const [collaborators, roleParams, annualCosts] = await Promise.all([
     database.collaborator.findMany({
-      where: { isActive: true, ...collaboratorVisibilityWhere('EFETIVO') },
+      where: { isActive: true, ...collaboratorVisibilityWhere('EFETIVO'), ...(ids ? { id: { in: ids } } : {}) },
       select: {
         id: true,
         name: true,
@@ -47,6 +48,27 @@ export async function listSimulationCollaborators({ date }, {
       hourlyCost: rates.scenarios.find(item => item.scenario === 'viagem')?.hourlyCost ?? null
     };
   });
+}
+
+/** Lista da tela: o valor-hora só para quem pode vê-lo; os demais sabem apenas se o cargo tem custo cadastrado. */
+export async function listSimulationCollaborators({ date }, { canSeeRates, loadRates = loadCollaboratorRates }) {
+  const collaborators = await loadRates({ date });
+  return collaborators.map(({ hourlyCost, ...person }) => ({
+    ...person,
+    hasRate: hourlyCost > 0,
+    ...(canSeeRates ? { hourlyCost } : {})
+  }));
+}
+
+/**
+ * Melhor opção de cada colaborador. Quem não vê o valor-hora recebe o custo total, sem o custo das horas. Colaborador
+ * que saiu da lista (desligado ou fora do Efetivo) fica de fora.
+ */
+export async function simulateCosts({ date, collaboratorIds, paths }, { canSeeRates, loadRates = loadCollaboratorRates }) {
+  const found = new Map((await loadRates({ date, ids: collaboratorIds })).map(person => [person.id, person]));
+  const collaborators = collaboratorIds.flatMap(id => found.get(id) || []);
+  const simulation = simulateTeam({ collaborators, paths });
+  return { ...(canSeeRates ? simulation : withoutLabor(simulation)), showRates: canSeeRates };
 }
 
 async function locateEnds({ origin, destination }, locate) {
