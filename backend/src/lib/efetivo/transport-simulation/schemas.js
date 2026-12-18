@@ -24,7 +24,12 @@ const addressSchema = z.object({
 export const suggestionSchema = z.object({ term: z.string().trim().max(200) });
 export const collaboratorsQuerySchema = z.object({ date: z.iso.date() });
 export const tripSchema = z.object({ origin: addressSchema, destination: addressSchema });
-export const ticketSearchSchema = tripSchema.extend({ mode: z.enum(['BUS', 'PLANE']), date: travelDateSchema });
+// PURCHASE_SITES: só onde a empresa compra. OTHER_SITES: último recurso, quando a primeira etapa volta vazia.
+export const ticketSearchSchema = tripSchema.extend({
+  mode: z.enum(['BUS', 'PLANE']),
+  date: travelDateSchema,
+  scope: z.enum(['PURCHASE_SITES', 'OTHER_SITES']).default('PURCHASE_SITES')
+});
 
 const MAX_MINUTES = 7 * 24 * 60;
 const money = z.number().min(0).max(20_000);

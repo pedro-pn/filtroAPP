@@ -9,6 +9,18 @@
 | SerpApi (Google Voos) | Plano gratuito de 250 buscas por mês; preço estruturado | Só avião; exige conta e chave novas | Alternativa futura para o avião |
 | API de ônibus (ClickBus, Quero Passagem etc.) | — | Nenhuma API pública encontrada | — |
 
+**Sites pesquisados** (18/12/2026): primeiro só onde a empresa compra, por causa da pontuação. Ônibus:
+`clickbus.com.br` e `queropassagem.com.br`. Avião: `decolar.com`, que inclui a Decolar da Livelo
+(`livelo.viagens.decolar.com`, onde a compra é feita). A lista vai no filtro da própria pesquisa
+(`filters.allowed_domains`, subdomínios incluídos) e a página de cada preço é conferida de novo no servidor. No avião, a
+instrução manda listar as cidades com aeroporto até ~300 km e pesquisar a página da Decolar de cada par: sem isso o
+modelo insistia na página de Macaé, que não mostra a duração, e voltava vazio.
+
+**Último recurso**: `POST /passagens` com `scope: OTHER_SITES` pesquisa sem filtro de sites e marca `otherSite` na opção
+com algum trecho fora dos sites de compra. A tela só pede essa segunda etapa quando a primeira (`PURCHASE_SITES`, o
+padrão) volta sem nenhuma opção. São duas requisições porque as duas pesquisas juntas passariam do limite de 75 s do
+nginx; cada etapa tem o próprio cache e conta no limite diário do usuário.
+
 ## Desenho
 
 - **Cálculo**: `shared/modules/transport-simulation.js`, função pura. A tela recalcula a cada ajuste sem ir ao servidor.
@@ -30,7 +42,8 @@
 - Tempo máximo de 65 s por busca: o nginx corta em 75 s, e a tela precisa receber a mensagem certa.
 - Até 6 pesquisas na web por busca, esforço de raciocínio médio, 3 opções por modal (cada uma com até 3 trechos) e 40
   buscas por usuário por dia. Medido em 18/12/2026 (São Simão/GO → Itajaí/SC): 30 a 45 s por busca; com esforço baixo e
-  sem trechos, a busca voltava vazia.
+  sem trechos, a busca voltava vazia. Restrita aos sites de compra, de 10 a 40 s.
+- Último recurso em outros sites: de 20 a 35 s (São Paulo → Macaé de avião; São Simão → Itajaí de ônibus).
 - `GOOGLE_MAPS_MAX_DIA` (300) e `GOOGLE_MAPS_MAX_DIA_SUGESTOES` (300).
 
 ## Configuração
