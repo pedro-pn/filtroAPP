@@ -16,6 +16,13 @@ import { TransportSimulationError } from './google-maps.js';
  * realmente consultou; sem isso ela é descartada e o campo fica para preenchimento manual. Campo em branco alguém
  * preenche; número errado ninguém confere.
  *
+ * A empresa compra onde ganha pontos: ônibus na ClickBus e na Quero Passagem; avião na Decolar da Livelo
+ * (livelo.viagens.decolar.com, subdomínio da Decolar). A busca tem duas etapas, cada uma numa requisição (as duas juntas
+ * passariam do limite do nginx):
+ * - PURCHASE_SITES: só esses sites, com filtro na própria pesquisa e a página do preço conferida de novo aqui.
+ * - OTHER_SITES: último recurso, que a tela pede só quando a primeira etapa volta vazia. Qualquer site; a opção fora dos
+ *   sites de compra vem marcada (otherSite) para a tela avisar.
+ *
  * Privacidade: só cidade/UF e a data vão para a OpenAI. Nunca o endereço digitado nem os colaboradores.
  */
 
@@ -40,42 +47,62 @@ const MODE_TEXT = {
   BUS: {
     name: 'ônibus rodoviário',
     terminal: 'rodoviária',
-    sources: 'ClickBus, Buser, Quero Passagem, Guichê Virtual, BusOn, DeÔnibus e os sites das viações',
+    purchase: 'ClickBus e Quero Passagem',
+    domains: ['clickbus.com.br', 'queropassagem.com.br'],
+    others: 'Buser, Guichê Virtual, BusOn, DeÔnibus e os sites das viações',
     connection: 'troca de ônibus',
-    route: `Cidade pequena raramente tem linha direta. Se não houver, monte o trajeto em até ${MAX_LEGS} trechos passando por
-  cidades maiores (polo regional ou capital), com uma pesquisa para cada trecho.`
+    route: () => `Cidade pequena raramente tem linha direta. Se não houver, monte o trajeto em até ${MAX_LEGS} trechos passando
+  por cidades maiores (polo regional ou capital), com uma pesquisa para cada trecho.`
   },
   PLANE: {
     name: 'avião (classe econômica)',
     terminal: 'aeroporto',
-    sources: 'Google Voos, Decolar, Voopter, Kayak, Skyscanner, MaxMilhas e os sites da LATAM, GOL e Azul',
+    purchase: 'Decolar (a da Livelo, livelo.viagens.decolar.com; páginas de decolar.com também valem)',
+    domains: ['decolar.com'],
+    others: 'Google Voos, Voopter, Kayak, Skyscanner, MaxMilhas e os sites da LATAM, GOL e Azul',
     connection: 'conexão',
-    route: `Use os aeroportos com voos comerciais mais próximos da origem e do destino. Se houver mais de um aeroporto razoável
-  perto da origem (até cerca de 300 km), traga opções saindo de aeroportos diferentes. Um bilhete com conexão é um
-  trecho só.`
+    route: scope => `Antes de pesquisar, liste as cidades com aeroporto de voos comerciais regulares até cerca de 300 km da origem
+  e do destino (a própria cidade, se tiver, e a capital do estado quando estiver nesse raio). ${scope === 'PURCHASE_SITES'
+    ? `A Decolar tem uma página por par de cidades ("passagens aéreas para <destino> saindo de <origem>") com preço e
+  duração: pesquise essas páginas pelo nome das cidades. Uma pesquisa por par basta: se a página não mostrar preço e
+  duração, não insista nela e passe para o próximo par.`
+    : 'Pesquise os voos entre esses pares; se um par não mostrar preço e duração, passe para o próximo.'} Traga opções com
+  aeroportos diferentes quando houver. Um bilhete com conexão é um trecho só.`
   }
 };
 
-export function ticketInstructions(mode) {
+/** Sites onde a empresa compra as passagens do modal; a primeira etapa da busca fica restrita a eles. */
+export function purchaseSites(mode) {
+  return MODE_TEXT[mode].domains;
+}
+
+function sourcesText(mode, scope) {
+  const text = MODE_TEXT[mode];
+  return scope === 'PURCHASE_SITES'
+    ? `A empresa só compra em ${text.purchase}: preço, duração e terminais vêm das páginas desses sites.`
+    : `A empresa compra em ${text.purchase}, mas lá não há opção para este trajeto. Pesquise em outros sites: ${text.others}.`;
+}
+
+export function ticketInstructions(mode, scope = 'PURCHASE_SITES') {
   const text = MODE_TEXT[mode];
   return `Você pesquisa passagens de ${text.name} no Brasil para comparar o custo de mobilizar trabalhadores.
-Use a pesquisa na web. Fontes úteis: ${text.sources}.
+Use a pesquisa na web. ${sourcesText(mode, scope)}
 
 A mensagem do usuário é um JSON com "origem" e "destino" (cidade e UF) e "data" (AAAA-MM-DD) de uma viagem só de ida, para 1 adulto.
 
 Como pesquisar:
 - Se a cidade não tiver ${text.terminal} com a ligação, use o terminal mais próximo que tenha e informe a cidade dele. O
   deslocamento até lá por terra é calculado à parte.
-- ${text.route}
+- ${text.route(scope)}
 - Faça pelo menos 3 pesquisas diferentes (sites, terminais ou trechos diferentes) antes de concluir que não há opção.
 
 Regras de cada opção (até ${MAX_OPTIONS}; prefira variar: a mais barata e a mais rápida):
 - "trechos": de 1 a ${MAX_LEGS} bilhetes em sequência; a chegada de um trecho é na cidade de saída do seguinte.
 - Em cada trecho, "preco" (por pessoa, em reais, com taxas quando a página informar), "empresa" e "fonteUrl" (endereço
   completo da página onde o preço foi visto) vêm de páginas consultadas. Nunca estime ou complete preço de memória.
+  Preço de ida e volta não serve: a viagem é só de ida.
 - Em cada trecho, "duracaoMinutos" é do embarque ao desembarque. Se a página do preço não mostrar a duração, use a
-  informada por outra página consultada (horários da ${mode === 'PLANE' ? 'companhia' : 'viação'} ou sites de rotas). Sem
-  duração em nenhuma página, não inclua o trecho.
+  informada por outra página consultada do mesmo trajeto. Sem duração em nenhuma página, não inclua o trecho.
 - "conexoes": quantidade de ${text.connection} dentro do mesmo bilhete; null se a página não disser.
 - "saida" e "chegada": nome completo do terminal, cidade e UF (sigla)${mode === 'PLANE' ? '. Inclua o código IATA no nome do aeroporto' : ''}.
 - "duracaoTotalMinutos": do primeiro embarque ao último desembarque, incluindo as esperas entre trechos (sem horário
@@ -144,6 +171,11 @@ function site(url) {
   return url.hostname.toLowerCase().replace(/^www\./, '');
 }
 
+/** O domínio ou um subdomínio dele, como faz o filtro da pesquisa. */
+function withinSites(host, domains) {
+  return domains.some(domain => host === domain || host.endsWith(`.${domain}`));
+}
+
 /** Sites que a pesquisa consultou de fato, segundo a própria API (não segundo o texto do modelo). */
 export function consultedSites(response) {
   const urls = (response?.output || []).flatMap(item => {
@@ -174,8 +206,11 @@ function sameCity(a, b) {
   return key(a) === key(b);
 }
 
-/** Trecho com preço, duração, terminais e uma página que a pesquisa consultou; senão, null. */
-function normalizeLeg(item, sites) {
+/**
+ * Trecho com preço, duração, terminais e uma página que a pesquisa consultou (na primeira etapa, de um site de compra);
+ * senão, null.
+ */
+function normalizeLeg(item, sites, domains, scope) {
   const fare = Number(item?.preco);
   const travelMinutes = Number(item?.duracaoMinutos);
   const url = webUrl(item?.fonteUrl);
@@ -184,6 +219,7 @@ function normalizeLeg(item, sites) {
   const company = text(item?.empresa, 80);
   if (!(fare > 0 && fare <= MAX_FARE) || !(travelMinutes >= 20 && travelMinutes <= MAX_TRAVEL_MINUTES)) return null;
   if (!company || !departure || !arrival || !url || !sites.has(site(url))) return null;
+  if (scope === 'PURCHASE_SITES' && !withinSites(site(url), domains)) return null;
   return {
     company,
     fare: Math.round(fare * 100) / 100,
@@ -196,15 +232,16 @@ function normalizeLeg(item, sites) {
 }
 
 /**
- * Descarta a opção inteira quando um trecho não se sustenta (sem preço, duração, terminais ou página consultada) ou
- * quando os trechos não se encadeiam na mesma cidade. Devolve também quantas chegaram, para o log.
+ * Descarta a opção inteira quando um trecho não se sustenta (sem preço, duração, terminais ou página consultada; na
+ * primeira etapa, também fora dos sites de compra) ou quando os trechos não se encadeiam na mesma cidade. Opção com
+ * algum trecho fora dos sites de compra vem com otherSite. Devolve também quantas chegaram, para o log.
  */
-export function normalizeTicketOptions(data, sites) {
+export function normalizeTicketOptions(data, sites, domains, scope = 'PURCHASE_SITES') {
   const received = Array.isArray(data?.opcoes) ? data.opcoes : [];
   const options = received.flatMap(item => {
     const rawLegs = Array.isArray(item?.trechos) ? item.trechos : [];
     if (!rawLegs.length || rawLegs.length > MAX_LEGS) return [];
-    const legs = rawLegs.map(leg => normalizeLeg(leg, sites));
+    const legs = rawLegs.map(leg => normalizeLeg(leg, sites, domains, scope));
     if (legs.some(leg => !leg)) return [];
     if (legs.some((leg, index) => index > 0 && !sameCity(legs[index - 1].arrival.city, leg.departure.city))) return [];
     const fare = Math.round(legs.reduce((sum, leg) => sum + leg.fare, 0) * 100) / 100;
@@ -225,6 +262,7 @@ export function normalizeTicketOptions(data, sites) {
       arrival: legs.at(-1).arrival,
       source: legs[0].source,
       legs,
+      otherSite: legs.some(leg => !withinSites(leg.source.site, domains)),
       note: text(item.observacao, 160) || null
     }];
   }).slice(0, MAX_OPTIONS);
@@ -260,15 +298,20 @@ function totalTokens(response) {
   return (Number(response?.usage?.input_tokens) || 0) + (Number(response?.usage?.output_tokens) || 0);
 }
 
-async function requestTickets({ mode, origin, destination, date }, { userId, openai, budget }) {
+async function requestTickets({ mode, scope, origin, destination, date }, { userId, openai, budget }) {
   const subject = createHash('sha256').update(`filtrovali:${userId}`).digest('hex').slice(0, 32);
   await budget.reserve({ userId: `passagens:${userId}`, config: { ...env, openaiUserDailyCalls: USER_DAILY_SEARCHES } });
   const startedAt = Date.now();
   const response = await openai.responses.create({
     model: env.openaiModel,
-    instructions: ticketInstructions(mode),
+    instructions: ticketInstructions(mode, scope),
     input: JSON.stringify({ origem: `${origin.city}, ${origin.state}`, destino: `${destination.city}, ${destination.state}`, data: date }),
-    tools: [{ type: 'web_search', search_context_size: 'medium', user_location: { type: 'approximate', country: 'BR', timezone: 'America/Sao_Paulo' } }],
+    tools: [{
+      type: 'web_search',
+      search_context_size: 'medium',
+      ...(scope === 'PURCHASE_SITES' ? { filters: { allowed_domains: purchaseSites(mode) } } : {}),
+      user_location: { type: 'approximate', country: 'BR', timezone: 'America/Sao_Paulo' }
+    }],
     tool_choice: 'required',
     max_tool_calls: MAX_WEB_SEARCHES,
     include: ['web_search_call.action.sources'],
@@ -284,15 +327,15 @@ async function requestTickets({ mode, origin, destination, date }, { userId, ope
   try {
     data = response.status === 'incomplete' ? null : JSON.parse(String(response.output_text || ''));
   } catch { /* tratado abaixo */ }
-  const { options, received } = normalizeTicketOptions(data, sites);
+  const { options, received } = normalizeTicketOptions(data, sites, purchaseSites(mode), scope);
   // Só métricas: sem cidades nem data.
   console.info(JSON.stringify({
-    evento: 'passagens_pesquisadas', modal: mode, modelo: response.model, status: response.status,
+    evento: 'passagens_pesquisadas', modal: mode, etapa: scope, modelo: response.model, status: response.status,
     pesquisas: (response.output || []).filter(item => item.type === 'web_search_call').length,
     sites: sites.size, recebidas: received, aceitas: options.length, tokens: totalTokens(response), ms: Date.now() - startedAt
   }));
   if (!data) throw new TransportSimulationError(502, 'INVALID_RESPONSE', MESSAGES.FALHA_OPENAI);
-  return { options, searchedAt: new Date().toISOString() };
+  return { scope, options, searchedAt: new Date().toISOString() };
 }
 
 export async function searchTickets(query, {
@@ -303,9 +346,10 @@ export async function searchTickets(query, {
   if (!openai && !ticketSearchAvailable()) {
     throw new TransportSimulationError(503, 'TICKETS_DISABLED', 'A busca de passagens não está habilitada neste servidor. Informe os valores manualmente.');
   }
-  const key = [query.mode, query.origin.city, query.origin.state, query.destination.city, query.destination.state, query.date, env.openaiModel].join('|');
+  const scope = query.scope || 'PURCHASE_SITES';
+  const key = [query.mode, scope, query.origin.city, query.origin.state, query.destination.city, query.destination.state, query.date, env.openaiModel].join('|');
   try {
-    return await cache.get(key, () => requestTickets(query, { userId, openai: openai || openAiClient(), budget }));
+    return await cache.get(key, () => requestTickets({ ...query, scope }, { userId, openai: openai || openAiClient(), budget }));
   } catch (error) {
     throw translateError(error);
   }

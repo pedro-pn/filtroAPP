@@ -58,6 +58,9 @@ export interface TicketLeg {
   source: { url: string; site: string };
 }
 
+/** PURCHASE_SITES: só onde a empresa compra. OTHER_SITES: último recurso, quando a primeira etapa volta vazia. */
+export type TicketScope = 'PURCHASE_SITES' | 'OTHER_SITES';
+
 export interface TicketOption {
   /** Empresas dos trechos, separadas por " + ". */
   company: string;
@@ -71,12 +74,15 @@ export interface TicketOption {
   note: string | null;
   /** Bilhetes em sequência; mais de um quando não há linha direta. */
   legs?: TicketLeg[];
+  /** Algum trecho fora dos sites onde a empresa compra (só na busca em outros sites). */
+  otherSite?: boolean;
   transfers: { toTerminal: RoadLeg | null; fromTerminal: RoadLeg | null };
   transferMinutes: number | null;
 }
 
 export interface TicketSearchResult {
   mode: TransportMode;
+  scope: TicketScope;
   searchedAt: string;
   options: TicketOption[];
 }
@@ -110,8 +116,8 @@ export async function locateTransportTrip(trip: TransportTripInput) {
   return data;
 }
 
-export async function searchTransportTickets(mode: TransportMode, date: string, trip: TransportTripInput) {
-  const { data } = await apiClient.post<TicketSearchResult>(`${BASE}/passagens`, { mode, date, ...trip });
+export async function searchTransportTickets(mode: TransportMode, date: string, trip: TransportTripInput, scope: TicketScope = 'PURCHASE_SITES') {
+  const { data } = await apiClient.post<TicketSearchResult>(`${BASE}/passagens`, { mode, date, scope, ...trip });
   return data;
 }
 
