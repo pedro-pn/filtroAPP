@@ -61,8 +61,9 @@
 .transport-ticket__fare { font-variant-numeric: tabular-nums; }
 .transport-ticket__route { color: var(--muted); font-size: var(--text-xs); line-height: var(--leading-xs); }
 .transport-ticket__foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); margin-block-start: var(--space-2); font-size: var(--text-xs); }
-.transport-ticket__foot a { display: inline-flex; align-items: center; gap: var(--space-1); min-height: 24px; color: var(--link); overflow-wrap: anywhere; }
-.transport-ticket__foot a:hover { color: var(--link-hover); }
+.transport-ticket__links { display: inline-flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); }
+.transport-ticket__links a { display: inline-flex; align-items: center; gap: var(--space-1); min-height: 24px; color: var(--link); font-weight: var(--font-medium); overflow-wrap: anywhere; }
+.transport-ticket__links a:hover { color: var(--link-hover); }
 .transport-mode__fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: var(--space-3); align-items: start; }
 .transport-mode__edit { display: grid; gap: var(--space-3); padding-block-start: var(--space-3); border-block-start: var(--border-width) solid var(--line); }
 .transport-mode__edit h3 { margin: 0; color: var(--ink); font-size: var(--text-sm); font-weight: var(--font-semibold); overflow-wrap: anywhere; }
@@ -70,8 +71,6 @@
 .transport-ticket__legs { display: grid; gap: var(--space-1); margin: var(--space-2) 0 0; padding: var(--space-2) 0 0 var(--space-6); border-block-start: var(--border-width) dashed var(--line); font-size: var(--text-xs); line-height: var(--leading-xs); }
 .transport-ticket__legs li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); color: var(--muted); }
 .transport-ticket__legs li > :first-child { color: var(--ink); }
-.transport-ticket__legs a { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--link); overflow-wrap: anywhere; }
-.transport-ticket__legs a:hover { color: var(--link-hover); }
 
 .transport-result > .fv-card__body { display: grid; gap: var(--space-4); min-width: 0; }
 .transport-result__head { display: grid; gap: var(--space-1); }

@@ -19,20 +19,23 @@ import {
 import { Alert, Button, Card, EmptyState, Field, Input, SearchInput, Skeleton } from '../../../components/ui/ds';
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
 import { useUsefulQueryContent } from '../../../observability/useUsefulContent';
-import { todayDateOnly } from '../../../utils/calendarGrid';
+import { addDateOnlyDays, todayDateOnly } from '../../../utils/calendarGrid';
 import { createSearchMatcher } from '../../../utils/search';
-import { draftFields, emptyDraft, formatDuration, formatMoney, invalidFields, modePaths, type TransportDraft, type TransportDraftField } from '../../../utils/transportSimulation';
+import { draftFields, emptyDraft, formatDuration, formatMoney, invalidFields, modePaths, routeLabel, type TransportDraft, type TransportDraftField } from '../../../utils/transportSimulation';
 import { DEFAULT_WAIT_MINUTES, type TransportMode } from '../../../../../shared/modules/transport-simulation.js';
 import { TransportAddressField } from './TransportAddressField';
 import { TransportModeCard } from './TransportModeCard';
 import { TransportPeopleResult, type TransportOptionLabel } from './TransportPeopleResult';
 import './TransportSimulationBoard.css';
 
+// Até quando as empresas costumam vender.
+const MAX_DAYS_AHEAD = 330;
 const addressSchema = z.object({ address: z.string().trim().min(3, 'Informe o endereço.'), placeId: z.string() });
 const tripFormSchema = z.object({
   origin: addressSchema,
   destination: addressSchema,
   date: z.string().min(1, 'Informe a data da viagem.').refine(value => !value || value >= todayDateOnly(), 'A data da viagem já passou.')
+    .refine(value => !value || value <= addDateOnlyDays(todayDateOnly(), MAX_DAYS_AHEAD), 'As empresas ainda não vendem passagens para essa data.')
 });
 type TripForm = z.infer<typeof tripFormSchema>;
 
@@ -51,8 +54,7 @@ function rateText(person: SimulationCollaborator) {
 }
 
 function optionLabel(mode: TransportMode, option: TicketOption | undefined): TransportOptionLabel {
-  if (!option) return { mode, company: 'Passagem informada à mão', route: null };
-  return { mode, company: option.company, route: `${option.departure.city} → ${option.arrival.city}` };
+  return { mode, route: option ? routeLabel(option) : 'Passagem informada à mão' };
 }
 
 export function TransportSimulationBoard() {
@@ -87,8 +89,8 @@ export function TransportSimulationBoard() {
   });
   const canSearch = Boolean(submitted && trip.isSuccess && config.data?.tickets);
   const ticketQuery = (mode: TransportMode, scope: TicketScope, enabled: boolean) => ({
-    queryKey: ['transport-simulation-tickets', mode, scope, submitted],
-    queryFn: () => searchTransportTickets(mode, submitted!.date, { origin: submitted!.origin, destination: submitted!.destination }, scope),
+    queryKey: ['transport-simulation-tickets', mode, scope, submitted?.origin, submitted?.destination],
+    queryFn: () => searchTransportTickets(mode, { origin: submitted!.origin, destination: submitted!.destination }, scope),
     enabled,
     ...ON_DEMAND
   });
@@ -138,6 +140,7 @@ export function TransportSimulationBoard() {
 
   // O custo de cada colaborador sai do servidor: o valor-hora só chega ao navegador de quem pode vê-lo.
   const paths = [...modes.BUS.paths, ...modes.PLANE.paths];
+  const optionCount = [modes.BUS, modes.PLANE].reduce((sum, item) => sum + Math.max(item.tickets.options.length, item.paths.length), 0);
   const costInput: TransportCostInput | null = team.length && paths.length ? { date: rateDate, collaboratorIds: team.map(person => person.id), paths } : null;
   const costKey = useDebouncedValue(costInput ? JSON.stringify(costInput) : '', COST_DELAY_MS);
   const costs = useQuery({
@@ -241,13 +244,13 @@ export function TransportSimulationBoard() {
       ) : null}
       {team.length ? (
         <TransportPeopleResult team={team} result={costInput ? costs.data : undefined} loading={Boolean(costInput) && !costs.data && !costError}
-          updating={costsPending && Boolean(costs.data)} error={costError} onRetry={() => void costs.refetch()} labelFor={labelFor} />
+          updating={costsPending && Boolean(costs.data)} pricedCount={paths.length} optionCount={optionCount} error={costError} onRetry={() => void costs.refetch()} labelFor={labelFor} />
       ) : null}
 
       <div className="transport-simulation__modes" data-transport-modes>
         {(['BUS', 'PLANE'] as const).map(mode => (
           <TransportModeCard key={mode} mode={mode} tickets={modes[mode].tickets} selectedIndex={modes[mode].selectedIndex} fields={modes[mode].fields}
-            invalid={modes[mode].invalid} choices={costInput ? costs.data?.choices || {} : {}} teamSize={team.length}
+            paths={modes[mode].paths} date={submitted?.date ?? ''} invalid={modes[mode].invalid} choices={costInput && paths.length > 1 ? costs.data?.choices || {} : {}} teamSize={team.length}
             onSelect={choice => updateDraft(mode, { choice })}
             onFieldChange={(field: TransportDraftField, value) => updateField(mode, field, value)}
             onRetry={() => void queries[mode].refetch()} />
@@ -255,7 +258,7 @@ export function TransportSimulationBoard() {
       </div>
 
       <p className="transport-hint">
-        Horas em viagem pelo custo do cargo em viagem, sem hora extra. Preços pesquisados por IA onde a empresa compra (ônibus: ClickBus e Quero Passagem; avião: Decolar da Livelo); outros sites só quando lá não há opção. Confira na fonte antes de comprar. Endereços e rotas: Google Maps. A simulação não é gravada.
+        Horas em viagem pelo custo do cargo em viagem, sem hora extra. A IA só sugere os trajetos: o preço e o tempo são os que você digita depois de ver no site onde a empresa compra (ônibus: ClickBus e Quero Passagem; avião: Decolar da Livelo). Endereços e rotas: Google Maps. A simulação não é gravada.
       </p>
     </div>
   );

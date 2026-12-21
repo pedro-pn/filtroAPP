@@ -12,4 +12,5 @@
 - [x] T012 Custo e melhor opção por colaborador, calculados no servidor; valor-hora só para ADMIN e Gestor do Efetivo
 - [x] T013 Busca de passagens em trechos para cidades sem linha direta (testada com a chave real em 18/12/2026)
 - [ ] T009 Aplicar a migração e configurar `GOOGLE_MAPS_*` no servidor — responsável: operação
-- [ ] T010 Validar a busca de passagens com a chave real, em trajetos conhecidos
+- [x] T010 Validar a busca de passagens com a chave real, em trajetos conhecidos (21/12/2026: o preço não era o da data)
+- [x] T014 Tirar o preço da pesquisa; links dos sites de compra com data e passageiros; preço e tempo digitados

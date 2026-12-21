@@ -17,13 +17,20 @@ async function searchTrip(page: Page) {
   await page.getByRole('button', { name: 'Buscar passagens' }).click();
 }
 
+// A busca traz só o trajeto: preço e tempo são os que a pessoa viu no site de compra.
+async function fillTicket(page: Page, mode: 'BUS' | 'PLANE', fare: string, travel: string) {
+  const card = page.locator(`[data-transport-mode="${mode}"]`);
+  await card.getByLabel('Passagem por pessoa').fill(fare);
+  await card.getByLabel('Tempo de viagem').fill(travel);
+}
+
 // Linha da tabela no desktop ou cartão no celular.
 function personRow(page: Page, name: string) {
   return page.locator('[data-transport-result]').locator('tr, .fv-mobile-list__items > li').filter({ hasText: name });
 }
 
 for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
-  test(`busca as passagens e escolhe a opção mais barata para cada colaborador (${viewport.width}px)`, async ({ page }) => {
+  test(`preço digitado de cada trajeto define a opção mais barata para cada colaborador (${viewport.width}px)`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await page.goto(PAGE);
     for (const name of [/Ana Exemplo/, /Bruno Modelo/, /Carla Fictícia/]) await page.getByRole('checkbox', { name }).check();
@@ -31,34 +38,57 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
     await searchTrip(page);
     await expect(page.getByText('Cidade Alfa/SC → Cidade Beta/RJ')).toBeVisible();
 
+    const bus = page.locator('[data-transport-mode="BUS"]');
+    const plane = page.locator('[data-transport-mode="PLANE"]');
+    const result = page.locator('[data-transport-result]');
+    // Nenhum preço vem da busca, e sem preço ninguém tem custo.
+    await expect(bus.getByText('Falta preço e tempo')).toHaveCount(2);
+    await expect(bus.getByLabel('Passagem por pessoa')).toHaveValue('');
+    await expect(bus.getByLabel('Tempo de viagem')).toHaveValue('');
+    await expect(bus.getByText('cerca de 18h30')).toBeVisible();
+    await expect(result.getByText('Digite a passagem e o tempo de viagem de ao menos uma opção para calcular.')).toBeVisible();
+    await expect(page.locator('.transport-result__summary')).toHaveCount(0);
+
+    // O link abre o site onde a empresa compra, na data da viagem e com a equipe.
+    const date = inDays(20);
+    const [year, month, day] = date.split('-');
+    await expect(plane.getByRole('link', { name: /Ver preço na Livelo/ })).toHaveAttribute('href', `https://livelo.viagens.decolar.com/shop/flights/results/oneway/AAA/GGG/${date}/3/0/0`);
+    await expect(plane.getByText('Preço final na Livelo, com taxas, dividido por 3 passageiros.')).toBeVisible();
+    await expect(bus.getByRole('link', { name: /Ver preço na ClickBus/ }).first()).toHaveAttribute('href', `https://www.clickbus.com.br/onibus/cidade-alfa-sc/cidade-beta-rj?departureDate=${date}`);
+    await expect(bus.getByRole('link', { name: /Ver preço na Quero Passagem/ }).first()).toHaveAttribute('href', `https://queropassagem.com.br/onibus/cidade-alfa-sc-para-cidade-beta-rj?ida=${day}-${month}-${year}`);
+    // Viagem em dois trechos: cada um com o próprio link.
+    const legs = bus.getByRole('list', { name: 'Trechos' }).getByRole('listitem');
+    await expect(legs).toHaveCount(2);
+    await expect(legs.nth(1).getByRole('link', { name: /Ver preço na ClickBus/ })).toHaveAttribute('href', `https://www.clickbus.com.br/onibus/cidade-polo-pr/cidade-beta-rj?departureDate=${date}`);
+
+    await fillTicket(page, 'BUS', '289,90', '18h30');
+    await expect(result.getByText('Comparação só com 1 de 3 opções: as outras estão sem preço ou tempo de viagem.')).toBeVisible();
+    await expect(personRow(page, 'Ana Exemplo')).toContainText('R$ 2.091,70');
+    await expect(page.getByText(/Melhor para/)).toHaveCount(0);
+    await fillTicket(page, 'PLANE', '812,40', '2h10');
     // Ônibus: 289,90 + 19h30 × valor-hora. Avião: 812,40 + 7h23 × valor-hora. Quem custa mais por hora vai de avião;
     // para a Carla o ônibus ainda compensa.
     const summary = page.locator('.transport-result__summary');
     await expect(summary).toContainText('R$ 3.717,79');
     await expect(summary).toContainText('2 de avião · 1 de ônibus');
-    await expect(summary).toContainText('R$ 2.113,46 a menos do que mandar todos de ônibus (Expresso Modelo)');
+    await expect(summary).toContainText('R$ 822,79 a menos do que mandar todos de ônibus (Cidade Alfa → Cidade Beta)');
     await expect(personRow(page, 'Ana Exemplo')).toContainText('Avião');
+    await expect(personRow(page, 'Ana Exemplo')).toContainText('Cidade Alfa (AAA) → Cidade Gama (GGG)');
     await expect(personRow(page, 'Ana Exemplo')).toContainText('R$ 1.494,62');
     await expect(personRow(page, 'Ana Exemplo')).toContainText('Ônibus: R$ 2.091,70 (+R$ 597,08)');
     await expect(personRow(page, 'Ana Exemplo')).toContainText('R$ 682,22'); // horas em viagem: só para o gestor
     await expect(personRow(page, 'Bruno Modelo')).toContainText('R$ 1.268,32');
-    await expect(personRow(page, 'Carla Fictícia')).toContainText('Viação Exemplo');
     await expect(personRow(page, 'Carla Fictícia')).toContainText('R$ 954,85');
     await expect(personRow(page, 'Carla Fictícia')).toContainText('Avião: R$ 1.064,17 (+R$ 109,32)');
-
-    const bus = page.locator('[data-transport-mode="BUS"]');
-    const plane = page.locator('[data-transport-mode="PLANE"]');
     await expect(plane.getByText('Melhor para 2 colaboradores').first()).toBeVisible();
     await expect(bus.getByText('Melhor para 1 colaborador').first()).toBeVisible();
-    await expect(plane.getByRole('link', { name: /passagens\.example/ })).toHaveAttribute('href', 'https://passagens.example/alfa-beta');
-    // Viagem em dois trechos: cada um com preço e fonte.
-    await expect(bus.getByRole('list', { name: 'Trechos' })).toContainText('Cidade Alfa → Cidade Polo · Viação Um');
-    await expect(bus.getByRole('link', { name: /horarios\.example/ })).toHaveAttribute('href', 'https://horarios.example/alfa-polo');
 
-    // Selecionar mostra os valores da opção; o ajuste vale só para ela e recalcula para todos.
-    await bus.getByRole('radio', { name: /Expresso Modelo/ }).check();
-    await expect(bus.getByLabel('Passagem por pessoa')).toHaveValue('249,50');
-    await bus.getByRole('radio', { name: /Viação Exemplo/ }).check();
+    // Os valores são de cada trajeto: o segundo começa vazio, e o ajuste recalcula para todos.
+    await bus.getByRole('radio', { name: /2 trechos/ }).check();
+    await expect(bus.getByLabel('Passagem por pessoa')).toHaveValue('');
+    await fillTicket(page, 'BUS', '310', '21h');
+    await expect(result.getByText(/Comparação só com/)).toHaveCount(0);
+    await bus.getByRole('radio', { name: /cerca de|18h30/ }).first().check();
     await expect(bus.getByLabel('Passagem por pessoa')).toHaveValue('289,90');
     await plane.getByLabel('Passagem por pessoa').fill('5.000,00');
     await expect(bus.getByText('Melhor para toda a equipe')).toBeVisible();
@@ -86,8 +116,10 @@ test('sem opção na Decolar, pesquisa em outros sites e avisa que a compra é n
   await expect(plane.getByText('Não encontrada na Decolar')).toBeVisible();
   await expect(plane.getByText(/a compra é feita na Decolar/)).toBeVisible();
   await expect(plane.getByText('Outro site', { exact: true })).toBeVisible();
-  await expect(plane.getByRole('link', { name: /voos\.example/ })).toBeVisible();
-  // A opção de outro site entra na conta como qualquer outra.
+  // O link de compra continua sendo o da Livelo; o outro site aparece só como origem do trajeto.
+  await expect(plane.getByRole('link', { name: /Ver preço na Livelo/ })).toBeVisible();
+  await expect(plane.getByRole('link', { name: /Trajeto visto em voos\.example/ })).toHaveAttribute('href', 'https://voos.example/alfa-gama');
+  await fillTicket(page, 'PLANE', '812,40', '2h10');
   await expect(personRow(page, 'Ana Exemplo')).toContainText('R$ 1.494,62');
   // O ônibus achou nos sites de compra: nem aviso nem segunda busca.
   await expect(page.locator('[data-transport-mode="BUS"]').getByText('Outro site', { exact: true })).toHaveCount(0);
@@ -99,7 +131,7 @@ test('sem opção na Decolar nem em outros sites, os valores ficam para preenche
   await page.goto(`${PAGE}?semAviao=1`);
   await searchTrip(page);
   const plane = page.locator('[data-transport-mode="PLANE"]');
-  await expect(plane.getByText('Nenhuma passagem com preço e duração confirmados na Decolar nem em outros sites. Preencha os valores abaixo.')).toBeVisible();
+  await expect(plane.getByText('Nenhum trajeto encontrado na Decolar nem em outros sites. Se houver passagem, preencha os valores abaixo.')).toBeVisible();
   await expect(plane.getByLabel('Passagem por pessoa')).toHaveValue('');
 });
 
@@ -108,6 +140,7 @@ test('conta sem permissão de valor-hora vê o custo e a melhor opção de cada 
   await page.getByRole('checkbox', { name: /Ana Exemplo/ }).check();
   await expect(page.getByRole('checkbox', { name: /Ana Exemplo/ })).not.toHaveAccessibleName(/\/h/);
   await searchTrip(page);
+  await fillTicket(page, 'PLANE', '812,40', '2h10');
   await expect(personRow(page, 'Ana Exemplo')).toContainText('R$ 1.494,62');
   const result = page.locator('[data-transport-result]');
   await expect(result.getByRole('columnheader', { name: 'Valor/hora' })).toHaveCount(0);
@@ -126,6 +159,7 @@ test('campos obrigatórios, colaborador sem valor-hora e traslado não calculado
   await page.getByRole('checkbox', { name: /Davi Teste/ }).check();
   await searchTrip(page);
   await expect(page.getByText('Comparação incompleta')).toBeVisible();
+  await fillTicket(page, 'BUS', '289,90', '18h30');
   await expect(personRow(page, 'Davi Teste')).toContainText('Sem custo do cargo');
   await expect(page.locator('.transport-result__summary')).toContainText('Incompleto');
   const plane = page.locator('[data-transport-mode="PLANE"]');
@@ -140,8 +174,8 @@ test('falha na busca de um modal não impede comparar com valores digitados', as
   await searchTrip(page);
   const bus = page.locator('[data-transport-mode="BUS"]');
   await expect(bus.getByText(/busca de passagens demorou/)).toBeVisible();
-  await bus.getByLabel('Passagem por pessoa').fill('250');
-  await bus.getByLabel('Tempo de viagem').fill('18:30');
+  await fillTicket(page, 'BUS', '250', '18:30');
+  await fillTicket(page, 'PLANE', '812,40', '2h10');
   // 250 + 19h × 34,10 = 897,90, contra 1.064,17 de avião.
   await expect(personRow(page, 'Carla Fictícia')).toContainText('Passagem informada à mão');
   await expect(personRow(page, 'Carla Fictícia')).toContainText('R$ 897,90');
@@ -265,4 +299,21 @@ test('a permissão do simulador é marcada na conta junto com o acesso ao Efetiv
   await page.getByRole('button', { name: 'Editar', exact: true }).click();
   await page.getByRole('checkbox', { name: 'Efetivo Operacional - Visualizador' }).uncheck();
   await expect(permission).toHaveCount(0);
+});
+
+test('trocar a data descarta os preços digitados, que eram da data anterior', async ({ page }) => {
+  await page.goto(PAGE);
+  await searchTrip(page);
+  const plane = page.locator('[data-transport-mode="PLANE"]');
+  await expect(plane.getByRole('link', { name: /Ver preço na Livelo/ })).toHaveAttribute('href', new RegExp(`/${inDays(20)}/1/0/0$`));
+  await fillTicket(page, 'PLANE', '812,40', '2h10');
+  await page.getByLabel('Data da viagem').fill(inDays(400));
+  await page.getByRole('button', { name: 'Buscar passagens' }).click();
+  await expect(page.getByText('As empresas ainda não vendem passagens para essa data.')).toBeVisible();
+  await page.getByLabel('Data da viagem').fill(inDays(30));
+  await page.getByRole('button', { name: 'Buscar passagens' }).click();
+  await expect(plane.getByRole('link', { name: /Ver preço na Livelo/ })).toHaveAttribute('href', new RegExp(`/${inDays(30)}/1/0/0$`));
+  await expect(plane.getByLabel('Passagem por pessoa')).toHaveValue('');
+  // O trajeto é o mesmo: não gasta outra busca.
+  expect(await ticketSearches(page)).toHaveLength(2);
 });

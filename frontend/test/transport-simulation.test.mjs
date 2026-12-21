@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { dataUpdatesForRequest } from '../src/api/dataUpdates.ts';
-import { draftFields, emptyDraft, fieldsToPath, formatDuration, invalidFields, modePaths, parseDuration, parseMoney } from '../src/utils/transportSimulation.ts';
+import { draftFields, emptyDraft, fieldsToPath, formatDuration, invalidFields, modePaths, parseDuration, parseMoney, purchaseLinks, routeLabel } from '../src/utils/transportSimulation.ts';
 
 // Simulador de transporte (feature 044). Dados fictícios.
 
@@ -23,25 +23,40 @@ test('valor em reais com vírgula, ponto de milhar ou ponto decimal', () => {
   for (const text of ['', 'abc', '-10', '1,234', '10,5,5']) assert.equal(parseMoney(text), null, text);
 });
 
-test('campo digitado vale sobre a opção; apagado fica vazio e inválido é apontado', () => {
-  const option = { fare: 1289.9, travelMinutes: 130, transferMinutes: null };
+test('passagem e tempo de viagem só vêm do que a pessoa digitou; do trajeto vem o traslado', () => {
+  const option = { estimatedMinutes: 130, transferMinutes: 45 };
   const draft = emptyDraft(120);
-  assert.deepEqual(draftFields(draft, option), { fare: '1.289,90', travel: '2h10', transfer: '', transferCost: '', wait: '2h00' });
-  assert.deepEqual(fieldsToPath('PLANE:0', 'PLANE', draftFields(draft, option)), { key: 'PLANE:0', mode: 'PLANE', fare: 1289.9, travelMinutes: 130, transferMinutes: null, waitMinutes: 120, transferCost: null });
-  const edited = draftFields({ ...draft, edits: { 0: { fare: '', travel: 'logo' } } }, option);
-  assert.equal(edited.fare, '');
-  assert.deepEqual([...invalidFields(edited)], ['travel']);
+  assert.deepEqual(draftFields(draft, option), { fare: '', travel: '', transfer: '0h45', transferCost: '', wait: '2h00' });
+  const edited = draftFields({ ...draft, edits: { 0: { fare: '1.289,90', travel: '2h10', transfer: '' } } }, option);
+  assert.deepEqual(fieldsToPath('PLANE:0', 'PLANE', edited), { key: 'PLANE:0', mode: 'PLANE', fare: 1289.9, travelMinutes: 130, transferMinutes: null, waitMinutes: 120, transferCost: null });
+  assert.deepEqual([...invalidFields({ ...edited, travel: 'logo' })], ['travel']);
 });
 
-test('todas as opções entram na conta, cada uma com os próprios ajustes; sem opção vale a digitada à mão', () => {
-  const options = [{ fare: 289.9, travelMinutes: 1110, transferMinutes: 30 }, { fare: 249.5, travelMinutes: 1560, transferMinutes: null }, { fare: 300, travelMinutes: 600, transferMinutes: 0 }];
-  const draft = { choice: 1, wait: '0h30', edits: { 1: { fare: '200', transferCost: '40' }, 2: { travel: 'x' } } };
+test('só entra na conta a opção com preço e tempo, cada uma com os próprios valores; sem opção vale a digitada à mão', () => {
+  const options = [{ estimatedMinutes: 1110, transferMinutes: 30 }, { estimatedMinutes: 1560, transferMinutes: null }, { estimatedMinutes: 600, transferMinutes: 0 }];
+  assert.deepEqual(modePaths('BUS', options, emptyDraft(30)), []);
+  const draft = { choice: 1, wait: '0h30', edits: { 0: { fare: '289,90', travel: '18h30' }, 1: { fare: '200', travel: '26h', transferCost: '40' }, 2: { fare: '300', travel: 'x' } } };
   assert.deepEqual(modePaths('BUS', options, draft), [
     { key: 'BUS:0', mode: 'BUS', fare: 289.9, travelMinutes: 1110, transferMinutes: 30, waitMinutes: 30, transferCost: 0 },
     { key: 'BUS:1', mode: 'BUS', fare: 200, travelMinutes: 1560, transferMinutes: 0, waitMinutes: 30, transferCost: 40 }
   ]);
   assert.deepEqual(modePaths('PLANE', [], emptyDraft(120)), []);
   assert.deepEqual(modePaths('PLANE', [], { ...emptyDraft(120), edits: { 0: { fare: '700', travel: '2h' } } }).map(path => [path.key, path.fare, path.travelMinutes]), [['PLANE:0', 700, 120]]);
+});
+
+test('o link abre a busca do site de compra na data da viagem e, no avião, com os passageiros', () => {
+  const terminal = (city, state, iata = null) => ({ name: '', city, state, iata });
+  const plane = { departure: terminal('Navegantes', 'SC', 'NVT'), arrival: terminal('Rio de Janeiro', 'RJ', 'GIG') };
+  const livelo = passengers => [{ site: 'Livelo', url: `https://livelo.viagens.decolar.com/shop/flights/results/oneway/NVT/GIG/2030-05-10/${passengers}/0/0` }];
+  assert.deepEqual(purchaseLinks('PLANE', plane, '2030-05-10', 3), livelo(3));
+  // Equipe ainda não escolhida: 1 passageiro. Acima de 8 a Livelo recusa a busca.
+  assert.deepEqual(purchaseLinks('PLANE', plane, '2030-05-10', 0), livelo(1));
+  assert.deepEqual(purchaseLinks('PLANE', plane, '2030-05-10', 12), livelo(8));
+  assert.equal(routeLabel(plane), 'Navegantes (NVT) → Rio de Janeiro (GIG)');
+  assert.deepEqual(purchaseLinks('BUS', { departure: terminal('São Paulo', 'SP'), arrival: terminal('Goiânia', 'GO') }, '2030-05-10', 3), [
+    { site: 'ClickBus', url: 'https://www.clickbus.com.br/onibus/sao-paulo-sp-todos/goiania-go?departureDate=2030-05-10' },
+    { site: 'Quero Passagem', url: 'https://queropassagem.com.br/onibus/sao-paulo-sp-para-goiania-go?ida=10-05-2030' }
+  ]);
 });
 
 test('buscar endereço ou passagem não recarrega as outras telas', () => {
