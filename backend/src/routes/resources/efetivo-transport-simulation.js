@@ -58,7 +58,7 @@ export function createTransportSimulationRouter({
     limit('transporte-trajeto', 20, 'Muitas simulações em sequência. Aguarde um minuto.'),
     handle(async req => locate(tripSchema.parse(req.body))));
 
-  defineRoute(router, efetivoRoute('POST /passagens', { summary: 'Simulador de transporte: pesquisar passagens de ônibus ou avião', body: ticketSearchSchema, ...ok, errors: [400, 401, 403, 422, 429, 502, 503, 504] }),
+  defineRoute(router, efetivoRoute('POST /passagens', { summary: 'Simulador de transporte: pesquisar trajetos de ônibus ou avião (sem preço)', body: ticketSearchSchema, ...ok, errors: [400, 401, 403, 422, 429, 502, 503, 504] }),
     limit('transporte-passagens', 10, 'Muitas buscas de passagem em sequência. Aguarde um minuto.'),
     handle(async req => tickets(ticketSearchSchema.parse(req.body), { userId: req.auth.user.id })));
 

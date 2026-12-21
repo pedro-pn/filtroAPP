@@ -10,11 +10,10 @@ const MODE = {
   PLANE: { name: 'Avião', icon: Plane }
 } as const;
 
-/** Como a tela descreve uma opção: empresa e trajeto entre os terminais. */
+/** Como a tela descreve uma opção: o trajeto entre os terminais ou que foi informada à mão. */
 export interface TransportOptionLabel {
   mode: TransportMode;
-  company: string;
-  route: string | null;
+  route: string;
 }
 
 interface PersonRow extends SimulationCollaborator {
@@ -32,8 +31,7 @@ function OptionCell({ label }: { label: TransportOptionLabel | undefined }) {
   return (
     <span className="transport-result__option">
       <ModeName mode={label.mode} />
-      <span>{label.company}</span>
-      {label.route ? <small>{label.route}</small> : null}
+      <span>{label.route}</span>
     </span>
   );
 }
@@ -56,11 +54,14 @@ function splitText(choices: Record<string, number>) {
   }).join(' · ');
 }
 
-export function TransportPeopleResult({ team, result, loading, updating, error, onRetry, labelFor }: {
+export function TransportPeopleResult({ team, result, loading, updating, pricedCount, optionCount, error, onRetry, labelFor }: {
   team: readonly SimulationCollaborator[];
   result: TransportCostResult | undefined;
   loading: boolean;
   updating: boolean;
+  /** Opções com preço e tempo digitados, e o total de opções na tela. */
+  pricedCount: number;
+  optionCount: number;
   error: string | null;
   onRetry: () => void;
   labelFor: (key: string) => TransportOptionLabel | undefined;
@@ -71,6 +72,8 @@ export function TransportPeopleResult({ team, result, loading, updating, error, 
     return { ...person, result: personResult, best: personResult?.options.find(option => option.key === personResult.best) || null };
   });
   const showRates = Boolean(result?.showRates);
+  // Com uma opção só não há comparação a mostrar.
+  const comparable = pricedCount > 1;
   const anyTransfer = rows.some(row => row.best && row.best.transfer > 0);
   const baseline = result?.baseline ? labelFor(result.baseline.key) : undefined;
 
@@ -84,17 +87,22 @@ export function TransportPeopleResult({ team, result, loading, updating, error, 
       {error ? <Alert tone="danger" title="Não foi possível calcular os custos" action={{ label: 'Tentar novamente', onClick: onRetry }}>{error}</Alert> : null}
       {loading && !result ? <Skeleton variant="table-rows" lines={Math.min(Math.max(team.length, 2), 6)} label="Calculando os custos" /> : null}
 
+      {!pricedCount ? <p className="transport-hint" role="status">Digite a passagem e o tempo de viagem de ao menos uma opção para calcular.</p> : null}
+      {pricedCount && pricedCount < optionCount ? (
+        <Alert tone="info">Comparação só com {pricedCount} de {optionCount} opções: as outras estão sem preço ou tempo de viagem.</Alert>
+      ) : null}
+
       {result ? (
         <>
           <dl className="transport-result__summary" aria-busy={updating}>
             <div><dt>Custo total da equipe</dt><dd>{result.total === null ? 'Incompleto' : formatMoney(result.total)}</dd></div>
-            {splitText(result.choices) ? <div><dt>Melhor opção</dt><dd>{splitText(result.choices)}</dd></div> : null}
-            {result.savings !== null && baseline ? (
+            {comparable && splitText(result.choices) ? <div><dt>Melhor opção</dt><dd>{splitText(result.choices)}</dd></div> : null}
+            {comparable && result.savings !== null && baseline ? (
               <div className="transport-result__savings">
                 <dt>Comparado à passagem mais barata</dt>
                 <dd>{result.savings > 0
-                  ? `${formatMoney(result.savings)} a menos do que mandar todos de ${MODE[baseline.mode].name.toLowerCase()} (${baseline.company})`
-                  : `A passagem mais barata (${MODE[baseline.mode].name.toLowerCase()}, ${baseline.company}) já é a melhor para todos.`}</dd>
+                  ? `${formatMoney(result.savings)} a menos do que mandar todos de ${MODE[baseline.mode].name.toLowerCase()} (${baseline.route})`
+                  : `A passagem mais barata (${MODE[baseline.mode].name.toLowerCase()}, ${baseline.route}) já é a melhor para todos.`}</dd>
               </div>
             ) : null}
           </dl>
@@ -117,7 +125,7 @@ export function TransportPeopleResult({ team, result, loading, updating, error, 
               status: row.best ? <Badge tone="success">{MODE[row.best.mode].name}</Badge> : <Badge tone="warning">Sem custo do cargo</Badge>,
               value: money(row.result?.total),
               metadata: [
-                ...(row.best ? [{ label: 'Opção', value: [labelFor(row.best.key)?.company, labelFor(row.best.key)?.route].filter(Boolean).join(' · ') }] : []),
+                ...(row.best ? [{ label: 'Opção', value: labelFor(row.best.key)?.route ?? '—' }] : []),
                 ...(showRates ? [{ label: 'Valor/hora', value: money(row.hourlyCost) }] : []),
                 { label: 'Tempo porta a porta', value: row.best ? formatDuration(row.best.minutes) : '—' },
                 { label: 'Passagem', value: money(row.best?.fare) },

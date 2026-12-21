@@ -1,20 +1,37 @@
 # Plan: Simulador de transporte (044)
 
-## Fonte das passagens
+## Fonte dos trajetos e dos preços
+
+**Correção de 21/12/2026: a pesquisa não informa mais preço.** O GPT só lê páginas indexadas de divulgação ("a partir
+de..."), de outra data, mesmo quando marcava o preço como "da data". Testado abrindo o endereço exato com a data nos três
+sites: a lista de preços é montada na hora por JavaScript e não chega ao modelo. Agora a pesquisa acha só os trajetos, a
+tela abre o site de compra na data, e a pessoa digita o preço e o tempo.
+
+Preço automático na data exigiria uma fonte paga ou contratada: SerpApi (Google Voos) para o avião, cujo preço não é o da
+Livelo, e a API de parceiros da ClickBus para o ônibus. Ler os sites pelo servidor foi descartado: os termos da
+ClickBus vedam extração automatizada sem consentimento, e o `robots.txt` da Livelo Viagens fecha as páginas de passagem.
+
+**Endereços dos links** (`purchaseLinks`, em `frontend/src/utils/transportSimulation.ts`), conferidos nos sites:
+
+| Site | Endereço | Observação |
+|---|---|---|
+| Decolar da Livelo | `livelo.viagens.decolar.com/shop/flights/results/oneway/{IATA}/{IATA}/{AAAA-MM-DD}/{adultos}/0/0` | Até 8 adultos; com 9, "número de passageiros inválido" |
+| ClickBus | `clickbus.com.br/onibus/{cidade-uf}/{cidade-uf}?departureDate={AAAA-MM-DD}` | São Paulo só com `sao-paulo-sp-todos`; cidade desconhecida abre a página inicial de ônibus |
+| Quero Passagem | `queropassagem.com.br/onibus/{cidade-uf}-para-{cidade-uf}?ida={DD-MM-AAAA}` | Cidade desconhecida dá 404 |
 
 | | A favor | Contra | Decisão |
 |---|---|---|---|
-| **GPT com pesquisa na web** (Responses API, ferramenta `web_search`) | Cobre ônibus e avião; chave da OpenAI já existe no servidor | Pago por pesquisa, além dos tokens; até um minuto; o preço pode ser só de referência | **Adotada** |
+| **GPT com pesquisa na web** (Responses API, ferramenta `web_search`) | Cobre ônibus e avião; chave da OpenAI já existe no servidor | Pago por pesquisa, além dos tokens; não enxerga o preço da data | **Adotada só para os trajetos** |
 | API gratuita da Amadeus (aviões) | Dado estruturado | Cadastro gratuito encerrado em 17/07/2026 | Descartada |
-| SerpApi (Google Voos) | Plano gratuito de 250 buscas por mês; preço estruturado | Só avião; exige conta e chave novas | Alternativa futura para o avião |
-| API de ônibus (ClickBus, Quero Passagem etc.) | — | Nenhuma API pública encontrada | — |
+| SerpApi (Google Voos) | Plano gratuito de 250 buscas por mês; preço estruturado | Só avião; exige conta e chave novas; preço não é o da Livelo | Alternativa futura para o avião |
+| API de ônibus (ClickBus, Quero Passagem etc.) | Preço na data | A da ClickBus é só para parceiros, com credencial do comercial deles | Alternativa futura para o ônibus |
 
 **Sites pesquisados** (18/12/2026): primeiro só onde a empresa compra, por causa da pontuação. Ônibus:
 `clickbus.com.br` e `queropassagem.com.br`. Avião: `decolar.com`, que inclui a Decolar da Livelo
 (`livelo.viagens.decolar.com`, onde a compra é feita). A lista vai no filtro da própria pesquisa
-(`filters.allowed_domains`, subdomínios incluídos) e a página de cada preço é conferida de novo no servidor. No avião, a
+(`filters.allowed_domains`, subdomínios incluídos) e a página de cada trajeto é conferida de novo no servidor. No avião, a
 instrução manda listar as cidades com aeroporto até ~300 km e pesquisar a página da Decolar de cada par: sem isso o
-modelo insistia na página de Macaé, que não mostra a duração, e voltava vazio.
+modelo insistia na página de Macaé e voltava vazio.
 
 **Último recurso**: `POST /passagens` com `scope: OTHER_SITES` pesquisa sem filtro de sites e marca `otherSite` na opção
 com algum trecho fora dos sites de compra. A tela só pede essa segunda etapa quando a primeira (`PURCHASE_SITES`, o
@@ -27,7 +44,7 @@ nginx; cada etapa tem o próprio cache e conta no limite diário do usuário.
 - **Backend** (`backend/src/lib/efetivo/transport-simulation/`):
   - `google-maps.js`: sugestões (Places API New), endereço → cidade/UF (Geocoding) e km/tempo de carro (Routes). Mesma
     forma do adaptador do Precifica: modos `off`, `fake` e `real`, cota diária no banco (`UsageCounter`) e cache.
-  - `tickets.js`: pesquisa de passagens, descarte do que não tem fonte, limite por usuário e cache de 30 min.
+  - `tickets.js`: pesquisa de trajetos, descarte do que não tem fonte, limite por usuário e cache de 30 min.
   - `service.js`: valor-hora da equipe (`buildCollaboratorHourlyRates`), traslado até os terminais e o cálculo por
     colaborador (`simulateTeam` do módulo compartilhado), sem o custo das horas para quem não vê o valor-hora.
 - **Rotas**: `/api/efetivo/simulador-transporte` — `GET /config`, `GET /colaboradores`, `POST /enderecos`,
@@ -55,5 +72,5 @@ para saber as cidades.
 ## Validação
 
 - Adaptador do Google conferido contra a API real em 2026-12-17, com endereços públicos.
-- Pesquisa de passagens testada só com respostas simuladas. Antes de divulgar, conferir em produção um trajeto conhecido
-  contra os sites de venda.
+- Pesquisa de trajetos testada com a chave real e os links abertos nos três sites em 21/12/2026: data, trecho e número de
+  passageiros corretos.

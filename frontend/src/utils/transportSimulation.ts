@@ -1,7 +1,7 @@
 import type { TransportMode, TransportPath } from '../../../shared/modules/transport-simulation.js';
-import type { TicketOption } from '../api/transportSimulation';
+import type { TicketLeg, TicketOption, TicketTerminal } from '../api/transportSimulation';
 
-/** Valores ajustados à mão numa opção. Campo ausente usa o valor encontrado na busca. */
+/** Valores digitados numa opção. Só o tempo de traslado vem preenchido, calculado pelo mapa. */
 export interface TransportOptionEdits {
   fare?: string;
   travel?: string;
@@ -53,16 +53,53 @@ export function formatMoney(value: number) {
   return value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 }
 
-function moneyField(value: number) {
-  return value.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+export function terminalLabel(terminal: TicketTerminal) {
+  return terminal.iata ? `${terminal.city} (${terminal.iata})` : terminal.city;
 }
 
-/** Texto de cada campo da opção: o que foi digitado ou o valor encontrado na busca. */
+export function routeLabel({ departure, arrival }: Pick<TicketLeg, 'departure' | 'arrival'>) {
+  return `${terminalLabel(departure)} → ${terminalLabel(arrival)}`;
+}
+
+/** Limite da busca da Decolar da Livelo; com 9 ela responde "número de passageiros inválido" (21/12/2026). */
+export const MAX_PLANE_PASSENGERS = 8;
+
+export function searchPassengers(teamSize: number) {
+  return Math.min(Math.max(teamSize, 1), MAX_PLANE_PASSENGERS);
+}
+
+function citySlug({ city, state }: TicketTerminal) {
+  return `${city} ${state}`.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+}
+
+// Na ClickBus, São Paulo só abre com todos os terminais.
+function clickBusSlug(terminal: TicketTerminal) {
+  const slug = citySlug(terminal);
+  return slug === 'sao-paulo-sp' ? 'sao-paulo-sp-todos' : slug;
+}
+
+/**
+ * Busca do trecho nos sites onde a empresa compra, já na data da viagem e, no avião, com os passageiros. Endereços
+ * conferidos nos sites em 21/12/2026. Cidade que o site de ônibus não conhece abre a página dele sem a busca.
+ */
+export function purchaseLinks(mode: TransportMode, leg: Pick<TicketLeg, 'departure' | 'arrival'>, date: string, teamSize: number): Array<{ site: string; url: string }> {
+  const { departure, arrival } = leg;
+  if (mode === 'PLANE') {
+    return [{ site: 'Livelo', url: `https://livelo.viagens.decolar.com/shop/flights/results/oneway/${departure.iata}/${arrival.iata}/${date}/${searchPassengers(teamSize)}/0/0` }];
+  }
+  const [year, month, day] = date.split('-');
+  return [
+    { site: 'ClickBus', url: `https://www.clickbus.com.br/onibus/${clickBusSlug(departure)}/${clickBusSlug(arrival)}?departureDate=${date}` },
+    { site: 'Quero Passagem', url: `https://queropassagem.com.br/onibus/${citySlug(departure)}-para-${citySlug(arrival)}?ida=${day}-${month}-${year}` }
+  ];
+}
+
+/** Texto de cada campo da opção. Passagem e tempo de viagem são sempre os digitados: a busca não sabe os da data. */
 export function draftFields(draft: TransportDraft, option: TicketOption | undefined, index = draft.choice): Record<TransportDraftField, string> {
   const edits = draft.edits[index] || {};
   return {
-    fare: edits.fare ?? (option ? moneyField(option.fare) : ''),
-    travel: edits.travel ?? formatDuration(option?.travelMinutes),
+    fare: edits.fare ?? '',
+    travel: edits.travel ?? '',
     transfer: edits.transfer ?? formatDuration(option?.transferMinutes),
     transferCost: edits.transferCost ?? '',
     wait: draft.wait

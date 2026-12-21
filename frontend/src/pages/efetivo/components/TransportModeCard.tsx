@@ -1,9 +1,10 @@
 import { Bus, ExternalLink, Plane } from 'lucide-react';
+import type { ReactNode } from 'react';
 
 import type { TicketLeg, TicketOption } from '../../../api/transportSimulation';
 import { Alert, Badge, Button, Card, Field, Input, Skeleton } from '../../../components/ui/ds';
-import { formatDuration, formatMoney, type TransportDraftField } from '../../../utils/transportSimulation';
-import type { TransportMode } from '../../../../../shared/modules/transport-simulation.js';
+import { formatDuration, formatMoney, MAX_PLANE_PASSENGERS, purchaseLinks, routeLabel, searchPassengers, type TransportDraftField } from '../../../utils/transportSimulation';
+import type { TransportMode, TransportPath } from '../../../../../shared/modules/transport-simulation.js';
 
 const MODE = {
   // Sites onde a empresa compra (pontuação). A busca começa só neles; outros sites são o último recurso.
@@ -23,16 +24,21 @@ export interface TransportTicketsState {
   options: TicketOption[];
 }
 
-function stopsText(stops: number | null) {
-  if (stops === null) return null;
-  return stops === 0 ? 'direto' : `${stops} ${stops === 1 ? 'parada' : 'paradas'}`;
+function ExternalAnchor({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer">
+      {children} <ExternalLink size={13} aria-hidden="true" /><span className="sr-only">(abre em nova aba)</span>
+    </a>
+  );
 }
 
-function SourceLink({ source }: { source: TicketLeg['source'] }) {
+// Preço da data, no site onde a empresa compra. A página da pesquisa só aparece quando o trajeto foi visto em outro site.
+function LegLinks({ mode, leg, date, teamSize, otherSite }: { mode: TransportMode; leg: TicketLeg; date: string; teamSize: number; otherSite: boolean }) {
   return (
-    <a href={source.url} target="_blank" rel="noopener noreferrer">
-      {source.site} <ExternalLink size={13} aria-hidden="true" /><span className="sr-only">(abre em nova aba)</span>
-    </a>
+    <span className="transport-ticket__links">
+      {purchaseLinks(mode, leg, date, teamSize).map(link => <ExternalAnchor key={link.site} href={link.url}>Ver preço na {link.site}</ExternalAnchor>)}
+      {otherSite ? <ExternalAnchor href={leg.source.url}>Trajeto visto em {leg.source.site}</ExternalAnchor> : null}
+    </span>
   );
 }
 
@@ -40,53 +46,82 @@ function peopleText(count: number) {
   return count === 1 ? 'Melhor para 1 colaborador' : `Melhor para ${count} colaboradores`;
 }
 
-function TicketChoice({ mode, option, selected, chosenBy, onSelect }: { mode: TransportMode; option: TicketOption; selected: boolean; chosenBy: number; onSelect: () => void }) {
+function TicketChoice({ mode, option, path, date, teamSize, selected, chosenBy, onSelect }: {
+  mode: TransportMode;
+  option: TicketOption;
+  /** Opção já com preço e tempo digitados. */
+  path: TransportPath | undefined;
+  date: string;
+  teamSize: number;
+  selected: boolean;
+  chosenBy: number;
+  onSelect: () => void;
+}) {
   const { toTerminal, fromTerminal } = option.transfers;
   const drive = [toTerminal && `${toTerminal.km} km até o embarque`, fromTerminal && `${fromTerminal.km} km até o destino`].filter(Boolean).join(' · ');
-  const legs = option.legs && option.legs.length > 1 ? option.legs : null;
+  const severalLegs = option.legs.length > 1;
+  const time = path ? formatDuration(path.travelMinutes) : option.estimatedMinutes ? `cerca de ${formatDuration(option.estimatedMinutes)}` : null;
   return (
     <div className={`transport-ticket${selected ? ' is-selected' : ''}`}>
       <label>
         <input type="radio" name={`transport-ticket-${mode}`} checked={selected} onChange={onSelect} />
         <span className="transport-ticket__body">
           <span className="transport-ticket__head">
-            <strong>{option.company}</strong>
-            <strong className="transport-ticket__fare">{formatMoney(option.fare)}</strong>
+            <strong>{routeLabel(option)}</strong>
+            {path ? <strong className="transport-ticket__fare">{formatMoney(path.fare ?? 0)}</strong> : null}
           </span>
-          <span>{[formatDuration(option.travelMinutes), legs ? `${legs.length} trechos` : stopsText(option.stops)].filter(Boolean).join(' · ')}</span>
-          <span className="transport-ticket__route">{option.departure.name} ({option.departure.city}) → {option.arrival.name} ({option.arrival.city})</span>
+          <span>{[severalLegs ? `${option.legs.length} trechos` : null, time].filter(Boolean).join(' · ')}</span>
+          <span className="transport-ticket__route">{option.departure.name} → {option.arrival.name}</span>
           {drive ? <span className="transport-ticket__route">De carro: {drive}</span> : null}
-          {option.note ? <span className="transport-ticket__route">{option.note}</span> : null}
         </span>
       </label>
-      {legs ? (
-        <ol className="transport-ticket__legs" aria-label="Trechos">
-          {legs.map((leg, index) => (
-            <li key={index}>
-              <span>{leg.departure.city} → {leg.arrival.city} · {leg.company}</span>
-              <span className="transport-ticket__fare">{formatMoney(leg.fare)} · {formatDuration(leg.travelMinutes)}</span>
-              <SourceLink source={leg.source} />
-            </li>
-          ))}
-        </ol>
+      {severalLegs ? (
+        <>
+          <ol className="transport-ticket__legs" aria-label="Trechos">
+            {option.legs.map((leg, index) => (
+              <li key={index}>
+                <span>{routeLabel(leg)}</span>
+                <LegLinks mode={mode} leg={leg} date={date} teamSize={teamSize} otherSite={option.otherSite} />
+              </li>
+            ))}
+          </ol>
+          <p className="transport-ticket__route">Os links abrem na data da viagem. Se um trecho chegar no dia seguinte, mude a data do próximo.</p>
+        </>
       ) : null}
       <div className="transport-ticket__foot">
         <span className="transport-ticket__badges">
-          <Badge tone={option.fareKind === 'ON_DATE' ? 'success' : 'warning'}>{option.fareKind === 'ON_DATE' ? 'Preço para a data' : 'Preço de referência'}</Badge>
+          {path ? null : <Badge tone="warning">Falta preço e tempo</Badge>}
           {option.otherSite ? <Badge tone="warning">Outro site</Badge> : null}
           {chosenBy ? <Badge tone="info">{peopleText(chosenBy)}</Badge> : null}
         </span>
-        {legs ? null : <SourceLink source={option.source} />}
+        {severalLegs ? null : <LegLinks mode={mode} leg={option.legs[0]} date={date} teamSize={teamSize} otherSite={option.otherSite} />}
       </div>
     </div>
   );
 }
 
-export function TransportModeCard({ mode, tickets, selectedIndex, fields, invalid, choices, teamSize, onSelect, onFieldChange, onRetry }: {
+function fareHelper(mode: TransportMode, option: TicketOption | undefined, teamSize: number) {
+  if (!option) return undefined;
+  const passengers = searchPassengers(teamSize);
+  const several = option.legs.length > 1 ? ' Some os trechos.' : '';
+  if (mode === 'BUS') return `Preço no site para a data, com taxas.${several}`;
+  return `${passengers > 1 ? `Preço final na Livelo, com taxas, dividido por ${passengers} passageiros.` : 'Preço final na Livelo, com taxas.'}${several}`;
+}
+
+function travelHelper(option: TicketOption | undefined) {
+  if (!option) return undefined;
+  return option.legs.length > 1 ? 'Do primeiro embarque ao último desembarque.' : 'Da mesma viagem do preço, com as conexões.';
+}
+
+export function TransportModeCard({ mode, tickets, selectedIndex, fields, paths, date, invalid, choices, teamSize, onSelect, onFieldChange, onRetry }: {
   mode: TransportMode;
   tickets: TransportTicketsState;
   selectedIndex: number;
   fields: Record<TransportDraftField, string>;
+  /** Opções com preço e tempo digitados. */
+  paths: readonly TransportPath[];
+  /** Data da viagem pesquisada, que vai nos links dos sites. */
+  date: string;
   invalid: Set<TransportDraftField>;
   /** Quantos colaboradores ficaram com cada opção ("BUS:0" → 2). */
   choices: Record<string, number>;
@@ -116,37 +151,43 @@ export function TransportModeCard({ mode, tickets, selectedIndex, fields, invali
 
       {tickets.loading ? (
         <div aria-busy="true" role="status" className="transport-mode__loading">
-          <p>{tickets.otherSites ? `Nada encontrado ${sites}. Pesquisando em outros sites.` : `Pesquisando passagens ${sites}.`} Pode levar até um minuto.</p>
+          <p>{tickets.otherSites ? `Nada encontrado ${sites}. Pesquisando em outros sites.` : `Pesquisando trajetos ${sites}.`} Pode levar até um minuto.</p>
           <Skeleton height={72} /><Skeleton height={72} />
         </div>
       ) : tickets.error ? (
-        <Alert tone="warning" title={tickets.otherSites ? `Não encontrada ${notFound}; a busca em outros sites falhou` : 'Passagens não encontradas'} action={<Button variant="secondary" size="sm" onClick={onRetry}>Tentar de novo</Button>}>{tickets.error}</Alert>
+        <Alert tone="warning" title={tickets.otherSites ? `Não encontrada ${notFound}; a busca em outros sites falhou` : 'Trajetos não encontrados'} action={<Button variant="secondary" size="sm" onClick={onRetry}>Tentar de novo</Button>}>{tickets.error}</Alert>
       ) : tickets.options.length ? (
         <>
           {tickets.options.some(item => item.otherSite) ? (
             <Alert tone="warning" title={`Não encontrada ${notFound}`}>
-              As opções marcadas como outro site servem de referência: a compra é feita {sites}. Confira lá antes de comprar.
+              O trajeto foi visto em outro site, mas a compra é feita {sites}. Confira lá se há passagem para a data.
             </Alert>
           ) : null}
           <fieldset className="transport-mode__tickets">
-            <legend>Opções encontradas. Todas entram na conta; selecione uma para conferir ou ajustar os valores.</legend>
+            <legend>Selecione um trajeto, veja o preço da data no site e digite abaixo. Só entra na conta o que tiver preço e tempo.</legend>
             {tickets.options.map((item, index) => (
-              <TicketChoice key={`${item.company}-${item.source.url}-${index}`} mode={mode} option={item} selected={index === selectedIndex}
-                chosenBy={choices[`${mode}:${index}`] || 0} onSelect={() => onSelect(index)} />
+              <TicketChoice key={`${routeLabel(item)}-${index}`} mode={mode} option={item} path={paths.find(path => path.key === `${mode}:${index}`)}
+                date={date} teamSize={teamSize} selected={index === selectedIndex} chosenBy={choices[`${mode}:${index}`] || 0} onSelect={() => onSelect(index)} />
             ))}
           </fieldset>
+          {mode === 'PLANE' ? (
+            <p className="transport-hint">
+              {teamSize > MAX_PLANE_PASSENGERS ? `A Livelo busca até ${MAX_PLANE_PASSENGERS} passageiros por vez; os links abrem com ${MAX_PLANE_PASSENGERS}. ` : ''}
+              Sem voo no aeroporto, a Livelo mostra voos de outro próximo: nesse caso, ajuste o tempo de traslado.
+            </p>
+          ) : null}
         </>
       ) : tickets.searched ? (
-        <Alert tone="info">Nenhuma passagem com preço e duração confirmados {tickets.otherSites ? `${sites} nem em outros sites` : sites}. Preencha os valores abaixo.</Alert>
+        <Alert tone="info">Nenhum trajeto encontrado {tickets.otherSites ? `${sites} nem em outros sites` : sites}. Se houver passagem, preencha os valores abaixo.</Alert>
       ) : (
-        <p className="transport-hint">Busque as passagens ou preencha os valores à mão.</p>
+        <p className="transport-hint">Busque os trajetos ou preencha os valores à mão.</p>
       )}
 
-      <section className="transport-mode__edit" aria-label={option ? `Valores de ${option.company}` : `Passagem de ${title.toLowerCase()} informada à mão`}>
-        <h3>{option ? `Valores de ${option.company}` : 'Passagem informada à mão'}</h3>
+      <section className="transport-mode__edit" aria-label={option ? `Valores de ${routeLabel(option)}` : `Passagem de ${title.toLowerCase()} informada à mão`}>
+        <h3>{option ? `Valores de ${routeLabel(option)}` : 'Passagem informada à mão'}</h3>
         <div className="transport-mode__fields">
-          {field('fare', 'Passagem por pessoa', { placeholder: '0,00', money: true })}
-          {field('travel', 'Tempo de viagem', { placeholder: mode === 'BUS' ? '18h30' : '2h10' })}
+          {field('fare', 'Passagem por pessoa', { placeholder: '0,00', money: true, helper: fareHelper(mode, option, teamSize) })}
+          {field('travel', 'Tempo de viagem', { placeholder: mode === 'BUS' ? '18h30' : '2h10', helper: travelHelper(option) })}
           {field('transfer', 'Tempo de traslado', { placeholder: '1h00', helper: missingTransfer ? 'Não calculado. Informe o tempo.' : `De carro até ${mode === 'BUS' ? 'a' : 'o'} ${terminal} e dali ao destino.` })}
           {field('transferCost', 'Custo do traslado por pessoa', { placeholder: '0,00', money: true, helper: 'Táxi, Uber ou van nas duas pontas. Opcional.' })}
         </div>

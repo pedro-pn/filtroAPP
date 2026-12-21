@@ -612,8 +612,8 @@ acima: `signature_avulsa_v1` (assinatura de documento avulso), `client_account_p
   avaliação de legítimo interesse (LIA) e na orientação aos usuários sobre dados pessoais nas anotações.
 
 **Google Maps e OpenAI — simulador de transporte (2026-12-17):**
-- [x] Documentado no ROPA (`ropa_v9`).
-- [x] Minimização no código: a OpenAI recebe só cidade, UF e data; o Google, só os endereços digitados; nomes, cargos e
+- [x] Documentado no ROPA (`ropa_v9`; `ropa_v10` tira a data da viagem do envio).
+- [x] Minimização no código: a OpenAI recebe só cidade e UF; o Google, só os endereços digitados; nomes, cargos e
   valores não saem do sistema; nada é gravado; logs sem endereço.
 - [ ] Orientar os usuários a usar a cidade ou a unidade como origem, em vez do endereço residencial do colaborador.
 - [ ] Avaliar a inclusão do Google na política de privacidade e arquivar a evidência dos termos de tratamento de dados.

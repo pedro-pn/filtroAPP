@@ -42,40 +42,35 @@ export interface SimulationCollaborator {
   hourlyCost?: number | null;
 }
 
-interface Terminal {
+export interface TicketTerminal {
   name: string;
   city: string;
   state: string;
+  /** Código do aeroporto; null na rodoviária. */
+  iata: string | null;
 }
 
 export interface TicketLeg {
-  company: string;
-  fare: number;
-  travelMinutes: number;
-  connections: number | null;
-  departure: Terminal;
-  arrival: Terminal;
+  /** Duração típica, só para mostrar. */
+  estimatedMinutes: number | null;
+  departure: TicketTerminal;
+  arrival: TicketTerminal;
+  /** Página onde a pesquisa viu o trajeto. O preço dela é de outra data: não mostrar. */
   source: { url: string; site: string };
 }
 
 /** PURCHASE_SITES: só onde a empresa compra. OTHER_SITES: último recurso, quando a primeira etapa volta vazia. */
 export type TicketScope = 'PURCHASE_SITES' | 'OTHER_SITES';
 
+/** Trajeto encontrado. Vem sem preço: quem simula digita o que viu no site de compra, na data. */
 export interface TicketOption {
-  /** Empresas dos trechos, separadas por " + ". */
-  company: string;
-  fare: number;
-  fareKind: 'ON_DATE' | 'REFERENCE';
-  travelMinutes: number;
-  stops: number | null;
-  departure: Terminal;
-  arrival: Terminal;
-  source: { url: string; site: string };
-  note: string | null;
+  estimatedMinutes: number | null;
+  departure: TicketTerminal;
+  arrival: TicketTerminal;
   /** Bilhetes em sequência; mais de um quando não há linha direta. */
-  legs?: TicketLeg[];
-  /** Algum trecho fora dos sites onde a empresa compra (só na busca em outros sites). */
-  otherSite?: boolean;
+  legs: TicketLeg[];
+  /** Algum trecho visto só fora dos sites onde a empresa compra. */
+  otherSite: boolean;
   transfers: { toTerminal: RoadLeg | null; fromTerminal: RoadLeg | null };
   transferMinutes: number | null;
 }
@@ -116,8 +111,8 @@ export async function locateTransportTrip(trip: TransportTripInput) {
   return data;
 }
 
-export async function searchTransportTickets(mode: TransportMode, date: string, trip: TransportTripInput, scope: TicketScope = 'PURCHASE_SITES') {
-  const { data } = await apiClient.post<TicketSearchResult>(`${BASE}/passagens`, { mode, date, scope, ...trip });
+export async function searchTransportTickets(mode: TransportMode, trip: TransportTripInput, scope: TicketScope = 'PURCHASE_SITES') {
+  const { data } = await apiClient.post<TicketSearchResult>(`${BASE}/passagens`, { mode, scope, ...trip });
   return data;
 }
 

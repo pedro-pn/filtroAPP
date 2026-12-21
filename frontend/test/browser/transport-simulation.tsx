@@ -29,31 +29,27 @@ const suggestions = [
   { placeId: 'p-alfa', text: 'Rua das Amostras, 100 - Cidade Alfa, SC' },
   { placeId: 'p-beta', text: 'Usina Beta - Cidade Beta, RJ' }
 ];
-const option = (patch: object) => ({
-  company: 'Viação Exemplo', fare: 289.9, fareKind: 'ON_DATE', travelMinutes: 1110, stops: 1, note: null,
-  departure: { name: 'Terminal Rodoviário de Cidade Alfa', city: 'Cidade Alfa', state: 'SC' },
-  arrival: { name: 'Terminal Rodoviário de Cidade Beta', city: 'Cidade Beta', state: 'RJ' },
-  source: { url: 'https://passagens.example/alfa-beta', site: 'passagens.example' },
-  transfers: { toTerminal: { km: 4, minutes: 12 }, fromTerminal: { km: 9, minutes: 18 } }, transferMinutes: 30, ...patch
+const terminal = (city: string, state: string, iata: string | null = null) => ({ name: iata ? `Aeroporto de ${city}` : `Rodoviária de ${city}`, city, state, iata });
+const leg = (estimatedMinutes: number | null, departure: ReturnType<typeof terminal>, arrival: ReturnType<typeof terminal>, url: string) => (
+  { estimatedMinutes, departure, arrival, source: { url, site: new URL(url).hostname } }
+);
+const option = (legs: Array<ReturnType<typeof leg>>, patch: object = {}) => ({
+  estimatedMinutes: legs[0].estimatedMinutes, departure: legs[0].departure, arrival: legs[legs.length - 1].arrival,
+  legs, otherSite: false, transfers: { toTerminal: { km: 4, minutes: 12 }, fromTerminal: { km: 9, minutes: 18 } }, transferMinutes: 30, ...patch
 });
-const airports = {
-  departure: { name: 'Aeroporto Internacional de Cidade Alfa (AAA)', city: 'Cidade Alfa', state: 'SC' },
-  arrival: { name: 'Aeroporto Internacional de Cidade Gama (GGG)', city: 'Cidade Gama', state: 'RJ' }
-};
+const alfa = terminal('Cidade Alfa', 'SC');
+const polo = terminal('Cidade Polo', 'PR');
+const beta = terminal('Cidade Beta', 'RJ');
+const planeOption = (url: string, patch: object = {}) => option([leg(130, terminal('Cidade Alfa', 'SC', 'AAA'), terminal('Cidade Gama', 'RJ', 'GGG'), url)], {
+  transfers: { toTerminal: { km: 23, minutes: 32 }, fromTerminal: params.has('semRotaAviao') ? null : { km: 192, minutes: 161 } },
+  transferMinutes: params.has('semRotaAviao') ? null : 193, ...patch
+});
 const tickets = {
-  BUS: [option({}), option({ company: 'Expresso Modelo', fare: 249.5, fareKind: 'REFERENCE', travelMinutes: 1560, stops: 2 }), option({
-    company: 'Viação Um + Viação Dois', fare: 310, travelMinutes: 1260, stops: 1,
-    arrival: { name: 'Terminal Rodoviário de Cidade Beta', city: 'Cidade Beta', state: 'RJ' },
-    legs: [
-      { company: 'Viação Um', fare: 120, travelMinutes: 300, connections: 0, departure: { name: 'Terminal Rodoviário de Cidade Alfa', city: 'Cidade Alfa', state: 'SC' }, arrival: { name: 'Rodoviária de Cidade Polo', city: 'Cidade Polo', state: 'PR' }, source: { url: 'https://horarios.example/alfa-polo', site: 'horarios.example' } },
-      { company: 'Viação Dois', fare: 190, travelMinutes: 900, connections: 0, departure: { name: 'Rodoviária de Cidade Polo', city: 'Cidade Polo', state: 'PR' }, arrival: { name: 'Terminal Rodoviário de Cidade Beta', city: 'Cidade Beta', state: 'RJ' }, source: { url: 'https://passagens.example/polo-beta', site: 'passagens.example' } }
-    ]
-  })],
-  PLANE: [option({
-    company: 'Linhas Aéreas Exemplo', fare: 812.4, travelMinutes: 130, stops: 0, note: 'Bagagem despachada à parte.', ...airports,
-    transfers: { toTerminal: { km: 23, minutes: 32 }, fromTerminal: params.has('semRotaAviao') ? null : { km: 192, minutes: 161 } },
-    transferMinutes: params.has('semRotaAviao') ? null : 193
-  })]
+  BUS: [
+    option([leg(1110, alfa, beta, 'https://www.clickbus.com.br/onibus/alfa/beta')]),
+    option([leg(300, alfa, polo, 'https://www.clickbus.com.br/onibus/alfa/polo'), leg(900, polo, beta, 'https://queropassagem.com.br/onibus/polo-para-beta')], { estimatedMinutes: 1260 })
+  ],
+  PLANE: [planeOption('https://www.decolar.com/voos/alfa-gama')]
 };
 const place = (text: string, city: string, state: string) => ({ address: text, placeId: city, city, state, confidence: 'EXACT', warning: null });
 
@@ -81,7 +77,7 @@ apiClient.defaults.adapter = async config => {
     // Avião sem opção na Decolar: só a busca em outros sites acha (semDecolar) ou nenhuma das duas (semAviao).
     if (body.mode === 'PLANE' && (params.has('semDecolar') || params.has('semAviao'))) {
       if (body.scope !== 'OTHER_SITES' || params.has('semAviao')) return result([]);
-      return result(tickets.PLANE.map(item => ({ ...item, otherSite: true, source: { url: 'https://voos.example/alfa-gama', site: 'voos.example' } })));
+      return result([planeOption('https://voos.example/alfa-gama', { otherSite: true })]);
     }
     return result(tickets[body.mode as 'BUS' | 'PLANE']);
   }

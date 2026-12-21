@@ -88,11 +88,11 @@ function terminalPoint(terminal) {
 }
 
 /**
- * Passagens de um modal, com o tempo de carro do endereço até o terminal nas duas pontas. O traslado decide muita
+ * Trajetos de um modal, com o tempo de carro do endereço até o terminal nas duas pontas. O traslado decide muita
  * comparação (um aeroporto a três horas da obra), então entra no tempo da viagem. Traslado sem rota fica null e a
  * tela pede o valor.
  */
-export async function findTickets({ mode, date, scope = 'PURCHASE_SITES', ...input }, {
+export async function findTickets({ mode, scope = 'PURCHASE_SITES', ...input }, {
   userId,
   locate = locateAddress,
   route = drivingRoute,
@@ -104,7 +104,7 @@ export async function findTickets({ mode, date, scope = 'PURCHASE_SITES', ...inp
       throw new TransportSimulationError(422, 'CITY_NOT_FOUND', `Não foi possível identificar a cidade de "${point.address}". Informe um endereço com cidade e estado.`);
     }
   }
-  const { options, searchedAt } = await search({ mode, scope, date, origin, destination }, { userId });
+  const { options, searchedAt } = await search({ mode, scope, origin, destination }, { userId });
   const leg = (from, to) => route(from, to).catch(() => null);
   return {
     mode,
