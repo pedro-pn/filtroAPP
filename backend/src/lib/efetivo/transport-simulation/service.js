@@ -4,8 +4,9 @@ import { getAnnualCollaboratorCosts } from '../../acompanhamento/settings.js';
 import { collaboratorVisibilityWhere } from '../../collaborators/workforce-policy.js';
 import prisma from '../../prisma.js';
 import { simulateTeam, withoutLabor } from '../../../../../shared/modules/transport-simulation.js';
-import { TransportSimulationError, drivingRoute, locateAddress, mapsAvailable } from './google-maps.js';
+import { TransportSimulationError, busRoute, drivingRoute, locateAddress, mapsAvailable } from './google-maps.js';
 import { searchTickets, ticketSearchAvailable } from './tickets.js';
+import { estimateTravel } from './travel-times.js';
 
 /*
  * Simulador de transporte (feature 044). Só leitura: nada da simulação é gravado. O cálculo fica em
@@ -88,14 +89,15 @@ function terminalPoint(terminal) {
 }
 
 /**
- * Trajetos de um modal, com o tempo de carro do endereço até o terminal nas duas pontas. O traslado decide muita
- * comparação (um aeroporto a três horas da obra), então entra no tempo da viagem. Traslado sem rota fica null e a
- * tela pede o valor.
+ * Trajetos de um modal, com o tempo de viagem estimado e o tempo de carro do endereço até o terminal nas duas pontas. O
+ * traslado decide muita comparação (um aeroporto a três horas da obra), então entra no tempo da viagem. Tempo que não
+ * deu para calcular fica null e a tela pede o valor.
  */
 export async function findTickets({ mode, scope = 'PURCHASE_SITES', ...input }, {
   userId,
   locate = locateAddress,
   route = drivingRoute,
+  bus = busRoute,
   search = searchTickets
 } = {}) {
   const { origin, destination } = await locateEnds(input, locate);
@@ -111,12 +113,14 @@ export async function findTickets({ mode, scope = 'PURCHASE_SITES', ...input }, 
     scope,
     searchedAt,
     options: await Promise.all(options.map(async option => {
-      const [toTerminal, fromTerminal] = await Promise.all([
+      const [travel, toTerminal, fromTerminal] = await Promise.all([
+        estimateTravel(mode, option.legs, terminalPoint, { bus, route }),
         leg(origin, terminalPoint(option.departure)),
         leg(terminalPoint(option.arrival), destination)
       ]);
       return {
         ...option,
+        ...travel,
         transfers: { toTerminal, fromTerminal },
         transferMinutes: toTerminal && fromTerminal ? toTerminal.minutes + fromTerminal.minutes : null
       };

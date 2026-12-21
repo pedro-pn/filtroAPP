@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-17
 
-**Status**: Implementada; preço digitado a partir do site de compra desde 21/12/2026
+**Status**: Implementada; preço digitado a partir do site de compra e tempo de viagem estimado desde 21/12/2026
 
 **Input**: "No Efetivo, criar um módulo de simulação de gastos com transporte para mobilização de colaboradores: escolher
 os colaboradores (com cargo), informar origem e destino com o mapa do Google, buscar passagens de ônibus e avião e usar o
@@ -21,7 +21,7 @@ A passagem de ônibus quase sempre é mais barata, mas a viagem é longa e a emp
 
 1. **Dado** origem, destino, data e equipe, **quando** busco as passagens, **então** vejo até 3 trajetos por modal, cada um
    com o link que abre a busca no site de compra já na data da viagem.
-2. **Dado** que digitei o preço e o tempo que vi no site, **então** vejo o custo total e qual opção sai mais barata, com a
+2. **Dado** que digitei o preço que vi no site (o tempo já vem estimado), **então** vejo o custo total e qual opção sai mais barata, com a
    diferença em reais.
 3. **Dado** o resultado, **então** vejo o custo por colaborador: com valores-hora diferentes, o modal mais barato pode
    mudar de uma pessoa para outra.
@@ -35,8 +35,8 @@ A passagem de ônibus quase sempre é mais barata, mas a viagem é longa e a emp
 
 ### US3 — Saber quando não confiar (P1)
 
-1. Nenhum preço vem da pesquisa. Trajeto sem preço ou tempo digitado fica fora da conta, com a etiqueta "Falta preço e
-   tempo", e a tela diz quantas opções entraram na comparação.
+1. Nenhum preço vem da pesquisa. Trajeto sem preço ou sem tempo fica fora da conta, com a etiqueta do que falta ("Falta
+   preço"), e a tela diz quantas opções entraram na comparação. O campo do tempo diz de onde veio a estimativa.
 2. Colaborador cujo cargo não tem parâmetros de custo deixa a comparação **incompleta**; nunca conta como hora grátis.
 3. Endereço que o Google só localizou pela cidade gera aviso.
 
@@ -46,7 +46,7 @@ A passagem de ônibus quase sempre é mais barata, mas a viagem é longa e a emp
 - Sem rota rodoviária até o terminal: o tempo de traslado fica em branco, com aviso.
 - Só um modal com valores: cada colaborador fica com a melhor opção dele, sem comparação com o outro modal.
 - Cidade pequena sem linha direta: a pesquisa monta o trajeto em até 3 trechos (bilhetes em sequência), cada um com o
-  próprio link; quem simula digita a soma. Um trecho sem fonte derruba a opção inteira.
+  próprio link; quem simula digita a soma dos preços. Um trecho sem fonte derruba a opção inteira.
 - Equipe com mais de 8 pessoas: a Livelo busca até 8 passageiros por vez, e a tela avisa.
 - Aeroporto sem voo na data: a Livelo mostra voos de outro aeroporto próximo; a tela lembra de ajustar o traslado.
 
@@ -58,12 +58,17 @@ A passagem de ônibus quase sempre é mais barata, mas a viagem é longa e a emp
   economia em relação a mandar todos na passagem mais barata.
 - **FR-002**: Valor-hora do cenário **viagem** do Custo, pelo cargo vigente na data da viagem, sem hora extra.
 - **FR-003**: Espera padrão de 30 min (ônibus) e 2 h (avião), editável.
-- **FR-004**: A pesquisa informa só o trajeto (terminais, trechos e duração típica). Trajeto sem terminais ou cuja página
-  não foi consultada pela pesquisa é descartado.
-- **FR-004c** (21/12/2026): O preço e o tempo de viagem são os que a pessoa digita depois de ver no site, na data. A
-  pesquisa nunca mostra nem calcula com preço: ela só enxerga o "a partir de" das páginas de divulgação, de outra data, que
-  chegou a um quarto do preço real. A duração típica aparece como "cerca de" e não entra na conta. Trocar a data ou os
-  endereços apaga os valores digitados.
+- **FR-004**: A pesquisa informa só o trajeto (terminais e trechos). Trajeto sem terminais ou cuja página não foi
+  consultada pela pesquisa é descartado.
+- **FR-004c** (21/12/2026): O preço é o que a pessoa digita depois de ver no site, na data. A pesquisa nunca mostra nem
+  calcula com preço: ela só enxerga o "a partir de" das páginas de divulgação, de outra data, que chegou a um quarto do
+  preço real. Trocar a data ou os endereços apaga os valores digitados.
+- **FR-004e** (21/12/2026): O tempo de viagem vem preenchido com uma estimativa, que entra na conta e pode ser trocada.
+  Nunca vem da IA:
+  - Ônibus: horários das linhas no Google Maps, do embarque ao desembarque, com a espera nas baldeações. Entre as viagens
+    com menos ônibus, vale a de duração do meio. Sem linha cadastrada, tempo de carro mais 40%.
+  - Avião: duração do voo direto registrado na ANAC ou, sem ele, a conexão mais curta com 2 h de espera.
+  - Trajeto em trechos soma a espera de cada troca de bilhete: 1 h no ônibus, 2 h no avião. Sem estimativa em algum trecho, o campo fica em branco.
 - **FR-004d** (21/12/2026): O link de cada trecho abre a busca no site onde a empresa compra, com origem, destino e data.
   No avião, `livelo.viagens.decolar.com`, também com o número de pessoas da equipe selecionada; no ônibus, ClickBus e Quero
   Passagem (que vendem por poltrona, sem número de pessoas na busca).

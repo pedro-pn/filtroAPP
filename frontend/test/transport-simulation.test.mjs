@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { dataUpdatesForRequest } from '../src/api/dataUpdates.ts';
-import { draftFields, emptyDraft, fieldsToPath, formatDuration, invalidFields, modePaths, parseDuration, parseMoney, purchaseLinks, routeLabel } from '../src/utils/transportSimulation.ts';
+import { draftFields, emptyDraft, fieldsToPath, formatDuration, invalidFields, missingText, modePaths, parseDuration, parseMoney, purchaseLinks, routeLabel } from '../src/utils/transportSimulation.ts';
 
 // Simulador de transporte (feature 044). Dados fictícios.
 
@@ -23,19 +23,24 @@ test('valor em reais com vírgula, ponto de milhar ou ponto decimal', () => {
   for (const text of ['', 'abc', '-10', '1,234', '10,5,5']) assert.equal(parseMoney(text), null, text);
 });
 
-test('passagem e tempo de viagem só vêm do que a pessoa digitou; do trajeto vem o traslado', () => {
+test('os tempos vêm estimados e podem ser trocados; a passagem só vem do que a pessoa digitou', () => {
   const option = { estimatedMinutes: 130, transferMinutes: 45 };
   const draft = emptyDraft(120);
-  assert.deepEqual(draftFields(draft, option), { fare: '', travel: '', transfer: '0h45', transferCost: '', wait: '2h00' });
-  const edited = draftFields({ ...draft, edits: { 0: { fare: '1.289,90', travel: '2h10', transfer: '' } } }, option);
-  assert.deepEqual(fieldsToPath('PLANE:0', 'PLANE', edited), { key: 'PLANE:0', mode: 'PLANE', fare: 1289.9, travelMinutes: 130, transferMinutes: null, waitMinutes: 120, transferCost: null });
+  assert.deepEqual(draftFields(draft, option), { fare: '', travel: '2h10', transfer: '0h45', transferCost: '', wait: '2h00' });
+  assert.equal(draftFields(draft, { estimatedMinutes: null, transferMinutes: null }).travel, '');
+  const edited = draftFields({ ...draft, edits: { 0: { fare: '1.289,90', travel: '3h40', transfer: '' } } }, option);
+  assert.deepEqual(fieldsToPath('PLANE:0', 'PLANE', edited), { key: 'PLANE:0', mode: 'PLANE', fare: 1289.9, travelMinutes: 220, transferMinutes: null, waitMinutes: 120, transferCost: null });
   assert.deepEqual([...invalidFields({ ...edited, travel: 'logo' })], ['travel']);
+  assert.equal(missingText(edited), null);
+  assert.equal(missingText(draftFields(draft, option)), 'Falta preço');
+  assert.equal(missingText({ ...edited, travel: ' ' }), 'Falta tempo');
+  assert.equal(missingText(draftFields(draft, undefined)), 'Falta preço e tempo');
 });
 
 test('só entra na conta a opção com preço e tempo, cada uma com os próprios valores; sem opção vale a digitada à mão', () => {
   const options = [{ estimatedMinutes: 1110, transferMinutes: 30 }, { estimatedMinutes: 1560, transferMinutes: null }, { estimatedMinutes: 600, transferMinutes: 0 }];
   assert.deepEqual(modePaths('BUS', options, emptyDraft(30)), []);
-  const draft = { choice: 1, wait: '0h30', edits: { 0: { fare: '289,90', travel: '18h30' }, 1: { fare: '200', travel: '26h', transferCost: '40' }, 2: { fare: '300', travel: 'x' } } };
+  const draft = { choice: 1, wait: '0h30', edits: { 0: { fare: '289,90' }, 1: { fare: '200', travel: '26h', transferCost: '40' }, 2: { fare: '300', travel: 'x' } } };
   assert.deepEqual(modePaths('BUS', options, draft), [
     { key: 'BUS:0', mode: 'BUS', fare: 289.9, travelMinutes: 1110, transferMinutes: 30, waitMinutes: 30, transferCost: 0 },
     { key: 'BUS:1', mode: 'BUS', fare: 200, travelMinutes: 1560, transferMinutes: 0, waitMinutes: 30, transferCost: 40 }

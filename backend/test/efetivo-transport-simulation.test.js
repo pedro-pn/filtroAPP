@@ -14,6 +14,7 @@ const { resolveAccountPayload } = await import('../src/routes/resources/users.js
 const { publicUser } = await import('../src/lib/auth.js');
 const maps = await import('../src/lib/efetivo/transport-simulation/google-maps.js');
 const tickets = await import('../src/lib/efetivo/transport-simulation/tickets.js');
+const { estimateTravel, flightTime } = await import('../src/lib/efetivo/transport-simulation/travel-times.js');
 const { findTickets, listSimulationCollaborators, loadCollaboratorRates, locateTrip, simulateCosts } = await import('../src/lib/efetivo/transport-simulation/service.js');
 const { costSchema, ticketSearchSchema } = await import('../src/lib/efetivo/transport-simulation/schemas.js');
 const { createTransportSimulationRouter } = await import('../src/routes/resources/efetivo-transport-simulation.js');
@@ -200,6 +201,71 @@ test('rota devolve km e minutos; sem rota rodoviária devolve null', async () =>
   assert.equal(await maps.drivingRoute({ placeId: 'a' }, { placeId: 'ilha' }, none.overrides), null);
 });
 
+test('ônibus: valem as viagens com menos baldeações e, entre elas, a do meio; ônibus urbano não conta', async () => {
+  const ride = (start, end) => ({ transitDetails: { stopDetails: { departureTime: `2030-05-07T${start}:00Z`, arrivalTime: `2030-05-07T${end}:00Z` } } });
+  const journey = (...steps) => ({ legs: [{ steps: [{}, ...steps] }] });
+  const lines = google(() => ({ body: { routes: [
+    // Duas baldeações, mais curta: fica de fora porque há linha direta.
+    journey(ride('06:00', '08:00'), ride('08:30', '10:30')),
+    journey(ride('07:00', '14:45')),
+    // Urbano até a rodoviária antes da linha direta de 5h25: só a estrada conta.
+    journey(ride('06:10', '06:30'), ride('07:00', '12:25')),
+    journey(ride('09:00', '15:40'))
+  ] } }));
+  const from = { address: 'Rodoviária, Cidade Alfa' };
+  const to = { address: 'Rodoviária, Cidade Beta' };
+  assert.deepEqual(await maps.busRoute(from, to, lines.overrides), { buses: 1, minutes: 400 });
+  const [{ body }] = lines.calls;
+  assert.equal(body.travelMode, 'TRANSIT');
+  assert.deepEqual(body.transitPreferences, { allowedTravelModes: ['BUS'] });
+  // O Google recusa data a mais de 100 dias; vale um dia comum da próxima semana.
+  const ahead = (Date.parse(body.departureTime) - Date.now()) / 86_400_000;
+  assert.ok(ahead > 1 && ahead < 10, body.departureTime);
+  assert.equal(new Date(body.departureTime).getUTCDay(), 2);
+  // Mesmo trecho: do cache. O de carro, com os mesmos pontos, é outra consulta.
+  await maps.busRoute(from, to, lines.overrides);
+  assert.equal(lines.calls.length, 1);
+  await maps.drivingRoute(from, to, lines.overrides);
+  assert.equal(lines.calls.length, 2);
+
+  // Com baldeação, a espera entre os ônibus entra no tempo.
+  const change = google(() => ({ body: { routes: [journey(ride('06:00', '08:00'), ride('09:30', '12:00'))] } }));
+  assert.deepEqual(await maps.busRoute(from, { address: 'Rodoviária, Cidade Gama' }, change.overrides), { buses: 2, minutes: 360 });
+  const none = google(() => ({ body: {} }));
+  assert.equal(await maps.busRoute(from, { address: 'Rodoviária, Cidade Delta' }, none.overrides), null);
+});
+
+test('avião: voo direto da ANAC ou a conexão mais curta com 2h de espera; aeroporto sem voo fica sem tempo', () => {
+  const table = { AAA: { HUB: 60, LON: 200 }, HUB: { CCC: 70 }, LON: { CCC: 60 } };
+  assert.deepEqual(flightTime('AAA', 'HUB', table), { minutes: 60, source: 'FLIGHT' });
+  assert.deepEqual(flightTime('AAA', 'CCC', table), { minutes: 250, source: 'FLIGHT_CONNECTION' });
+  assert.equal(flightTime('AAA', 'ZZZ', table), null);
+  assert.equal(flightTime('ZZZ', 'AAA', table), null);
+  // Tabela do repositório: ponte aérea perto de 1 h nos dois sentidos, e nenhuma duração absurda.
+  for (const [from, to] of [['CGH', 'SDU'], ['SDU', 'CGH']]) {
+    const { minutes, source } = flightTime(from, to);
+    assert.equal(source, 'FLIGHT');
+    assert.ok(minutes >= 50 && minutes <= 80, `${from}-${to}: ${minutes}`);
+  }
+});
+
+test('tempo do trajeto: soma os trechos com a espera da troca (1h no ônibus, 2h no avião) e, sem linha de ônibus, usa o carro mais 40%', async () => {
+  const stop = (city, iata = null) => ({ name: '', city, state: 'SC', iata });
+  const legs = [{ departure: stop('Alfa'), arrival: stop('Polo') }, { departure: stop('Polo'), arrival: stop('Beta') }];
+  const point = terminal => ({ address: terminal.city });
+  const bus = async from => from.address === 'Alfa' ? { minutes: 300 } : null;
+  const route = async () => ({ km: 500, minutes: 400 });
+  assert.deepEqual(await estimateTravel('BUS', legs.slice(0, 1), point, { bus, route }), { estimatedMinutes: 300, estimateSource: 'BUS_LINE' });
+  assert.deepEqual(await estimateTravel('BUS', legs, point, { bus, route }), { estimatedMinutes: 300 + 60 + 560, estimateSource: 'ROAD' });
+  const flights = [{ departure: stop('Alfa', 'CGH'), arrival: stop('Polo', 'SDU') }, { departure: stop('Polo', 'SDU'), arrival: stop('Beta', 'CGH') }];
+  assert.deepEqual(await estimateTravel('PLANE', flights, point), { estimatedMinutes: flightTime('CGH', 'SDU').minutes + 120 + flightTime('SDU', 'CGH').minutes, estimateSource: 'FLIGHT' });
+  // Um trecho sem tempo deixa o trajeto sem estimativa: somar só o resto pareceria uma viagem curta.
+  const none = { estimatedMinutes: null, estimateSource: null };
+  assert.deepEqual(await estimateTravel('BUS', legs, point, { bus, route: async () => null }), none);
+  assert.deepEqual(await estimateTravel('BUS', legs, point, { bus: async () => { throw new Error('limite'); }, route }), none);
+  assert.deepEqual(await estimateTravel('PLANE', [{ departure: stop('Alfa', 'ZZZ'), arrival: stop('Beta', 'GRU') }], point, { bus, route }), none);
+});
+
 test('sugestão só consulta o Google a partir de 4 letras', async () => {
   const api = google(() => ({ body: { suggestions: [{ placePrediction: { placeId: 'p1', text: { text: 'Rua Exemplo' } } }, { queryPrediction: {} }] } }));
   assert.deepEqual(await maps.suggestAddresses('rua', api.overrides), []);
@@ -213,7 +279,6 @@ test('sugestão só consulta o Google a partir de 4 letras', async () => {
 
 const terminal = (cidade, uf, iata = null) => ({ terminal: `Terminal de ${cidade}`, cidade, uf, iata });
 const leg = (patch = {}) => ({
-  duracaoMinutos: 1080,
   saida: terminal('Cidade Alfa', 'SC'), chegada: terminal('Cidade Beta', 'rj'),
   fonteUrl: 'https://www.clickbus.com.br/onibus/alfa-beta', ...patch
 });
@@ -263,13 +328,13 @@ test('só cidade e UF vão para a OpenAI; nunca o endereço, a data nem o usuár
   assert.equal(search.params.length, 1);
 });
 
-test('a pesquisa não pede nem devolve preço: as páginas que ela lê só têm "a partir de", de outra data', async () => {
-  const search = fakeSearch(ticketResponse([option(leg({ preco: 351, precoTipo: 'na_data' }))]));
+test('a pesquisa não pede nem devolve preço ou duração: as páginas que ela lê só têm "a partir de", de outra data', async () => {
+  const search = fakeSearch(ticketResponse([option(leg({ preco: 351, precoTipo: 'na_data', duracaoMinutos: 1080 }))]));
   const { options } = await tickets.searchTickets(query, search.options);
-  assert.doesNotMatch(JSON.stringify(search.params[0].text.format.schema), /preco/i);
-  for (const mode of ['BUS', 'PLANE']) assert.match(tickets.ticketInstructions(mode), /Não informe preço/);
+  assert.doesNotMatch(JSON.stringify(search.params[0].text.format.schema), /preco|duracao/i);
+  for (const mode of ['BUS', 'PLANE']) assert.match(tickets.ticketInstructions(mode), /Não informe preço nem duração/);
   assert.equal(options.length, 1);
-  assert.doesNotMatch(JSON.stringify(options), /351|fare|preco/i);
+  assert.doesNotMatch(JSON.stringify(options), /351|fare|preco|1080|minutes/i);
 });
 
 test('pesquisa só nos sites onde a empresa compra: ônibus na ClickBus e na Quero Passagem, avião na Decolar', async () => {
@@ -315,13 +380,11 @@ test('trajeto sem página realmente consultada, sem terminal, repetido ou com li
     option(leg({ saida: terminal('Cidade Alfa', '') })),
     option(leg({ chegada: terminal('Cidade Alfa', 'SC') })),
     { trechos: [] },
-    // Duração absurda não derruba o trajeto: é só estimativa.
-    option(leg({ duracaoMinutos: 5 })),
-    option(leg({ duracaoMinutos: 900 }))
+    option(leg()),
+    option(leg())
   ]));
   const { options } = await tickets.searchTickets(query, search.options);
   assert.equal(options.length, 1);
-  assert.equal(options[0].estimatedMinutes, null);
   assert.equal(options[0].arrival.state, 'RJ');
   assert.equal(options[0].legs[0].source.site, 'clickbus.com.br');
 });
@@ -335,10 +398,10 @@ test('avião exige o código do aeroporto, que abre a busca na Decolar da Livelo
   assert.deepEqual(options.map(item => [item.departure.iata, item.arrival.iata]), [['AAA', 'BBB'], ['AAA', 'CCC']]);
 });
 
-test('cidade pequena: trechos em sequência viram uma opção, com a duração estimada e a troca entre eles', () => {
+test('cidade pequena: trechos em sequência viram uma opção', () => {
   const sites = new Set(['clickbus.com.br', 'parceiros.clickbus.com.br', 'outro.example']);
-  const first = leg({ duracaoMinutos: 415, chegada: terminal('Goiânia', 'GO') });
-  const second = leg({ duracaoMinutos: 1630, saida: terminal('GOIANIA', 'GO') });
+  const first = leg({ chegada: terminal('Goiânia', 'GO') });
+  const second = leg({ saida: terminal('GOIANIA', 'GO') });
   const { options } = tickets.normalizeTicketOptions({ opcoes: [
     option(first, second),
     // Trechos que não se encadeiam (chega em Goiânia, sai de outra cidade): descartada.
@@ -347,15 +410,14 @@ test('cidade pequena: trechos em sequência viram uma opção, com a duração e
     option(first, { ...second, fonteUrl: 'https://outro.example/x' }),
     option(leg(), leg(), leg(), leg()),
     // Subdomínio do site de compra vale; site consultado fora da lista, não.
-    option(leg({ duracaoMinutos: null, fonteUrl: 'https://parceiros.clickbus.com.br/onibus/alfa-beta' })),
+    option(leg({ fonteUrl: 'https://parceiros.clickbus.com.br/onibus/alfa-beta' })),
     option(leg({ chegada: terminal('Cidade Gama', 'RJ'), fonteUrl: 'https://outro.example/x' }))
   ] }, sites, { mode: 'BUS' });
   assert.equal(options.length, 2);
   assert.equal(options[1].legs[0].source.site, 'parceiros.clickbus.com.br');
-  assert.equal(options[1].estimatedMinutes, null);
   assert.deepEqual(
-    { estimatedMinutes: options[0].estimatedMinutes, from: options[0].departure.city, to: options[0].arrival.city, legs: options[0].legs.length },
-    { estimatedMinutes: 2105, from: 'Cidade Alfa', to: 'Cidade Beta', legs: 2 }
+    { from: options[0].departure.city, to: options[0].arrival.city, legs: options[0].legs.length },
+    { from: 'Cidade Alfa', to: 'Cidade Beta', legs: 2 }
   );
 });
 
@@ -376,11 +438,13 @@ test('falhas viram mensagem de passagem, e a busca com erro não fica no cache',
 // Serviço e rotas
 // ---------------------------------------------------------------------------
 
-test('traslado soma as duas pontas; sem rota em uma delas fica para preencher à mão', async () => {
+test('traslado soma as duas pontas; sem rota em uma delas fica para preencher à mão; o tempo de viagem vem junto', async () => {
   const locate = async ({ address }) => ({ address, city: address, state: 'SC', placeId: address });
+  const trip = (departure, arrival) => ({ departure, arrival, legs: [{ departure, arrival }] });
+  const alfa = { name: 'T1', city: 'Alfa', state: 'SC', iata: 'CGH' };
   const search = async () => ({ searchedAt: 'agora', options: [
-    { company: 'A', departure: { name: 'T1', city: 'Alfa', state: 'SC' }, arrival: { name: 'T2', city: 'Beta', state: 'RJ' } },
-    { company: 'B', departure: { name: 'T1', city: 'Alfa', state: 'SC' }, arrival: { name: 'Ilha', city: 'Gama', state: 'RJ' } }
+    trip(alfa, { name: 'T2', city: 'Beta', state: 'RJ', iata: 'SDU' }),
+    trip(alfa, { name: 'Ilha', city: 'Gama', state: 'RJ', iata: 'ZZZ' })
   ] });
   const route = async (from, to) => {
     if (from.address.startsWith('Ilha')) throw new Error('sem rota');
@@ -388,11 +452,19 @@ test('traslado soma as duas pontas; sem rota em uma delas fica para preencher à
   };
   const result = await findTickets({ mode: 'PLANE', origin: { address: 'Alfa' }, destination: { address: 'Beta' } }, { userId: 'u1', locate, route, search });
   assert.deepEqual(result.options.map(item => item.transferMinutes), [195, null]);
+  assert.deepEqual(result.options.map(item => item.estimateSource), ['FLIGHT', null]);
+  assert.ok(result.options[0].estimatedMinutes > 0);
+  // No ônibus, o Google procura pelo nome da rodoviária.
+  const asked = [];
+  const byBus = await findTickets({ mode: 'BUS', origin: { address: 'Alfa' }, destination: { address: 'Beta' } },
+    { userId: 'u1', locate, route, search, bus: async (from, to) => { asked.push([from.address, to.address]); return { minutes: 480, buses: 1 }; } });
+  assert.deepEqual(asked[0], ['T1, Alfa, SC, Brasil', 'T2, Beta, RJ, Brasil']);
+  assert.deepEqual(byBus.options.map(item => [item.estimatedMinutes, item.estimateSource]), [[480, 'BUS_LINE'], [480, 'BUS_LINE']]);
   assert.equal(result.scope, 'PURCHASE_SITES');
-  let asked;
+  let query;
   const other = await findTickets({ mode: 'PLANE', scope: 'OTHER_SITES', origin: { address: 'Alfa' }, destination: { address: 'Beta' } },
-    { userId: 'u1', locate, route, search: async value => { asked = value; return search(); } });
-  assert.equal(asked.scope, 'OTHER_SITES');
+    { userId: 'u1', locate, route, search: async value => { query = value; return search(); } });
+  assert.equal(query.scope, 'OTHER_SITES');
   assert.equal(other.scope, 'OTHER_SITES');
   await assert.rejects(findTickets({ mode: 'BUS', origin: { address: 'x' }, destination: { address: 'y' } },
     { locate: async () => ({ address: 'Mar', city: null, state: null }), search }), { status: 422, code: 'CITY_NOT_FOUND' });

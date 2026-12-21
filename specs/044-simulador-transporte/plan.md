@@ -5,11 +5,23 @@
 **Correção de 21/12/2026: a pesquisa não informa mais preço.** O GPT só lê páginas indexadas de divulgação ("a partir
 de..."), de outra data, mesmo quando marcava o preço como "da data". Testado abrindo o endereço exato com a data nos três
 sites: a lista de preços é montada na hora por JavaScript e não chega ao modelo. Agora a pesquisa acha só os trajetos, a
-tela abre o site de compra na data, e a pessoa digita o preço e o tempo.
+tela abre o site de compra na data, e a pessoa digita o preço.
 
 Preço automático na data exigiria uma fonte paga ou contratada: SerpApi (Google Voos) para o avião, cujo preço não é o da
 Livelo, e a API de parceiros da ClickBus para o ônibus. Ler os sites pelo servidor foi descartado: os termos da
 ClickBus vedam extração automatizada sem consentimento, e o `robots.txt` da Livelo Viagens fecha as páginas de passagem.
+
+**Tempo de viagem** (`travel-times.js`, 21/12/2026): estimado, sem IA.
+
+| Modal | Fonte | Medido em 21/12/2026 |
+|---|---|---|
+| Ônibus | Google Routes, `travelMode: TRANSIT` só com ônibus. Mesma cota gratuita da rota de carro | 8 rotas contra a Quero Passagem: dentro da faixa do site ou a até 5% dela |
+| Ônibus sem linha no Google | Tempo de carro × 1,4 | Nas mesmas rotas, a razão foi de 1,2 a 1,85, com 1,4 no meio |
+| Avião | Voos regulares registrados na ANAC (SIROS, dados abertos), em `flight-times.json` | 909 rotas; na metade delas, até 5 min entre o voo mais rápido e o mais lento |
+| Avião sem voo direto | Conexão mais curta da mesma tabela, com 2 h de espera | Nas rotas com oferta, a espera foi de 1h15 a 2h30 |
+
+O Google não informa voos na API. A tabela da ANAC fica no repositório porque o arquivo de origem tem 27 MB e a duração
+dos voos quase não muda; `node scripts/update-flight-times.mjs`, em `backend/`, refaz.
 
 **Endereços dos links** (`purchaseLinks`, em `frontend/src/utils/transportSimulation.ts`), conferidos nos sites:
 
@@ -42,9 +54,10 @@ nginx; cada etapa tem o próprio cache e conta no limite diário do usuário.
 
 - **Cálculo**: `shared/modules/transport-simulation.js`, função pura. A tela recalcula a cada ajuste sem ir ao servidor.
 - **Backend** (`backend/src/lib/efetivo/transport-simulation/`):
-  - `google-maps.js`: sugestões (Places API New), endereço → cidade/UF (Geocoding) e km/tempo de carro (Routes). Mesma
+  - `google-maps.js`: sugestões (Places API New), endereço → cidade/UF (Geocoding), km/tempo de carro e linhas de ônibus (Routes). Mesma
     forma do adaptador do Precifica: modos `off`, `fake` e `real`, cota diária no banco (`UsageCounter`) e cache.
   - `tickets.js`: pesquisa de trajetos, descarte do que não tem fonte, limite por usuário e cache de 30 min.
+  - `travel-times.js`: tempo de viagem estimado de cada trajeto.
   - `service.js`: valor-hora da equipe (`buildCollaboratorHourlyRates`), traslado até os terminais e o cálculo por
     colaborador (`simulateTeam` do módulo compartilhado), sem o custo das horas para quem não vê o valor-hora.
 - **Rotas**: `/api/efetivo/simulador-transporte` — `GET /config`, `GET /colaboradores`, `POST /enderecos`,

@@ -17,11 +17,11 @@ async function searchTrip(page: Page) {
   await page.getByRole('button', { name: 'Buscar passagens' }).click();
 }
 
-// A busca traz só o trajeto: preço e tempo são os que a pessoa viu no site de compra.
-async function fillTicket(page: Page, mode: 'BUS' | 'PLANE', fare: string, travel: string) {
+// O preço é o que a pessoa viu no site de compra; o tempo já vem estimado e só é digitado para trocar.
+async function fillTicket(page: Page, mode: 'BUS' | 'PLANE', fare: string, travel?: string) {
   const card = page.locator(`[data-transport-mode="${mode}"]`);
   await card.getByLabel('Passagem por pessoa').fill(fare);
-  await card.getByLabel('Tempo de viagem').fill(travel);
+  if (travel) await card.getByLabel('Tempo de viagem').fill(travel);
 }
 
 // Linha da tabela no desktop ou cartão no celular.
@@ -42,11 +42,15 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
     const plane = page.locator('[data-transport-mode="PLANE"]');
     const result = page.locator('[data-transport-result]');
     // Nenhum preço vem da busca, e sem preço ninguém tem custo.
-    await expect(bus.getByText('Falta preço e tempo')).toHaveCount(2);
+    await expect(bus.getByText('Falta preço', { exact: true })).toHaveCount(2);
     await expect(bus.getByLabel('Passagem por pessoa')).toHaveValue('');
-    await expect(bus.getByLabel('Tempo de viagem')).toHaveValue('');
+    // O tempo vem estimado, e a tela diz de onde.
+    await expect(bus.getByLabel('Tempo de viagem')).toHaveValue('18h30');
     await expect(bus.getByText('cerca de 18h30')).toBeVisible();
-    await expect(result.getByText('Digite a passagem e o tempo de viagem de ao menos uma opção para calcular.')).toBeVisible();
+    await expect(bus.getByText(/Estimado pelas linhas de ônibus no Google Maps/)).toBeVisible();
+    await expect(plane.getByLabel('Tempo de viagem')).toHaveValue('2h10');
+    await expect(plane.getByText(/Estimado pelos voos diretos registrados na ANAC/)).toBeVisible();
+    await expect(result.getByText('Preencha o preço e o tempo de viagem de ao menos uma opção para calcular.')).toBeVisible();
     await expect(page.locator('.transport-result__summary')).toHaveCount(0);
 
     // O link abre o site onde a empresa compra, na data da viagem e com a equipe.
@@ -61,11 +65,11 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
     await expect(legs).toHaveCount(2);
     await expect(legs.nth(1).getByRole('link', { name: /Ver preço na ClickBus/ })).toHaveAttribute('href', `https://www.clickbus.com.br/onibus/cidade-polo-pr/cidade-beta-rj?departureDate=${date}`);
 
-    await fillTicket(page, 'BUS', '289,90', '18h30');
+    await fillTicket(page, 'BUS', '289,90');
     await expect(result.getByText('Comparação só com 1 de 3 opções: as outras estão sem preço ou tempo de viagem.')).toBeVisible();
     await expect(personRow(page, 'Ana Exemplo')).toContainText('R$ 2.091,70');
     await expect(page.getByText(/Melhor para/)).toHaveCount(0);
-    await fillTicket(page, 'PLANE', '812,40', '2h10');
+    await fillTicket(page, 'PLANE', '812,40');
     // Ônibus: 289,90 + 19h30 × valor-hora. Avião: 812,40 + 7h23 × valor-hora. Quem custa mais por hora vai de avião;
     // para a Carla o ônibus ainda compensa.
     const summary = page.locator('.transport-result__summary');
@@ -83,10 +87,14 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
     await expect(plane.getByText('Melhor para 2 colaboradores').first()).toBeVisible();
     await expect(bus.getByText('Melhor para 1 colaborador').first()).toBeVisible();
 
-    // Os valores são de cada trajeto: o segundo começa vazio, e o ajuste recalcula para todos.
+    // Os valores são de cada trajeto: o segundo começa sem preço, e o ajuste recalcula para todos.
     await bus.getByRole('radio', { name: /2 trechos/ }).check();
     await expect(bus.getByLabel('Passagem por pessoa')).toHaveValue('');
-    await fillTicket(page, 'BUS', '310', '21h');
+    await expect(bus.getByText('Estimado pelo tempo de carro mais 40%. Confira no site. Inclui 1h em cada troca de bilhete.')).toBeVisible();
+    await fillTicket(page, 'BUS', '310', '22h15');
+    // Trocado pela pessoa, deixa de ser estimativa.
+    await expect(bus.getByRole('radio', { name: /2 trechos · 22h15/ })).toBeChecked();
+    await expect(bus.getByText(/Estimado/)).toHaveCount(0);
     await expect(result.getByText(/Comparação só com/)).toHaveCount(0);
     await bus.getByRole('radio', { name: /cerca de|18h30/ }).first().check();
     await expect(bus.getByLabel('Passagem por pessoa')).toHaveValue('289,90');
@@ -299,6 +307,20 @@ test('a permissão do simulador é marcada na conta junto com o acesso ao Efetiv
   await page.getByRole('button', { name: 'Editar', exact: true }).click();
   await page.getByRole('checkbox', { name: 'Efetivo Operacional - Visualizador' }).uncheck();
   await expect(permission).toHaveCount(0);
+});
+
+test('sem estimativa, o tempo de viagem fica para digitar', async ({ page }) => {
+  await page.goto(`${PAGE}?semEstimativa=1`);
+  await page.getByRole('checkbox', { name: /Ana Exemplo/ }).check();
+  await searchTrip(page);
+  const plane = page.locator('[data-transport-mode="PLANE"]');
+  await expect(plane.getByText('Falta preço e tempo')).toBeVisible();
+  await expect(plane.getByLabel('Tempo de viagem')).toHaveValue('');
+  await fillTicket(page, 'PLANE', '812,40');
+  await expect(plane.getByText('Falta tempo', { exact: true })).toBeVisible();
+  await expect(page.locator('.transport-result__summary')).toHaveCount(0);
+  await fillTicket(page, 'PLANE', '812,40', '2h10');
+  await expect(personRow(page, 'Ana Exemplo')).toContainText('R$ 1.494,62');
 });
 
 test('trocar a data descarta os preços digitados, que eram da data anterior', async ({ page }) => {

@@ -8,7 +8,7 @@ import { createKeyedTtlCache } from '../../ttl-cache.js';
  *
  *   Places Autocomplete (New)  texto digitado → sugestões com placeId
  *   Geocoding                  endereço → endereço oficial, cidade/UF e nível de confiança
- *   Routes                     distância e tempo de carro entre dois pontos
+ *   Routes                     distância e tempo de carro entre dois pontos, e horários das linhas de ônibus
  *
  * São três APIs a habilitar no mesmo projeto do Google, todas no nível Essentials (10.000 chamadas grátis por mês
  * cada, somando o Precifica quando a chave é do mesmo projeto). O teto diário fica no banco: um laço acidental para
@@ -173,13 +173,16 @@ function waypoint(point) {
   return point.placeId ? { placeId: point.placeId } : { address: point.address };
 }
 
+function routeKey(from, to) {
+  return [from, to].map(point => point.placeId || normalizeText(point.address)).join('>');
+}
+
 /** Distância e tempo de carro, sem trânsito. Null quando não há rota rodoviária. */
 export async function drivingRoute(from, to, overrides = {}) {
   const { config, request, consumeCall } = { ...defaults, ...overrides };
   assertAvailable(config);
   if (config.googleMapsMode === 'fake') return { km: 100, minutes: 90 };
-  const key = [from, to].map(point => point.placeId || normalizeText(point.address)).join('>');
-  return routeCache.get(key, async () => {
+  return routeCache.get(routeKey(from, to), async () => {
     await consumeCall(config);
     const body = await callGoogle(request, ROUTES_URL, postJson(
       { origin: waypoint(from), destination: waypoint(to), travelMode: 'DRIVE', languageCode: 'pt-BR', regionCode: 'BR' },
@@ -189,6 +192,52 @@ export async function drivingRoute(from, to, overrides = {}) {
     const seconds = Number.parseInt(route?.duration, 10);
     if (!Number.isFinite(seconds)) return null;
     return { km: Math.round((route.distanceMeters || 0) / 1000), minutes: Math.round(seconds / 60) };
+  });
+}
+
+// Trecho menor que isto é ônibus urbano até a rodoviária: o traslado já é contado à parte.
+const INTERCITY_MINUTES = 45;
+
+/** Terça-feira, 6 h de Brasília, daqui a 2 a 8 dias: um dia comum, dentro dos 100 dias que o Google aceita. */
+function ordinaryDeparture(now = new Date()) {
+  const date = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 2, 9));
+  date.setUTCDate(date.getUTCDate() + (2 - date.getUTCDay() + 7) % 7);
+  return date.toISOString();
+}
+
+/** Do primeiro embarque ao último desembarque dos ônibus de estrada, com a espera nas baldeações. */
+function busJourney(route) {
+  const rides = (route.legs || []).flatMap(leg => leg.steps || []).flatMap(step => {
+    const start = Date.parse(step.transitDetails?.stopDetails?.departureTime);
+    const end = Date.parse(step.transitDetails?.stopDetails?.arrivalTime);
+    return end > start ? [{ start, end }] : [];
+  });
+  const intercity = rides.filter(ride => ride.end - ride.start >= INTERCITY_MINUTES * 60_000);
+  const used = intercity.length ? intercity : rides;
+  return used.length ? { buses: used.length, minutes: Math.round((used.at(-1).end - used[0].start) / 60_000) } : null;
+}
+
+/**
+ * Tempo de ônibus entre duas rodoviárias, pelos horários das linhas. O Google devolve várias viagens: valem as com menos
+ * ônibus, e entre elas a de duração do meio. Null quando não há linha cadastrada.
+ */
+export async function busRoute(from, to, overrides = {}) {
+  const { config, request, consumeCall } = { ...defaults, ...overrides };
+  assertAvailable(config);
+  if (config.googleMapsMode === 'fake') return { minutes: 120, buses: 1 };
+  return routeCache.get(`bus:${routeKey(from, to)}`, async () => {
+    await consumeCall(config);
+    const body = await callGoogle(request, ROUTES_URL, postJson(
+      {
+        origin: waypoint(from), destination: waypoint(to), travelMode: 'TRANSIT', computeAlternativeRoutes: true,
+        departureTime: ordinaryDeparture(), transitPreferences: { allowedTravelModes: ['BUS'] }, languageCode: 'pt-BR', regionCode: 'BR'
+      },
+      'routes.legs.steps.transitDetails.stopDetails.departureTime,routes.legs.steps.transitDetails.stopDetails.arrivalTime', config
+    ));
+    const journeys = (body.routes || []).map(busJourney).filter(Boolean);
+    const buses = Math.min(...journeys.map(journey => journey.buses));
+    const direct = journeys.filter(journey => journey.buses === buses).sort((a, b) => a.minutes - b.minutes);
+    return direct.length ? direct[(direct.length - 1) >> 1] : null;
   });
 }
 

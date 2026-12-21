@@ -21,7 +21,7 @@ import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
 import { useUsefulQueryContent } from '../../../observability/useUsefulContent';
 import { addDateOnlyDays, todayDateOnly } from '../../../utils/calendarGrid';
 import { createSearchMatcher } from '../../../utils/search';
-import { draftFields, emptyDraft, formatDuration, formatMoney, invalidFields, modePaths, routeLabel, type TransportDraft, type TransportDraftField } from '../../../utils/transportSimulation';
+import { draftFields, emptyDraft, formatDuration, formatMoney, invalidFields, missingText, modePaths, routeLabel, type TransportDraft, type TransportDraftField } from '../../../utils/transportSimulation';
 import { DEFAULT_WAIT_MINUTES, type TransportMode } from '../../../../../shared/modules/transport-simulation.js';
 import { TransportAddressField } from './TransportAddressField';
 import { TransportModeCard } from './TransportModeCard';
@@ -127,6 +127,7 @@ export function TransportSimulationBoard() {
       fields,
       invalid: invalidFields(fields),
       paths: modePaths(mode, options, draft),
+      missing: options.map((option, index) => missingText(draftFields(draft, option, index))),
       tickets: {
         otherSites: otherSites[mode],
         searched: query.isSuccess,
@@ -250,7 +251,7 @@ export function TransportSimulationBoard() {
       <div className="transport-simulation__modes" data-transport-modes>
         {(['BUS', 'PLANE'] as const).map(mode => (
           <TransportModeCard key={mode} mode={mode} tickets={modes[mode].tickets} selectedIndex={modes[mode].selectedIndex} fields={modes[mode].fields}
-            paths={modes[mode].paths} date={submitted?.date ?? ''} invalid={modes[mode].invalid} choices={costInput && paths.length > 1 ? costs.data?.choices || {} : {}} teamSize={team.length}
+            paths={modes[mode].paths} missing={modes[mode].missing} date={submitted?.date ?? ''} invalid={modes[mode].invalid} choices={costInput && paths.length > 1 ? costs.data?.choices || {} : {}} teamSize={team.length}
             onSelect={choice => updateDraft(mode, { choice })}
             onFieldChange={(field: TransportDraftField, value) => updateField(mode, field, value)}
             onRetry={() => void queries[mode].refetch()} />
@@ -258,7 +259,7 @@ export function TransportSimulationBoard() {
       </div>
 
       <p className="transport-hint">
-        Horas em viagem pelo custo do cargo em viagem, sem hora extra. A IA só sugere os trajetos: o preço e o tempo são os que você digita depois de ver no site onde a empresa compra (ônibus: ClickBus e Quero Passagem; avião: Decolar da Livelo). Endereços e rotas: Google Maps. A simulação não é gravada.
+        Horas em viagem pelo custo do cargo em viagem, sem hora extra. A IA só sugere os trajetos. O preço é o que você digita depois de ver no site onde a empresa compra (ônibus: ClickBus e Quero Passagem; avião: Decolar da Livelo). O tempo de viagem vem estimado pelo Google Maps (ônibus) e pelos voos registrados na ANAC (avião), e você pode mudar. A simulação não é gravada.
       </p>
     </div>
   );

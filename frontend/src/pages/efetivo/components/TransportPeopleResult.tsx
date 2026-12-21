@@ -59,7 +59,7 @@ export function TransportPeopleResult({ team, result, loading, updating, pricedC
   result: TransportCostResult | undefined;
   loading: boolean;
   updating: boolean;
-  /** Opções com preço e tempo digitados, e o total de opções na tela. */
+  /** Opções com preço e tempo, e o total de opções na tela. */
   pricedCount: number;
   optionCount: number;
   error: string | null;
@@ -87,7 +87,7 @@ export function TransportPeopleResult({ team, result, loading, updating, pricedC
       {error ? <Alert tone="danger" title="Não foi possível calcular os custos" action={{ label: 'Tentar novamente', onClick: onRetry }}>{error}</Alert> : null}
       {loading && !result ? <Skeleton variant="table-rows" lines={Math.min(Math.max(team.length, 2), 6)} label="Calculando os custos" /> : null}
 
-      {!pricedCount ? <p className="transport-hint" role="status">Digite a passagem e o tempo de viagem de ao menos uma opção para calcular.</p> : null}
+      {!pricedCount ? <p className="transport-hint" role="status">Preencha o preço e o tempo de viagem de ao menos uma opção para calcular.</p> : null}
       {pricedCount && pricedCount < optionCount ? (
         <Alert tone="info">Comparação só com {pricedCount} de {optionCount} opções: as outras estão sem preço ou tempo de viagem.</Alert>
       ) : null}

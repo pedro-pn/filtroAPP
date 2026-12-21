@@ -51,8 +51,6 @@ export interface TicketTerminal {
 }
 
 export interface TicketLeg {
-  /** Duração típica, só para mostrar. */
-  estimatedMinutes: number | null;
   departure: TicketTerminal;
   arrival: TicketTerminal;
   /** Página onde a pesquisa viu o trajeto. O preço dela é de outra data: não mostrar. */
@@ -62,9 +60,17 @@ export interface TicketLeg {
 /** PURCHASE_SITES: só onde a empresa compra. OTHER_SITES: último recurso, quando a primeira etapa volta vazia. */
 export type TicketScope = 'PURCHASE_SITES' | 'OTHER_SITES';
 
+/**
+ * De onde saiu o tempo de viagem: linhas de ônibus no Google, tempo de carro com acréscimo (sem linha cadastrada), voo
+ * direto da ANAC ou voos da ANAC com uma conexão.
+ */
+export type TravelEstimateSource = 'BUS_LINE' | 'ROAD' | 'FLIGHT' | 'FLIGHT_CONNECTION';
+
 /** Trajeto encontrado. Vem sem preço: quem simula digita o que viu no site de compra, na data. */
 export interface TicketOption {
+  /** Tempo de viagem estimado, do primeiro embarque ao último desembarque; null quando não deu para estimar. */
   estimatedMinutes: number | null;
+  estimateSource: TravelEstimateSource | null;
   departure: TicketTerminal;
   arrival: TicketTerminal;
   /** Bilhetes em sequência; mais de um quando não há linha direta. */
