@@ -1,6 +1,6 @@
 // Simulador de transporte (Efetivo) com o painel real e API simulada. Dados fictícios.
 // ?semRotaAviao=1: traslado do avião não calculado. ?falhaOnibus=1: busca de ônibus falha. ?desligado=1: servidor sem mapa.
-// ?comum=1: conta sem permissão de ver o valor-hora (o servidor não manda o valor nem o custo das horas).
+// ?semEstimativa=1: tempo de viagem não calculado. ?comum=1: conta sem permissão de ver o valor-hora (o servidor não manda o valor nem o custo das horas).
 import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { apiClient } from '../../src/api/client';
@@ -30,24 +30,26 @@ const suggestions = [
   { placeId: 'p-beta', text: 'Usina Beta - Cidade Beta, RJ' }
 ];
 const terminal = (city: string, state: string, iata: string | null = null) => ({ name: iata ? `Aeroporto de ${city}` : `Rodoviária de ${city}`, city, state, iata });
-const leg = (estimatedMinutes: number | null, departure: ReturnType<typeof terminal>, arrival: ReturnType<typeof terminal>, url: string) => (
-  { estimatedMinutes, departure, arrival, source: { url, site: new URL(url).hostname } }
+const leg = (departure: ReturnType<typeof terminal>, arrival: ReturnType<typeof terminal>, url: string) => (
+  { departure, arrival, source: { url, site: new URL(url).hostname } }
 );
+const estimate = (minutes: number, source: string) => params.has('semEstimativa') ? { estimatedMinutes: null, estimateSource: null } : { estimatedMinutes: minutes, estimateSource: source };
 const option = (legs: Array<ReturnType<typeof leg>>, patch: object = {}) => ({
-  estimatedMinutes: legs[0].estimatedMinutes, departure: legs[0].departure, arrival: legs[legs.length - 1].arrival,
+  departure: legs[0].departure, arrival: legs[legs.length - 1].arrival,
   legs, otherSite: false, transfers: { toTerminal: { km: 4, minutes: 12 }, fromTerminal: { km: 9, minutes: 18 } }, transferMinutes: 30, ...patch
 });
 const alfa = terminal('Cidade Alfa', 'SC');
 const polo = terminal('Cidade Polo', 'PR');
 const beta = terminal('Cidade Beta', 'RJ');
-const planeOption = (url: string, patch: object = {}) => option([leg(130, terminal('Cidade Alfa', 'SC', 'AAA'), terminal('Cidade Gama', 'RJ', 'GGG'), url)], {
+const planeOption = (url: string, patch: object = {}) => option([leg(terminal('Cidade Alfa', 'SC', 'AAA'), terminal('Cidade Gama', 'RJ', 'GGG'), url)], {
+  ...estimate(130, 'FLIGHT'),
   transfers: { toTerminal: { km: 23, minutes: 32 }, fromTerminal: params.has('semRotaAviao') ? null : { km: 192, minutes: 161 } },
   transferMinutes: params.has('semRotaAviao') ? null : 193, ...patch
 });
 const tickets = {
   BUS: [
-    option([leg(1110, alfa, beta, 'https://www.clickbus.com.br/onibus/alfa/beta')]),
-    option([leg(300, alfa, polo, 'https://www.clickbus.com.br/onibus/alfa/polo'), leg(900, polo, beta, 'https://queropassagem.com.br/onibus/polo-para-beta')], { estimatedMinutes: 1260 })
+    option([leg(alfa, beta, 'https://www.clickbus.com.br/onibus/alfa/beta')], estimate(1110, 'BUS_LINE')),
+    option([leg(alfa, polo, 'https://www.clickbus.com.br/onibus/alfa/polo'), leg(polo, beta, 'https://queropassagem.com.br/onibus/polo-para-beta')], estimate(1260, 'ROAD'))
   ],
   PLANE: [planeOption('https://www.decolar.com/voos/alfa-gama')]
 };

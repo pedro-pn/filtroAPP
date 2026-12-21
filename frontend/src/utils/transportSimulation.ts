@@ -1,7 +1,7 @@
 import type { TransportMode, TransportPath } from '../../../shared/modules/transport-simulation.js';
 import type { TicketLeg, TicketOption, TicketTerminal } from '../api/transportSimulation';
 
-/** Valores digitados numa opção. Só o tempo de traslado vem preenchido, calculado pelo mapa. */
+/** Valores digitados numa opção. Os tempos de viagem e de traslado já vêm preenchidos com a estimativa; o preço, nunca. */
 export interface TransportOptionEdits {
   fare?: string;
   travel?: string;
@@ -94,12 +94,12 @@ export function purchaseLinks(mode: TransportMode, leg: Pick<TicketLeg, 'departu
   ];
 }
 
-/** Texto de cada campo da opção. Passagem e tempo de viagem são sempre os digitados: a busca não sabe os da data. */
+/** Texto de cada campo da opção: o digitado ou, nos tempos, a estimativa. A passagem é sempre digitada. */
 export function draftFields(draft: TransportDraft, option: TicketOption | undefined, index = draft.choice): Record<TransportDraftField, string> {
   const edits = draft.edits[index] || {};
   return {
     fare: edits.fare ?? '',
-    travel: edits.travel ?? '',
+    travel: edits.travel ?? formatDuration(option?.estimatedMinutes),
     transfer: edits.transfer ?? formatDuration(option?.transferMinutes),
     transferCost: edits.transferCost ?? '',
     wait: draft.wait
@@ -125,6 +125,12 @@ export function invalidFields(fields: Record<TransportDraftField, string>): Set<
     fare: path.fare, travel: path.travelMinutes, transfer: path.transferMinutes, wait: path.waitMinutes, transferCost: path.transferCost
   };
   return new Set((Object.keys(fields) as TransportDraftField[]).filter(key => fields[key].trim() && parsed[key] === null));
+}
+
+/** O que falta na opção para ela entrar na conta; null quando não falta nada. */
+export function missingText(fields: Record<TransportDraftField, string>) {
+  const missing = [fields.fare.trim() ? null : 'preço', fields.travel.trim() ? null : 'tempo'].filter(Boolean);
+  return missing.length ? `Falta ${missing.join(' e ')}` : null;
 }
 
 /** Opções do modal que dá para calcular (com passagem e tempo de viagem válidos), já com os ajustes. */

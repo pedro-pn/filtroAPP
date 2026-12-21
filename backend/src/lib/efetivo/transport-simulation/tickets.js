@@ -14,8 +14,8 @@ import { TransportSimulationError } from './google-maps.js';
  * A pesquisa NÃO informa preço, e não deve voltar a informar: ela só enxerga páginas fixas de divulgação ("a partir
  * de..."), de outra data. A lista de preços da data é montada na hora pelo site e não aparece para o modelo, nem abrindo
  * o endereço com a data (testado em 21/12/2026 na Decolar, na ClickBus e na Quero Passagem), e o "a partir de" chegava a
- * um quarto do preço real. A tela abre a busca do site de compra já com data e passageiros, e a pessoa digita o preço e o
- * tempo que viu. A duração daqui é só uma estimativa para mostrar.
+ * um quarto do preço real. A tela abre a busca do site de compra já com data e passageiros, e a pessoa digita o preço que
+ * viu. O tempo de viagem também não vem daqui: sai das linhas de ônibus do Google e dos voos da ANAC (travel-times.js).
  *
  * A empresa compra onde ganha pontos: ônibus na ClickBus e na Quero Passagem; avião na Decolar da Livelo
  * (livelo.viagens.decolar.com, subdomínio da Decolar). A busca tem duas etapas, cada uma numa requisição (as duas juntas
@@ -39,9 +39,6 @@ const REASONING_EFFORT = 'medium';
 const SEARCH_TIMEOUT_MS = 65_000;
 // Limite próprio, menor que o geral: cada simulação faz duas buscas (ônibus e avião).
 const USER_DAILY_SEARCHES = 40;
-const MAX_TRAVEL_MINUTES = 7 * 24 * 60;
-// Espera considerada em cada troca de bilhete na estimativa do trajeto inteiro.
-const CHANGE_MINUTES = 60;
 
 const cache = createKeyedTtlCache(30 * 60 * 1000, 200);
 
@@ -91,7 +88,7 @@ export function ticketInstructions(mode, scope = 'PURCHASE_SITES') {
 Use a pesquisa na web. ${sourcesText(mode, scope)}
 
 A mensagem do usuário é um JSON com "origem" e "destino" (cidade e UF) de uma viagem só de ida.
-Responda só com os trajetos. Não informe preço: o preço da data é consultado depois, no site de compra.
+Responda só com os trajetos. Não informe preço nem duração: os dois são consultados depois, em outras fontes.
 
 Como pesquisar:
 - Se a cidade não tiver ${text.terminal} com a ligação, use o terminal mais próximo que tenha e informe a cidade dele. O
@@ -102,7 +99,6 @@ Como pesquisar:
 Regras de cada opção (até ${MAX_OPTIONS}, cada uma com terminais diferentes; a empresa não importa):
 - "trechos": de 1 a ${MAX_LEGS} bilhetes em sequência; a chegada de um trecho é na cidade de saída do seguinte.
 - "fonteUrl": endereço completo da página consultada que mostra que o trecho existe. Nunca de memória.
-- "duracaoMinutos": duração típica do trecho, do embarque ao desembarque, se alguma página consultada informar; senão, null.
 - "saida" e "chegada": nome completo do terminal, cidade em que ele fica e UF (sigla). ${mode === 'PLANE'
     ? '"iata": código de 3 letras do aeroporto (não o da cidade: GIG ou SDU, nunca RIO).'
     : '"iata": sempre null.'}
@@ -120,9 +116,8 @@ const TERMINAL_SCHEMA = {
 const LEG_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['duracaoMinutos', 'saida', 'chegada', 'fonteUrl'],
+  required: ['saida', 'chegada', 'fonteUrl'],
   properties: {
-    duracaoMinutos: { type: ['integer', 'null'] },
     saida: TERMINAL_SCHEMA,
     chegada: TERMINAL_SCHEMA,
     fonteUrl: { type: 'string' }
@@ -202,7 +197,7 @@ function terminalKey(value) {
 
 /**
  * Trecho com os terminais e uma página que a pesquisa consultou (na primeira etapa, de um site de compra);
- * senão, null. Duração ausente ou absurda fica null: é só estimativa.
+ * senão, null.
  */
 function normalizeLeg(item, sites, { mode, scope }) {
   const url = webUrl(item?.fonteUrl);
@@ -211,13 +206,7 @@ function normalizeLeg(item, sites, { mode, scope }) {
   if (!departure || !arrival || terminalKey(departure) === terminalKey(arrival)) return null;
   if (!url || !sites.has(site(url))) return null;
   if (scope === 'PURCHASE_SITES' && !withinSites(site(url), purchaseSites(mode))) return null;
-  const minutes = item.duracaoMinutos;
-  return {
-    estimatedMinutes: Number.isInteger(minutes) && minutes >= 20 && minutes <= MAX_TRAVEL_MINUTES ? minutes : null,
-    departure,
-    arrival,
-    source: { url: url.toString(), site: site(url) }
-  };
+  return { departure, arrival, source: { url: url.toString(), site: site(url) } };
 }
 
 /**
@@ -239,9 +228,6 @@ export function normalizeTicketOptions(data, sites, { mode, scope = 'PURCHASE_SI
     if (seen.has(route)) return [];
     seen.add(route);
     return [{
-      estimatedMinutes: legs.every(leg => leg.estimatedMinutes !== null)
-        ? legs.reduce((sum, leg) => sum + leg.estimatedMinutes, 0) + (legs.length - 1) * CHANGE_MINUTES
-        : null,
       departure: legs[0].departure,
       arrival: legs.at(-1).arrival,
       legs,

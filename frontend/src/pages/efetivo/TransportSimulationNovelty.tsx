@@ -45,7 +45,7 @@ export function TransportSimulationNovelty({ userId, goToSection }: {
           { popover: { title: '✨ Simulador de transporte', description: 'Compare ônibus e avião para mobilizar a equipe. Para cada colaborador, o cálculo soma a passagem e o custo das horas em viagem: a passagem mais barata nem sempre é a viagem mais barata.', nextBtnText: 'Conhecer', onNextClick: () => { openSectionRef.current('transporte'); openSection(); } } },
           { element: '[data-transport-trip]', popover: { title: 'Origem, destino e data', description: 'Escolha os endereços na lista de sugestões e busque os trajetos.', side: 'bottom', align: 'start' } },
           { element: '[data-transport-team]', popover: { title: 'Equipe', description: 'Marque quem vai viajar. O custo das horas é o do cargo em viagem, na data informada.', side: 'top', align: 'start' } },
-          { element: '[data-transport-modes]', popover: { title: 'Ônibus e avião', description: 'Abra o site de compra pelo link do trajeto, já na data da viagem, e digite o preço e o tempo que aparecem lá. Cada colaborador fica com a opção mais barata para ele.', side: 'top', align: 'start' } }
+          { element: '[data-transport-modes]', popover: { title: 'Ônibus e avião', description: 'Abra o site de compra pelo link do trajeto, já na data da viagem, e digite o preço que aparece lá. O tempo já vem estimado. Cada colaborador fica com a opção mais barata para ele.', side: 'top', align: 'start' } }
         ]
       });
       guide.drive();
