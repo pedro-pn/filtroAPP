@@ -55,6 +55,13 @@ A passagem de ônibus quase sempre é mais barata, mas a viagem é longa e a emp
 - **FR-003**: Espera padrão de 30 min (ônibus) e 2 h (avião), editável.
 - **FR-004**: Opção de passagem sem preço, sem duração, sem terminais ou cuja página não foi consultada pela pesquisa é
   descartada.
+- **FR-004a**: A pesquisa começa só nos sites onde a empresa compra, por causa da pontuação: ônibus na ClickBus e na
+  Quero Passagem; avião na Decolar da Livelo (`livelo.viagens.decolar.com`; páginas de `decolar.com` também valem).
+  Nessa etapa, página de outro site é descartada.
+- **FR-004b**: Só quando essa etapa volta sem nenhuma opção, a tela pesquisa sozinha em outros sites, como último
+  recurso. Opção com algum trecho fora dos sites de compra aparece com a etiqueta "Outro site" e o aviso "Não encontrada
+  na Decolar" (ou "na ClickBus nem na Quero Passagem"), lembrando que a compra é feita lá. Ela entra na conta como as
+  demais.
 - **FR-005**: Permissão adicional própria (`TRANSPORT_SIMULATION`), marcada conta a conta em Gestão de contas, ao lado dos
   papéis do Efetivo. Só conta interna com algum papel do Efetivo pode recebê-la; tirar o papel apaga a permissão. Contas
   ADMIN têm acesso automático. A tela mostra o custo da viagem de cada colaborador, por isso não vem junto com nenhum

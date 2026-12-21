@@ -92,7 +92,7 @@ function terminalPoint(terminal) {
  * comparação (um aeroporto a três horas da obra), então entra no tempo da viagem. Traslado sem rota fica null e a
  * tela pede o valor.
  */
-export async function findTickets({ mode, date, ...input }, {
+export async function findTickets({ mode, date, scope = 'PURCHASE_SITES', ...input }, {
   userId,
   locate = locateAddress,
   route = drivingRoute,
@@ -104,10 +104,11 @@ export async function findTickets({ mode, date, ...input }, {
       throw new TransportSimulationError(422, 'CITY_NOT_FOUND', `Não foi possível identificar a cidade de "${point.address}". Informe um endereço com cidade e estado.`);
     }
   }
-  const { options, searchedAt } = await search({ mode, date, origin, destination }, { userId });
+  const { options, searchedAt } = await search({ mode, scope, date, origin, destination }, { userId });
   const leg = (from, to) => route(from, to).catch(() => null);
   return {
     mode,
+    scope,
     searchedAt,
     options: await Promise.all(options.map(async option => {
       const [toTerminal, fromTerminal] = await Promise.all([

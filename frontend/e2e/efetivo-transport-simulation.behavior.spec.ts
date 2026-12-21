@@ -67,12 +67,41 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow).toBeLessThanOrEqual(0);
     // O placeId escolhido vai junto, e uma simulação faz uma busca por modal.
-    const requests = await page.evaluate(() => (window as unknown as { requests: Array<{ path: string; body: { mode: string; origin: { placeId: string } } }> }).requests);
-    const searches = requests.filter(item => item.path === '/passagens');
-    expect(searches.map(item => item.body.mode).sort()).toEqual(['BUS', 'PLANE']);
-    expect(searches[0].body.origin.placeId).toBe('p-alfa');
+    const searches = await ticketSearches(page);
+    expect(searches.map(item => `${item.mode}:${item.scope}`).sort()).toEqual(['BUS:PURCHASE_SITES', 'PLANE:PURCHASE_SITES']);
+    expect(searches[0].origin.placeId).toBe('p-alfa');
   });
 }
+
+async function ticketSearches(page: Page) {
+  const requests = await page.evaluate(() => (window as unknown as { requests: Array<{ path: string; body: { mode: string; scope: string; origin: { placeId: string } } }> }).requests);
+  return requests.filter(item => item.path === '/passagens').map(item => item.body);
+}
+
+test('sem opção na Decolar, pesquisa em outros sites e avisa que a compra é na Decolar', async ({ page }) => {
+  await page.goto(`${PAGE}?semDecolar=1`);
+  await page.getByRole('checkbox', { name: /Ana Exemplo/ }).check();
+  await searchTrip(page);
+  const plane = page.locator('[data-transport-mode="PLANE"]');
+  await expect(plane.getByText('Não encontrada na Decolar')).toBeVisible();
+  await expect(plane.getByText(/a compra é feita na Decolar/)).toBeVisible();
+  await expect(plane.getByText('Outro site', { exact: true })).toBeVisible();
+  await expect(plane.getByRole('link', { name: /voos\.example/ })).toBeVisible();
+  // A opção de outro site entra na conta como qualquer outra.
+  await expect(personRow(page, 'Ana Exemplo')).toContainText('R$ 1.494,62');
+  // O ônibus achou nos sites de compra: nem aviso nem segunda busca.
+  await expect(page.locator('[data-transport-mode="BUS"]').getByText('Outro site', { exact: true })).toHaveCount(0);
+  expect((await ticketSearches(page)).map(item => `${item.mode}:${item.scope}`).sort())
+    .toEqual(['BUS:PURCHASE_SITES', 'PLANE:OTHER_SITES', 'PLANE:PURCHASE_SITES']);
+});
+
+test('sem opção na Decolar nem em outros sites, os valores ficam para preencher', async ({ page }) => {
+  await page.goto(`${PAGE}?semAviao=1`);
+  await searchTrip(page);
+  const plane = page.locator('[data-transport-mode="PLANE"]');
+  await expect(plane.getByText('Nenhuma passagem com preço e duração confirmados na Decolar nem em outros sites. Preencha os valores abaixo.')).toBeVisible();
+  await expect(plane.getByLabel('Passagem por pessoa')).toHaveValue('');
+});
 
 test('conta sem permissão de valor-hora vê o custo e a melhor opção de cada um, sem o valor-hora nem o custo das horas', async ({ page }) => {
   await page.goto(`${PAGE}?comum=1`);

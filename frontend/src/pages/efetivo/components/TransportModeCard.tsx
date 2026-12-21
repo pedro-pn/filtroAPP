@@ -6,14 +6,17 @@ import { formatDuration, formatMoney, type TransportDraftField } from '../../../
 import type { TransportMode } from '../../../../../shared/modules/transport-simulation.js';
 
 const MODE = {
-  BUS: { title: 'Ônibus', icon: Bus, terminal: 'rodoviária' },
-  PLANE: { title: 'Avião', icon: Plane, terminal: 'aeroporto' }
+  // Sites onde a empresa compra (pontuação). A busca começa só neles; outros sites são o último recurso.
+  BUS: { title: 'Ônibus', icon: Bus, terminal: 'rodoviária', sites: 'na ClickBus e na Quero Passagem', notFound: 'na ClickBus nem na Quero Passagem' },
+  PLANE: { title: 'Avião', icon: Plane, terminal: 'aeroporto', sites: 'na Decolar', notFound: 'na Decolar' }
 } as const;
 
 const TIME_ERROR = 'Use horas e minutos, como 18h30.';
 const MONEY_ERROR = 'Informe um valor em reais, como 289,90.';
 
 export interface TransportTicketsState {
+  /** A busca nos sites de compra veio vazia; estas são as de outros sites. */
+  otherSites: boolean;
   searched: boolean;
   loading: boolean;
   error: string | null;
@@ -70,6 +73,7 @@ function TicketChoice({ mode, option, selected, chosenBy, onSelect }: { mode: Tr
       <div className="transport-ticket__foot">
         <span className="transport-ticket__badges">
           <Badge tone={option.fareKind === 'ON_DATE' ? 'success' : 'warning'}>{option.fareKind === 'ON_DATE' ? 'Preço para a data' : 'Preço de referência'}</Badge>
+          {option.otherSite ? <Badge tone="warning">Outro site</Badge> : null}
           {chosenBy ? <Badge tone="info">{peopleText(chosenBy)}</Badge> : null}
         </span>
         {legs ? null : <SourceLink source={option.source} />}
@@ -91,7 +95,7 @@ export function TransportModeCard({ mode, tickets, selectedIndex, fields, invali
   onFieldChange: (field: TransportDraftField, value: string) => void;
   onRetry: () => void;
 }) {
-  const { title, icon: Icon, terminal } = MODE[mode];
+  const { title, icon: Icon, terminal, sites, notFound } = MODE[mode];
   const option = tickets.options[selectedIndex];
   const missingTransfer = Boolean(option) && !fields.transfer.trim();
   const chosen = Object.entries(choices).filter(([key]) => key.startsWith(`${mode}:`)).reduce((sum, [, count]) => sum + count, 0);
@@ -112,21 +116,28 @@ export function TransportModeCard({ mode, tickets, selectedIndex, fields, invali
 
       {tickets.loading ? (
         <div aria-busy="true" role="status" className="transport-mode__loading">
-          <p>Pesquisando passagens na web. Pode levar até um minuto.</p>
+          <p>{tickets.otherSites ? `Nada encontrado ${sites}. Pesquisando em outros sites.` : `Pesquisando passagens ${sites}.`} Pode levar até um minuto.</p>
           <Skeleton height={72} /><Skeleton height={72} />
         </div>
       ) : tickets.error ? (
-        <Alert tone="warning" title="Passagens não encontradas" action={<Button variant="secondary" size="sm" onClick={onRetry}>Tentar de novo</Button>}>{tickets.error}</Alert>
+        <Alert tone="warning" title={tickets.otherSites ? `Não encontrada ${notFound}; a busca em outros sites falhou` : 'Passagens não encontradas'} action={<Button variant="secondary" size="sm" onClick={onRetry}>Tentar de novo</Button>}>{tickets.error}</Alert>
       ) : tickets.options.length ? (
-        <fieldset className="transport-mode__tickets">
-          <legend>Opções encontradas. Todas entram na conta; selecione uma para conferir ou ajustar os valores.</legend>
-          {tickets.options.map((item, index) => (
-            <TicketChoice key={`${item.company}-${item.source.url}-${index}`} mode={mode} option={item} selected={index === selectedIndex}
-              chosenBy={choices[`${mode}:${index}`] || 0} onSelect={() => onSelect(index)} />
-          ))}
-        </fieldset>
+        <>
+          {tickets.options.some(item => item.otherSite) ? (
+            <Alert tone="warning" title={`Não encontrada ${notFound}`}>
+              As opções marcadas como outro site servem de referência: a compra é feita {sites}. Confira lá antes de comprar.
+            </Alert>
+          ) : null}
+          <fieldset className="transport-mode__tickets">
+            <legend>Opções encontradas. Todas entram na conta; selecione uma para conferir ou ajustar os valores.</legend>
+            {tickets.options.map((item, index) => (
+              <TicketChoice key={`${item.company}-${item.source.url}-${index}`} mode={mode} option={item} selected={index === selectedIndex}
+                chosenBy={choices[`${mode}:${index}`] || 0} onSelect={() => onSelect(index)} />
+            ))}
+          </fieldset>
+        </>
       ) : tickets.searched ? (
-        <Alert tone="info">Nenhuma passagem com preço e duração confirmados. Preencha os valores abaixo.</Alert>
+        <Alert tone="info">Nenhuma passagem com preço e duração confirmados {tickets.otherSites ? `${sites} nem em outros sites` : sites}. Preencha os valores abaixo.</Alert>
       ) : (
         <p className="transport-hint">Busque as passagens ou preencha os valores à mão.</p>
       )}

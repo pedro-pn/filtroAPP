@@ -12,6 +12,7 @@ import {
   simulateTransportCosts,
   type SimulationCollaborator,
   type TicketOption,
+  type TicketScope,
   type TransportCostInput,
   type TransportLocation
 } from '../../../api/transportSimulation';
@@ -84,15 +85,24 @@ export function TransportSimulationBoard() {
     enabled: Boolean(submitted),
     ...ON_DEMAND
   });
-  const ticketQuery = (mode: TransportMode) => ({
-    queryKey: ['transport-simulation-tickets', mode, submitted],
-    queryFn: () => searchTransportTickets(mode, submitted!.date, { origin: submitted!.origin, destination: submitted!.destination }),
-    enabled: Boolean(submitted && trip.isSuccess && config.data?.tickets),
+  const canSearch = Boolean(submitted && trip.isSuccess && config.data?.tickets);
+  const ticketQuery = (mode: TransportMode, scope: TicketScope, enabled: boolean) => ({
+    queryKey: ['transport-simulation-tickets', mode, scope, submitted],
+    queryFn: () => searchTransportTickets(mode, submitted!.date, { origin: submitted!.origin, destination: submitted!.destination }, scope),
+    enabled,
     ...ON_DEMAND
   });
-  const busTickets = useQuery(ticketQuery('BUS'));
-  const planeTickets = useQuery(ticketQuery('PLANE'));
-  const queries = { BUS: busTickets, PLANE: planeTickets };
+  // Primeiro só os sites onde a empresa compra; outros sites só quando ali não há nenhuma opção.
+  const emptyOn = (query: { data?: { options: unknown[] } }) => Boolean(query.data && !query.data.options.length);
+  const busTickets = useQuery(ticketQuery('BUS', 'PURCHASE_SITES', canSearch));
+  const planeTickets = useQuery(ticketQuery('PLANE', 'PURCHASE_SITES', canSearch));
+  const busOtherTickets = useQuery(ticketQuery('BUS', 'OTHER_SITES', canSearch && emptyOn(busTickets)));
+  const planeOtherTickets = useQuery(ticketQuery('PLANE', 'OTHER_SITES', canSearch && emptyOn(planeTickets)));
+  const otherSites = { BUS: emptyOn(busTickets), PLANE: emptyOn(planeTickets) };
+  const queries = {
+    BUS: otherSites.BUS ? busOtherTickets : busTickets,
+    PLANE: otherSites.PLANE ? planeOtherTickets : planeTickets
+  };
 
   const team = useMemo(() => {
     const byId = new Map((collaborators.data || []).map(person => [person.id, person]));
@@ -116,6 +126,7 @@ export function TransportSimulationBoard() {
       invalid: invalidFields(fields),
       paths: modePaths(mode, options, draft),
       tickets: {
+        otherSites: otherSites[mode],
         searched: query.isSuccess,
         loading: query.isFetching || (Boolean(submitted) && trip.isFetching && Boolean(config.data?.tickets)),
         error: query.isError ? query.error.message : null,
@@ -244,7 +255,7 @@ export function TransportSimulationBoard() {
       </div>
 
       <p className="transport-hint">
-        Horas em viagem pelo custo do cargo em viagem, sem hora extra. Preços pesquisados na web por IA: confira na fonte antes de comprar. Endereços e rotas: Google Maps. A simulação não é gravada.
+        Horas em viagem pelo custo do cargo em viagem, sem hora extra. Preços pesquisados por IA onde a empresa compra (ônibus: ClickBus e Quero Passagem; avião: Decolar da Livelo); outros sites só quando lá não há opção. Confira na fonte antes de comprar. Endereços e rotas: Google Maps. A simulação não é gravada.
       </p>
     </div>
   );

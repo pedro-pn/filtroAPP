@@ -77,7 +77,13 @@ apiClient.defaults.adapter = async config => {
   if (path === '/passagens') {
     await new Promise(resolve => setTimeout(resolve, 300));
     if (body.mode === 'BUS' && params.has('falhaOnibus')) return fail(504, 'A busca de passagens demorou demais. Tente novamente ou informe a passagem manualmente.');
-    return response({ mode: body.mode, searchedAt: '2030-01-01T12:00:00Z', options: tickets[body.mode as 'BUS' | 'PLANE'] });
+    const result = (options: unknown[]) => response({ mode: body.mode, scope: body.scope, searchedAt: '2030-01-01T12:00:00Z', options });
+    // Avião sem opção na Decolar: só a busca em outros sites acha (semDecolar) ou nenhuma das duas (semAviao).
+    if (body.mode === 'PLANE' && (params.has('semDecolar') || params.has('semAviao'))) {
+      if (body.scope !== 'OTHER_SITES' || params.has('semAviao')) return result([]);
+      return result(tickets.PLANE.map(item => ({ ...item, otherSite: true, source: { url: 'https://voos.example/alfa-gama', site: 'voos.example' } })));
+    }
+    return result(tickets[body.mode as 'BUS' | 'PLANE']);
   }
   return response([]);
 };
