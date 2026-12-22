@@ -6,7 +6,8 @@ import {
   addRdoMissionSuggestions,
   rdoWorkforceJustificationSchema,
   resolveRdoCollaboratorPrefill,
-  resolveRdoMissionSuggestion
+  resolveRdoMissionSuggestion,
+  resolveRdoNightPrefill
 } from '../src/utils/rdoPlanningPrefill.ts';
 
 test('seleção tocada prevalece sobre missão e último RDO', () => {
@@ -113,4 +114,14 @@ test('equipe anterior usa prefill mínimo sem aguardar o histórico completo', (
   assert.match(notices, /disabled=\{!canApplyMissionSuggestion\}/);
   assert.match(notices, /<ul className="rdo-mission-team-suggestion-list"/);
   assert.match(notices, /<strong>\{collaborator\.name\}<\/strong>/);
+});
+
+test('equipe noturna automática acompanha a data e não substitui a escolha manual', () => {
+  const night = (current, automatic, ids, lastReportStatus = 'FOUND') => resolveRdoNightPrefill({
+    currentCollaboratorIds: current, automaticCollaboratorIds: automatic, lastReportStatus, lastReportCollaboratorIds: ids
+  });
+  assert.deepEqual(night([], [], ['n1', 'n2']), ['n1', 'n2']);
+  assert.deepEqual(night(['n1', 'n2'], ['n1', 'n2'], ['n1']), ['n1']);
+  assert.equal(night(['n3'], ['n1'], ['n1']), null);
+  assert.equal(night([], [], [], 'PENDING'), null);
 });

@@ -1,4 +1,5 @@
 import { corporateDateKey } from '../../calendar/corporate-calendar.js';
+import { isCollaboratorDismissedOn } from '../../collaborators/employment-status.js';
 import { allocationCoversDate, missionCoversDate } from './allocation-period.js';
 import { resolvePlanningDatabase } from './plan-context.js';
 import { missionStartsOnOrBefore, missionEndsOnOrAfter } from './mission-period.js';
@@ -10,7 +11,8 @@ function utcDate(value) {
 function missionContextDto(mission, calendarRevision = 1, date = null) {
   if (!mission) return null;
   const allocations = date
-    ? mission.allocations.filter(allocation => allocationCoversDate(allocation, mission, date))
+    ? mission.allocations.filter(allocation => allocationCoversDate(allocation, mission, date)
+      && !isCollaboratorDismissedOn(allocation.collaborator, date))
     : mission.allocations;
   return {
     missionId: mission.id,
@@ -67,7 +69,7 @@ export async function getOfficialMissionContext({ projectId, date }, dependencie
         allocations: {
           where: { deletedAt: null },
           include: {
-            collaborator: { select: { id: true, name: true } },
+            collaborator: { select: { id: true, name: true, isActive: true, terminationDate: true } },
             jobRole: { select: { id: true, name: true, isActive: true } },
             cycles: { orderBy: { mobilizationDate: 'asc' } }
           }

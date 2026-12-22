@@ -301,7 +301,7 @@ export function NewReportSpecialConditions({
             <Select value="" aria-label="Adicionar colaborador noturno" onChange={event => addNightCollaboratorById(event.target.value)}>
               <option value="">Adicionar...</option>
               {collaborators
-                .filter(item => !nightCollaboratorIds.includes(item.id))
+                .filter(item => item.isActive && !nightCollaboratorIds.includes(item.id))
                 .map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
             </Select>
           </div>
