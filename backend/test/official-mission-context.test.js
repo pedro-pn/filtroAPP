@@ -34,6 +34,13 @@ test('contexto diário inclui somente colaboradores dentro do período individua
   assert.deepEqual(during.collaborators.map(item => item.id), ['c1', 'c2']);
 });
 
+test('contexto diário não sugere colaborador desligado antes da data', () => {
+  const collaborator = { id: 'c1', name: 'Ana', isActive: false, terminationDate: new Date('2026-08-05T00:00:00.000Z') };
+  const dismissed = { ...mission, allocations: [{ ...mission.allocations[0], collaborator }] };
+  assert.deepEqual(missionContextDto(dismissed, 3, '2026-08-05').collaborators.map(item => item.id), ['c1']);
+  assert.deepEqual(missionContextDto(dismissed, 3, '2026-08-06').collaborators, []);
+});
+
 test('lookup usa apenas plano oficial confirmado e fronteiras inclusivas', async () => {
   let where;
   const database = {
