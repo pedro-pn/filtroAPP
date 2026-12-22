@@ -96,6 +96,7 @@ export function MyArchivedReportsPage() {
           <GroupedReportList
             reports={groups}
             archived
+            searchTerm={search}
             appearance="design-system"
             storageKey={`collaborator-archived-report-groups:${user?.id || user?.username || 'anonymous'}`}
             renderTypeActions={typeReports => (

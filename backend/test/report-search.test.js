@@ -52,6 +52,24 @@ test('search hydrates only the matching page and preserves totals and access fil
   assert.deepEqual(calls[0].where.status, { in: ['APPROVED', 'SIGNED'] });
 });
 
+test('busca pelo código traz o projeto buscado antes dos que só citam o termo, também na página carregada', async t => {
+  // Ordem do banco (A–Z por projeto): 4100 e 6200 só citam 5000 num campo; o projeto 5000 vem no meio.
+  const candidates = [
+    report('a', '4100', { dailyDescription: 'Tanque de 5000 litros' }),
+    report('b', '5000'),
+    report('c', '6200', { project: { code: '6200', name: 'Outro', clientCnpj: '00.500.000/0001-00' } }),
+    report('d', '5000')
+  ];
+  const original = prisma.report.findMany;
+  t.after(() => { prisma.report.findMany = original; });
+  prisma.report.findMany = async args => (args.where.id ? candidates.filter(item => args.where.id.in.includes(item.id)) : candidates);
+  const response = await list({ search: '5000', projectSort: 'asc', summary: 'true', page: '1', pageSize: '3' });
+  assert.deepEqual(response.items.map(item => item.id), ['b', 'd', 'a']);
+  assert.equal(response.pagination.total, 4);
+  const segunda = await list({ search: '5000', projectSort: 'asc', summary: 'true', page: '2', pageSize: '3' });
+  assert.deepEqual(segunda.items.map(item => item.id), ['c']);
+});
+
 test('empty and one-character searches never fall back to the unfiltered list', async t => {
   const original = prisma.report.findMany;
   t.after(() => { prisma.report.findMany = original; });

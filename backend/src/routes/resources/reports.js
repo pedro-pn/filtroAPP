@@ -12,6 +12,7 @@ import { createSerialQueue } from '../../lib/operations/serial-queue.js';
 import { configureReportEmailProcessor } from '../../lib/reports/email-jobs.js';
 import { createReportEmailProcessor } from '../../lib/reports/email-delivery.js';
 import { createReportSearchMatcher, reportSearchSelect } from '../../lib/reports/search.js';
+import { sortBySearchedProject } from '../../../../shared/modules/project-search-priority.js';
 import { reportSummaryProjectSelect } from '../../lib/reports/summary-project-select.js';
 import { removeSubmittedRdoDrafts } from '../../lib/reports/drafts.js';
 import { createPublicReportSignatureScope } from '../../lib/reports/public-signature-scope.js';
@@ -5418,16 +5419,18 @@ defineRoute(router, rdoRoute('GET /', { summary: 'Listar relatórios (paginado q
     projectTotal = totalProjects;
   } else if (searchTerm && canPaginateInDatabase) {
     const candidates = await prisma.report.findMany({ where, select: reportSearchSelect, orderBy });
-    const matches = candidates.filter(matchesSearch);
+    // Projeto cujo código é o termo buscado vem primeiro (busca "5000" → projeto 5000 antes de quem só cita 5000).
+    const matches = sortBySearchedProject(candidates.filter(matchesSearch), searchTerm);
     total = matches.length;
     groups = reportGroupTotalsFromItems(matches);
     projectTotal = reportProjectTotalFromItems(matches);
     const pageIds = matches.slice(pagination.skip, pagination.skip + pagination.take).map(item => item.id);
-    items = pageIds.length ? await prisma.report.findMany({
+    const pageOrder = new Map(pageIds.map((id, index) => [id, index]));
+    items = pageIds.length ? (await prisma.report.findMany({
       where: { ...where, id: { in: pageIds } },
       ...reportListQueryShape,
       orderBy
-    }) : [];
+    })).sort((a, b) => pageOrder.get(a.id) - pageOrder.get(b.id)) : [];
   } else {
     items = await prisma.report.findMany({
       where,
@@ -5435,7 +5438,7 @@ defineRoute(router, rdoRoute('GET /', { summary: 'Listar relatórios (paginado q
       orderBy
     });
     if (searchTerm && req.auth.user.role !== 'CLIENT') {
-      items = items.filter(matchesSearch);
+      items = sortBySearchedProject(items.filter(matchesSearch), searchTerm);
     }
     if (pagination && canPaginateInDatabase) {
       total = items.length;
@@ -5451,10 +5454,10 @@ defineRoute(router, rdoRoute('GET /', { summary: 'Listar relatórios (paginado q
     const byId = needsProjectVisibilityContext
       ? await clientVisibilityMapForReports(items)
       : new Map(items.map(item => [item.id, item]));
-    const visibleItems = items
+    const visibleItems = sortBySearchedProject(items
       .filter(item => canClientSeeReport(item, byId))
       // A busca olha só o que o cliente recebe.
-      .filter(item => !searchTerm || matchesSearch(clientReportView(item)));
+      .filter(item => !searchTerm || matchesSearch(clientReportView(item))), searchTerm);
     if (pagination) {
       const pageItems = visibleItems.slice(pagination.skip, pagination.skip + pagination.take);
       const groups = reportGroupTotalsFromItems(visibleItems);
