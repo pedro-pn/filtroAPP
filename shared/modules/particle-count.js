@@ -78,11 +78,13 @@ function normalizeClassDigits(value) {
 export function normalizeParticleSize(value) {
   const raw = text(value, 20);
   if (!raw) return { size: null, estimated: false };
-  const compact = raw.toLowerCase().replace(/µ|μ|um\(c\)|um|\(c\)/g, '').replace(/\s/g, '');
-  const estimated = /e$/.test(compact);
-  const body = compact.replace(/e$/, '').replace(/[–—]/g, '-');
-  const known = [...NAS_SIZES, ...ISO_SIZES].find(size => size === body);
-  return { size: known || null, estimated };
+  const compact = raw.toLowerCase().replace(/um\(c\)|\(c\)/g, '').replace(/\s/g, '').replace(/[–—]/g, '-');
+  // Faixa, o "µ" do LCM20 (ou o que a leitura faz dele: "u", "p", "um") e, às vezes, o "e" de estimado. Em papel térmico
+  // gasto o "e" sai como "s" na leitura ("38-70µs"), então "s" também vale como "e".
+  const match = compact.match(/^(>?\d+(?:-\d+)?)(µm|μm|um|µ|μ|u|p)?([a-z])?$/);
+  if (!match) return { size: null, estimated: false };
+  const known = [...NAS_SIZES, ...ISO_SIZES].find(size => size === match[1]);
+  return { size: known || null, estimated: /^[es]$/.test(match[3] || '') };
 }
 
 export function parseTicketDate(value) {

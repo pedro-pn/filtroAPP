@@ -6,6 +6,7 @@ import {
   checkTicket,
   formatParticleClass,
   formatParticleCode,
+  normalizeParticleSize,
   formatParticleCount,
   isoCodeForCount,
   nasCodeForCount,
@@ -120,6 +121,19 @@ test('ISO: código com ">" é preservado, aceita 2 códigos de distância e cont
   const recusado = checkTicket(ticket('isoInicial', { rows: foraDeOrdem }));
   assert.equal(recusado.confirmed, false);
   assert.match(recusado.divergences.join(' '), /fora de ordem/);
+});
+
+test('LCM20: rótulo de faixa com o "e" gasto lido como "s" ou o "µ" lido como "u"/"p" continua valendo', () => {
+  assert.deepEqual(normalizeParticleSize('38-70µs'), { size: '38-70', estimated: true });
+  assert.deepEqual(normalizeParticleSize('>70µe'), { size: '>70', estimated: true });
+  assert.deepEqual(normalizeParticleSize('6-14u'), { size: '6-14', estimated: false });
+  assert.deepEqual(normalizeParticleSize('6-14p'), { size: '6-14', estimated: false });
+  assert.equal(normalizeParticleSize('10-20µ').size, null);
+  const rows = fixtures.lcm20.rows.map(row => (row.size === '38-70µe' ? { ...row, size: '38-70µs' } : row));
+  const lido = ticket('lcm20', { rows });
+  assert.equal(lido.rows.length, 6);
+  assert.equal(lido.rows.find(row => row.size === '38-70').countEstimated, true);
+  assert.equal(checkTicket(lido).confirmed, true);
 });
 
 test('outra norma impressa (AS 4059) não vira NAS pelas faixas e diz por que foi recusada', () => {
