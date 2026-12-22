@@ -31,6 +31,7 @@ import { createClientReportTabsHandler } from '../../lib/reports/client-tabs.js'
 import env from '../../config/env.js';
 import { clientCanAccessProject, clientProjectAccessWhereWithSigners } from '../../lib/client-project-access.js';
 import { resolveReportCounter, resolveReportManometers, resolveReportUnits } from '../../lib/report-equipment-resolve.js';
+import { camposDoResumo, resumoContagensDoServico } from '../../lib/particle-counts/rcpu-summary.js';
 import {
   addNotificationPreferencesLink,
   buildReportApprovedEmailTemplate,
@@ -4640,6 +4641,10 @@ async function syncApprovedRcpReports(tx, report) {
       resolveReportCounter(tx, counterId)
     ]);
 
+    // Leitura automática dos tickets (feature 045): inicial × final do serviço inteiro, com os valores NAS/ISO lidos.
+    const particleCountSummary = await resumoContagensDoServico(tx, serviceHistory, { counterSerial: counter?.serialNumber || null });
+    if (particleCountSummary) Object.assign(consolidatedFields, camposDoResumo(particleCountSummary));
+
     const existingRcp = serviceLinkKey ? findExistingByLinkKeys(existingByLinkKey, service, service.id) : null;
     const resolvedCollaborators = resolveCollaboratorsByShift(report, collaborators);
     const resolvedUnits = units.map(u => u.code);
@@ -4682,6 +4687,7 @@ async function syncApprovedRcpReports(tx, report) {
         resolvedThermoUnit,
         resolvedCounter,
         totalMinutes,
+        ...(particleCountSummary ? { particleCountSummary } : {}),
         __leaderSnapshot: report.specialConditions?.__leaderSnapshot || null
       }
     };

@@ -2752,6 +2752,33 @@ model ReportServiceClosure {
   @@index([closedByUserId])
 }
 
+// Leitura automática (IA) de uma foto de ticket de contagem de partículas do RDO (feature 045). Uma linha por foto.
+// Sem relação com projeto: o acesso segue o da foto (authorizeStoredFile).
+model ParticleCountReading {
+  id              String                      @id @default(cuid())
+  storagePath     String                      @unique
+  fileSha256      String
+  outcome         ParticleCountReadingOutcome
+  tickets         Json
+  model           String
+  promptVersion   Int
+  durationMs      Int?
+  inputTokens     Int?
+  outputTokens    Int?
+  createdByUserId String?
+  createdAt       DateTime                    @default(now())
+  updatedAt       DateTime                    @updatedAt
+  createdBy       User?                       @relation("ParticleCountReadingActor", fields: [createdByUserId], references: [id], onDelete: SetNull)
+
+  @@index([fileSha256])
+  @@index([createdByUserId])
+}
+
+enum ParticleCountReadingOutcome {
+  TICKETS
+  NOT_TICKET
+}
+
 model MaintenanceProfile {
   id                 String                   @id @default(cuid())
   key                String                   @unique
@@ -3369,6 +3396,7 @@ model User {
   maintenanceConfigurationUpdates      MaintenanceConfiguration[]          @relation("MaintenanceConfigurationUpdater")
   operationalReviewAudits              OperationalReviewAudit[]            @relation("OperationalReviewAuditActor")
   reportServiceClosures               ReportServiceClosure[]              @relation("ReportServiceClosureActor")
+  particleCountReadings               ParticleCountReading[]              @relation("ParticleCountReadingActor")
   apiCredentialsCreated                ApiCredential[]                     @relation("ApiCredentialCreatedBy")
   apiCredentialsRevoked                ApiCredential[]                     @relation("ApiCredentialRevokedBy")
   apiCredentialScopesGranted           ApiCredentialScope[]                @relation("ApiCredentialScopeGrantedBy")

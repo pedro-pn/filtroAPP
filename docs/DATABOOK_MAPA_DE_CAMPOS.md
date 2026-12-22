@@ -151,7 +151,7 @@ possíveis se um limite for informado (5.2).
 | Tempo total | `totalMinutes` | ✅ | |
 | Etapas | `etapas[]` | ✅ faixa de etapas | |
 | Houve contagem de partículas? | `houveParticulas` | ✅ controla a tabela | |
-| NAS inicial / final | `contagemInicialNas`/`FinalNas` | ✅ tabela de medições | Resultado técnico |
+| NAS inicial / final | `contagemInicialNas`/`FinalNas` | ✅ tabela de medições | Resultado técnico; 99 (acima da classe 12) sai como ">12" e conta como acima do limite |
 | ISO 4406 inicial / final | `contagemInicialIso`/`FinalIso` | ✅ tabela de medições | Resultado técnico |
 | Contador (código + série) | `resolvedCounter` | ✅ | Rastreabilidade metrológica |
 | Certificado do contador | `resolvedCounter.certificate` → `CalibrationCertificate` | ✅ Anexo C (5.3) | |

@@ -152,6 +152,9 @@ def acima_do_limite(medido, limite, kind):
     a, b = _numero(medido), _numero(limite)
     if a is None or b is None:
         return None
+    # ">12" (NAS acima da classe 12, impresso 99 pelo contador) está acima de 12.
+    if str(medido).strip().startswith(">"):
+        return a >= b
     return a > b
 
 

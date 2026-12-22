@@ -167,7 +167,9 @@ Todos impressos no PDF de evidência final sem o titular ter sido informado.
 - Serviço de armazenamento de arquivos (filesystem local ou remoto)
 - **OpenAI** (desde 2026-10-13): recebe o texto de Atividades do dia/Observações do RDO quando o gestor/coordenador usa
   "Adequar para relatório" e, desde 2026-12-01, automaticamente ao preencher ou revisar o RDO, para identificar pausas
-  (standby) (`backend/src/lib/anotacoes/`). Envolve **transferência internacional** (art. 33). Detalhes no item 3.2.
+  (standby) (`backend/src/lib/anotacoes/`); desde 2026-12-22, as fotos do laudo do contador de partículas anexadas
+  nos serviços de flushing/filtragem, para ler os tickets (`backend/src/lib/particle-counts/`). Envolve
+  **transferência internacional** (art. 33). Detalhes no item 3.2.
 - **Google Maps Platform** (desde 2026-12-17): recebe os endereços digitados no Simulador de transporte do Efetivo
   (`backend/src/lib/efetivo/transport-simulation/`). Detalhes no item 3.2.
 
@@ -610,6 +612,15 @@ acima: `signature_avulsa_v1` (assinatura de documento avulso), `client_account_p
   (`rdo:manager`, `rdo:coordinator`, `rdo:collaborator`); sem a chave, a identificação é local.
 - [ ] Diferente da adequação, o envio é **automático** (não depende de clique) e inclui colaboradores: incluir na
   avaliação de legítimo interesse (LIA) e na orientação aos usuários sobre dados pessoais nas anotações.
+
+**OpenAI — leitura das contagens de partículas (2026-12-22):**
+- [x] Documentada no ROPA (`ropa_v11`).
+- [x] Minimização no código: só a foto do laudo (sem ID do relatório, projeto ou equipe); usuário em hash;
+  `store: false`; logs sem a foto e sem o texto lido; acesso restrito a quem edita o RDO e a fotos que o usuário pode
+  abrir; cada foto é lida uma vez e a leitura é apagada junto com a foto; sem a chave, o preenchimento é manual.
+- [ ] Avaliar a inclusão na política de privacidade e na avaliação de legítimo interesse (LIA): o envio é automático
+  ao anexar a foto e inclui colaboradores.
+- [ ] Orientar os usuários a fotografar só o ticket (sem rosto, crachá ou outros documentos no enquadramento).
 
 **Google Maps e OpenAI — simulador de transporte (2026-12-17):**
 - [x] Documentado no ROPA (`ropa_v9`; `ropa_v10` tira a data da viagem do envio).

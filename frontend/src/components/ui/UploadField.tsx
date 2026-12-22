@@ -34,6 +34,8 @@ interface UploadFieldProps {
    * nem agendar exclusão global. Quem usa é responsável por persistir (ex.: Manual de Operação).
    */
   localOnly?: boolean;
+  /** Selo extra por arquivo (ex.: estado da leitura automática da contagem de partículas). */
+  renderFileStatus?: (file: UploadPreviewFile) => ReactNode;
 }
 
 interface UploadDrag {
@@ -72,6 +74,7 @@ interface UploadPreviewListItemProps {
   reorderHandle?: ReactNode;
   dragging?: boolean;
   dropTarget?: boolean;
+  status?: ReactNode;
 }
 
 function fileToDataUrl(file: File) {
@@ -114,7 +117,7 @@ function uploadFileKey(file: UploadPreviewFile) {
   return rawFileUrl(file) || `${file.fileName}-${file.mimeType || ''}`;
 }
 
-export function UploadPreviewListItem({ disabled, file, index, appearance = 'legacy', onRemove, removed = false, reorderHandle, dragging = false, dropTarget = false }: UploadPreviewListItemProps) {
+export function UploadPreviewListItem({ disabled, file, index, appearance = 'legacy', onRemove, removed = false, reorderHandle, dragging = false, dropTarget = false, status }: UploadPreviewListItemProps) {
   const [href, setHref] = useState('');
   const source = rawFileUrl(file);
 
@@ -173,6 +176,7 @@ export function UploadPreviewListItem({ disabled, file, index, appearance = 'leg
         <span className="upload-list-name">{file.fileName}</span>
       )}
       {wasPreviouslyAdded(file) ? <span className="upload-previous-badge">Adicionada anteriormente</span> : null}
+      {status ? <div className="upload-list-status">{status}</div> : null}
       <div className="upload-list-actions">
         {href && isImageFile(file) ? <UploadDownloadButton href={href} fileName={file.fileName} /> : null}
         {!disabled ? removed ? (
@@ -204,7 +208,7 @@ export function UploadPreviewListItem({ disabled, file, index, appearance = 'leg
   );
 }
 
-export function UploadField({ label, value, projectId, disabled = false, appearance = 'legacy', onChange, transferTarget, localOnly = false }: UploadFieldProps) {
+export function UploadField({ label, value, projectId, disabled = false, appearance = 'legacy', onChange, transferTarget, localOnly = false, renderFileStatus }: UploadFieldProps) {
   const transfer = useContext(UploadTransferContext);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const fieldRef = useRef<HTMLDivElement | null>(null);
@@ -411,6 +415,7 @@ export function UploadField({ label, value, projectId, disabled = false, appeara
               onRemove={removeFile}
               dragging={reordering?.from === index}
               dropTarget={reordering?.to === index && reordering.from !== index && (!reordering.scopeId || reordering.targetKey === transferKey)}
+              status={renderFileStatus?.(file)}
               reorderHandle={!disabled && (value.length > 1 || canTransfer) ? <button
                 type="button"
                 className="upload-reorder-handle"

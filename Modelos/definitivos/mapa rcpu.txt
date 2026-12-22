@@ -37,7 +37,7 @@ COLABORADORES
 
 Contagem de partículas e Análise de umidade
 
-{{startnas}} - valor inserido de NAS inicial
+{{startnas}} - valor inserido de NAS inicial (99 = acima da classe 12 sai como ">12")
 {{endnas}} - valor inserido de NAS final
 {{startiso}} - valor inserido em iso inicial
 {{endiso}} - valor inserido em iso final
@@ -46,6 +46,22 @@ deve-se considerar o cálculo total desde o primeiro dia que o serviço aparece.
 o serviço continua as 09h e termina as 11h. Temos mais duas horas. O totaltime no relatório deve ser preenchido com 04:00:00.
 {{startppm}} - análise inicial de umidade com a unidade
 {{endppm}} - análise final de umidade com a unidade
+
+
+RESULTADO DAS CONTAGENS DE PARTÍCULAS (leitura automática dos tickets, feature 045)
+
+A tabela inteira sai do relatório quando o serviço está em modo manual ou não tem leitura confirmada
+(specialConditions.particleCountSummary ausente). Sem contagem final, as colunas da final saem com "—".
+
+{{countstartdatetime}} / {{countenddatetime}} - data e hora impressas no ticket inicial/final ("DD/MM/AAAA HH:MM")
+{{countstarttest}} / {{countendtest}} - "Nº [nº do teste] · [Test ID]"
+{{countstartstandard}} / {{countendstandard}} - "NAS 1638" ou "ISO 4406"
+{{countstartresult}} / {{countendresult}} - resultado do ticket (NAS 99 = ">12"; ISO "21/19/17")
+{{countstartmoisture}} / {{countendmoisture}} - umidade do sensor do contador; a linha sai se as duas estiverem vazias
+{{countsize}} - faixa de tamanho (linha-modelo repetida uma vez por faixa, na ordem do ticket inicial)
+{{countstart}} / {{countend}} - contagem por 100 mL com milhar e sufixo "e" quando estimada
+{{countstartcode}} / {{countendcode}} - código da faixa ("--" mantido, 99 = ">12", sufixo "e" quando estimado)
+{{countlegend}} - legenda das unidades e do sufixo "e"
 
 
 REGISTRO DA CONTAGEM DE PARTÍCULAS

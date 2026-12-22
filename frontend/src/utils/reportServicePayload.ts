@@ -280,6 +280,9 @@ export function buildReportServicePayload(
     extraData['Contagem final NAS'] = hasParticulas ? getString(data.contagemFinalNas) : '';
     extraData['Contagem inicial ISO'] = hasParticulas ? getString(data.contagemInicialIso) : '';
     extraData['Contagem final ISO'] = hasParticulas ? getString(data.contagemFinalIso) : '';
+    // Leitura automática dos tickets (feature 045): 'automatico' | 'manual'. Vazio = regra de serviço antigo
+    // (valor digitado = manual), aplicada também no RCPU (shared/modules/particle-count.js).
+    extraData.contagemParticulasModo = hasParticulas ? getString(data.contagemParticulasModo) : '';
     extraData['Houve desidratação?'] = houveDesidratacao;
     extraData['Equipamento de desidratação'] = {
       ids: desidratacaoIds,

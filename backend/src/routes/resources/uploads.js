@@ -27,6 +27,7 @@ import {
 import { canClientSeeReportForAccess } from './reports.js';
 import { isRdoDraftPayload } from './drafts.js';
 import { expensiveRouteLimit } from '../../lib/rate-limit.js';
+import { apagarLeiturasDaFoto } from '../../lib/particle-counts/leituras.js';
 import { defineRoute } from '../../lib/api-contract/registry.js';
 import { rdoRoute, okSchema, jsonObjectSchema, FILE, EMPTY } from '../../lib/api-contract/domains/rdo.js';
 
@@ -521,6 +522,8 @@ defineRoute(router, rdoRoute('DELETE /file', { summary: 'Remover um arquivo envi
 
   // Defensivo: remove qualquer linha de índice remanescente e apaga o arquivo físico.
   await prisma.reportAttachment.deleteMany({ where: { storagePath: { in: candidates } } });
+  // Leitura automática da contagem de partículas (feature 045) da foto excluída.
+  await apagarLeiturasDaFoto(candidates);
   const targetPath = resolveStoredFilePath(target);
   let fileDeleted = false;
   if (targetPath) {

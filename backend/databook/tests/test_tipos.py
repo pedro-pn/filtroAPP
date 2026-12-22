@@ -7,6 +7,7 @@ import unittest
 from pypdf import PdfReader
 
 from databook import DatabookBuilder, gerar_databook
+from databook.generator import acima_do_limite
 
 EXEMPLO = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "exemplo")
 
@@ -23,6 +24,14 @@ class TiposTest(unittest.TestCase):
             info = gerar_databook(dados, saida, base_dir=EXEMPLO)
             r = PdfReader(saida)
             return [o.title for o in r.outline if not isinstance(o, list)], info
+
+    def test_nas_acima_da_classe_12_compara_com_o_limite(self):
+        # O contador imprime 99 acima da classe 12; o Data Book mostra ">12".
+        self.assertTrue(acima_do_limite(">12", "12", "num"))
+        self.assertTrue(acima_do_limite(">12", "9", "num"))
+        self.assertTrue(acima_do_limite("99", "12", "num"))
+        self.assertFalse(acima_do_limite("12", "12", "num"))
+        self.assertFalse(acima_do_limite("7", "9", "num"))
 
     def test_secoes_numeradas_conforme_tipos_presentes(self):
         titulos, _ = self._titulos(completo())
