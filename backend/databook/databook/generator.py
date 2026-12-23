@@ -1237,8 +1237,8 @@ class DatabookBuilder:
                 _, rotulo, arquivo = anexos[phys_div.index(idx)]
                 start = len(out.pages) + 1
                 for j, p in enumerate(PdfReader(self._p(arquivo)).pages):
-                    p.merge_page(self._stamp(rotulo, start + j, self.st["total"]))
-                    out.add_page(p)
+                    # pypdf 7: a página precisa pertencer ao writer antes do merge
+                    out.add_page(p).merge_page(self._stamp(rotulo, start + j, self.st["total"]))
         parent = None
         for key, title, lvl, pg in self.st["headings"]:
             if lvl == 0:
@@ -1248,7 +1248,7 @@ class DatabookBuilder:
         out.page_mode = "/UseOutlines"
         P = self.d["projeto"]
         out.add_metadata({"/Title": f"Data Book – {P['servico']} – {P['missao']}", "/Author": P["empresa"]})
-        out.compress_identical_objects(remove_identicals=True, remove_orphans=True)
+        out.compress_identical_objects(remove_duplicates=True, remove_unreferenced=True)
         os.makedirs(os.path.dirname(os.path.abspath(saida)), exist_ok=True)
         with open(saida, "wb") as fh:
             out.write(fh)
