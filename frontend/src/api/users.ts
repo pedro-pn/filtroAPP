@@ -1,5 +1,5 @@
 import { adminApiPath, apiClient } from './client';
-import type { AccountType, AcompanhamentoExtraPermission, AuthUser, ModuleRole, RdoExtraPermission, ReportEmissionPermission } from '../types/auth';
+import type { AccountType, AcompanhamentoExtraPermission, AuthUser, EfetivoExtraPermission, ModuleRole, RdoExtraPermission, ReportEmissionPermission } from '../types/auth';
 import type { InternalUserSummary } from '../types/domain';
 
 export interface UserPayload {
@@ -13,6 +13,7 @@ export interface UserPayload {
   reportEmissionPermissions?: ReportEmissionPermission[];
   acompanhamentoExtraPermissions?: AcompanhamentoExtraPermission[];
   rdoExtraPermissions?: RdoExtraPermission[];
+  efetivoExtraPermissions?: EfetivoExtraPermission[];
   isActive?: boolean;
   collaboratorId?: string | null;
 }

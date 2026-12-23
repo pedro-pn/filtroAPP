@@ -1,5 +1,7 @@
-import type { ReportSummary } from '../types/domain';
-import type { RdoLastReportStatus } from '../utils/rdoPlanningPrefill';
+import { useEffect, useRef } from 'react';
+
+import type { CollaboratorIdentity, ReportSummary } from '../types/domain';
+import { reportNightCollaboratorIds, resolveRdoNightPrefill, type RdoLastReportStatus } from '../utils/rdoPlanningPrefill';
 import { useRdoPlanningPrefill } from './useRdoPlanningPrefill';
 import { useReportWorkforcePlanning } from './useReportWorkforcePlanning';
 
@@ -10,7 +12,11 @@ export function useReportWorkforcePrefill({
   effectiveServiceOnly,
   historicalLastReport,
   historyLoaded,
-  setCollaborators
+  collaborators,
+  noturno,
+  nightCollaboratorIds,
+  setCollaborators,
+  setNightCollaborators
 }: {
   projectId: string | null;
   reportDate: string;
@@ -18,7 +24,11 @@ export function useReportWorkforcePrefill({
   effectiveServiceOnly: boolean;
   historicalLastReport: ReportSummary | null;
   historyLoaded: boolean;
+  collaborators: CollaboratorIdentity[];
+  noturno: boolean;
+  nightCollaboratorIds: string[];
   setCollaborators: (ids: string[]) => void;
+  setNightCollaborators: (ids: string[]) => void;
 }) {
   const workforce = useReportWorkforcePlanning({
     projectId,
@@ -34,9 +44,17 @@ export function useReportWorkforcePrefill({
   )
     ? historyStatus
     : workforce.lastReportPrefillStatus;
-  const lastReportCollaboratorIds = workforce.lastReportPrefillStatus === 'FOUND'
-    ? (workforce.lastReportPrefill?.collaboratorIds || [])
-    : (historicalLastReport?.collaborators || []).map(link => link.collaboratorId).filter(Boolean);
+  // O servidor confere o desligamento pela data do relatório. No histórico local só dá
+  // para saber quem está ativo hoje.
+  const activeIds = new Set(collaborators.filter(item => item.isActive).map(item => item.id));
+  const serverPrefill = workforce.lastReportPrefillStatus === 'FOUND' ? workforce.lastReportPrefill : null;
+  const lastReportCollaboratorIds = serverPrefill
+    ? serverPrefill.collaboratorIds
+    : (historicalLastReport?.collaborators || []).map(link => link.collaboratorId).filter(id => activeIds.has(id));
+  const lastReportNightKey = (serverPrefill
+    ? serverPrefill.nightCollaboratorIds || []
+    : reportNightCollaboratorIds(historicalLastReport?.specialConditions).filter(id => activeIds.has(id))
+  ).join(',');
   const prefill = useRdoPlanningPrefill({
     projectId,
     reportDate,
@@ -46,6 +64,20 @@ export function useReportWorkforcePrefill({
     lastReportStatus,
     setCollaborators
   });
+
+  const automaticNightIds = useRef<string[]>([]);
+  useEffect(() => {
+    if (!projectId || !noturno) return;
+    const ids = resolveRdoNightPrefill({
+      currentCollaboratorIds: nightCollaboratorIds,
+      automaticCollaboratorIds: automaticNightIds.current,
+      lastReportStatus,
+      lastReportCollaboratorIds: lastReportNightKey ? lastReportNightKey.split(',') : []
+    });
+    if (!ids) return;
+    automaticNightIds.current = ids;
+    if (ids.join(',') !== nightCollaboratorIds.join(',')) setNightCollaborators(ids);
+  }, [projectId, noturno, nightCollaboratorIds, lastReportStatus, lastReportNightKey, setNightCollaborators]);
 
   return {
     planningContext: workforce.planningContext,

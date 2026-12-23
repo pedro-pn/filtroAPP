@@ -283,7 +283,8 @@ function SiteRdoFormPage() {
     : 'U';
 
   const projects = useMemo(() => sortProjects((bootstrapQuery.data?.projects || []).filter(project => project.serviceCategory !== 'RENTAL'), 'asc'), [bootstrapQuery.data?.projects]);
-  const collaborators = (bootstrapQuery.data?.collaborators || []).filter((item) => item.isActive);
+  // Inclui os inativos: em data anterior ao desligamento eles ainda fazem parte da equipe e precisam do nome.
+  const collaborators = useMemo(() => bootstrapQuery.data?.collaborators || [], [bootstrapQuery.data?.collaborators]);
   const ddsThemesQuery = useQuery({
     queryKey: ['dds-themes'],
     queryFn: () => listDdsThemes(),
@@ -363,7 +364,11 @@ function SiteRdoFormPage() {
     effectiveServiceOnly,
     historicalLastReport: lastReport,
     historyLoaded: lastProjectReportQuery.isSuccess,
-    setCollaborators
+    collaborators,
+    noturno,
+    nightCollaboratorIds,
+    setCollaborators,
+    setNightCollaborators
   });
   const collaboratorsPrefilled = Boolean(collaboratorPrefillSource);
   const duplicateReportForDate = useMemo(() => {
@@ -384,14 +389,6 @@ function SiteRdoFormPage() {
   useEffect(() => {
     if (!effectiveServiceOnly && !lunchBreak) setHeaderField('lunchBreak', '01:00:00');
   }, [effectiveServiceOnly, lunchBreak, setHeaderField]);
-
-  useEffect(() => {
-    if (!projectId || !noturno || nightCollaboratorIds.length > 0) return;
-    const noturnoDetails = lastReport?.specialConditions?.noturnoDetails;
-    if (!noturnoDetails || typeof noturnoDetails !== 'object' || Array.isArray(noturnoDetails)) return;
-    const ids = Array.isArray((noturnoDetails as Record<string, unknown>).collaboratorIds) ? ((noturnoDetails as Record<string, unknown>).collaboratorIds as unknown[]).filter((id): id is string => typeof id === 'string') : [];
-    if (ids.length) setNightCollaborators(ids);
-  }, [projectId, noturno, nightCollaboratorIds.length, lastReport, setNightCollaborators]);
 
   useEffect(() => {
     const previousIds = previousServiceCollaboratorOptionIdsRef.current;
@@ -1280,7 +1277,7 @@ function SiteRdoFormPage() {
             <Select value="" aria-label="Adicionar colaborador" onChange={event => addCollaboratorById(event.target.value)}>
               <option value="">Adicionar...</option>
               {collaborators
-                .filter(item => !collaboratorIds.includes(item.id))
+                .filter(item => item.isActive && !collaboratorIds.includes(item.id))
                 .map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
             </Select>
           </div>

@@ -70,6 +70,12 @@ const payloadSchema = z.object({
   expectedMargin: z.number().finite().nullable(),
   costBreakdown: z.unknown(),
   estimateSummary: estimateSummarySchema.nullable().optional(),
+  // Permanência (dias corridos) e execução (dias trabalhados) já presentes em proposalSnapshot,
+  // enviadas como números. Derivadas da cópia da proposta, ficam fora dos hashes de identidade.
+  schedule: z.object({
+    calendarDays: z.number().int().min(0).max(3650).nullable(),
+    workingDays: z.number().int().min(0).max(3650).nullable()
+  }).nullable().optional(),
   proposalSnapshot: z.unknown()
 }).superRefine((data, context) => {
   if (data.contractVersion === 3) {
@@ -120,16 +126,24 @@ function sorted(value) {
 }
 function hash(value) { return createHash('sha256').update(JSON.stringify(sorted(value))).digest('hex'); }
 
+/** `schedule` repete dados de proposalSnapshot: reenvios com ou sem ele são o mesmo conteúdo. */
+function withoutSchedule(value) {
+  if (!value || typeof value !== 'object' || !Object.hasOwn(value, 'schedule')) return value;
+  const { schedule: _schedule, ...rest } = value;
+  return rest;
+}
+
 function withoutEstimateSummary(value) {
   const { estimateSummary: _estimateSummary, eventId: _eventId, approvedAt: _approvedAt,
-    nectarOpportunityId: _nectarOpportunityId, documents: _documents, documentsReference: _documentsReference, ...base } = value;
+    nectarOpportunityId: _nectarOpportunityId, documents: _documents, documentsReference: _documentsReference,
+    schedule: _schedule, ...base } = value;
   return base;
 }
 
 function proposalSnapshotHash(value) {
   const { eventId: _eventId, approvedAt: _approvedAt,
     nectarOpportunityId: _nectarOpportunityId, documents: _documents,
-    documentsReference: _documentsReference, ...immutable } = value;
+    documentsReference: _documentsReference, schedule: _schedule, ...immutable } = value;
   return hash({ ...immutable, estimateSummary: value.estimateSummary ?? null });
 }
 
@@ -279,7 +293,7 @@ export async function receiveCommercialAppProposal(raw) {
   const data = commercialAppPayloadSchema.parse(raw);
   if (commercialProposalNature(data) === 'equipment_sale') throw new CommercialAppBridgeError(422, 'Venda de equipamentos não integra o acompanhamento operacional.');
   if (data.proposalKind === 'ADDITIONAL') return receiveAdditionalProposal(data, raw);
-  const deliveryHash = hash(data);
+  const deliveryHash = hash(withoutSchedule(data));
   const snapshotHash = proposalSnapshotHash(data);
   let result;
   try {
@@ -419,7 +433,7 @@ async function receiveAdditionalProposal(data, raw) {
     assertProjectChannel(project, 'commercial');
     const delivered = await tx.commercialAppDelivery.findUnique({ where: { eventId: data.eventId } });
     if (delivered) {
-      if (delivered.snapshotHash !== hash(raw) || delivered.externalId !== data.proposalId) {
+      if (delivered.snapshotHash !== hash(withoutSchedule(raw)) || delivered.externalId !== data.proposalId) {
         throw new CommercialAppBridgeError(409, 'ID de evento reutilizado com outro conteúdo.');
       }
       if (delivered.acknowledgement?.budgetStatus === 'STAGED') {
@@ -440,7 +454,7 @@ async function receiveAdditionalProposal(data, raw) {
       proposalId: data.proposalId, projectId: data.projectId, parentProposalCode: data.parentProposalCode,
       contributionKey: data.contributionKey, budgetOperation: data.budgetOperation };
     await tx.commercialAppDelivery.create({ data: { eventId: data.eventId, externalId: data.proposalId,
-      snapshotHash: hash(raw), acknowledgement } });
+      snapshotHash: hash(withoutSchedule(raw)), acknowledgement } });
     return { ...acknowledgement, duplicate: false };
   });
   if (!result.duplicate && result.budgetStatus === 'SELECTED') clearProjectDerivedCaches();

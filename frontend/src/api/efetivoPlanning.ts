@@ -495,7 +495,7 @@ export async function getPlanningActivity(cursor?: string) {
   return (await apiClient.get<{ items: AuditEvent[]; nextCursor: string | null }>(`${base}/admin/activity`, { params: { cursor } })).data;
 }
 export async function listEfetivoRoleUsers() {
-  return (await apiClient.get<Array<{ id: string; name: string; accountType: string; moduleRoles: Array<{ role: string }> }>>(`${base}/admin/users`)).data;
+  return (await apiClient.get<Array<{ id: string; name: string; accountType: string; efetivoExtraPermissions?: string[]; moduleRoles: Array<{ role: string }> }>>(`${base}/admin/users`)).data;
 }
 
 export interface NotificationEmailSetting {

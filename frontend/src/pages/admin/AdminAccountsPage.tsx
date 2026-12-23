@@ -15,6 +15,7 @@ import type { AccountType, ModuleRole, ReportEmissionPermission, UserRole } from
 import type { InternalUserSummary } from '../../types/domain';
 import { PROJECT_TAXES_AND_BILLING, canReceiveAcompanhamentoExtraPermissions, normalizeAcompanhamentoExtraPermissions, type AcompanhamentoExtraPermission } from '../../../../shared/modules/acompanhamento-permissions.js';
 import { REVIEW_REPORTS, CREATE_SERVICE_ONLY_REPORTS, canReceiveRdoExtraPermissions, normalizeRdoExtraPermissions, type RdoExtraPermission } from '../../../../shared/modules/rdo-permissions.js';
+import { TRANSPORT_SIMULATION, canReceiveEfetivoExtraPermissions, normalizeEfetivoExtraPermissions, type EfetivoExtraPermission } from '../../../../shared/modules/efetivo-permissions.js';
 import { AdminModuleAppShell } from './AdminModuleAppShell';
 import './AdminAccountsPage.ds.css';
 
@@ -33,6 +34,7 @@ interface AccountFormState {
   reportEmissionPermissions: ReportEmissionPermission[];
   acompanhamentoExtraPermissions: AcompanhamentoExtraPermission[];
   rdoExtraPermissions: RdoExtraPermission[];
+  efetivoExtraPermissions: EfetivoExtraPermission[];
 }
 
 interface ManualPasswordSetup {
@@ -57,7 +59,8 @@ const emptyForm: AccountFormState = {
   moduleRoles: [],
   reportEmissionPermissions: [],
   acompanhamentoExtraPermissions: [],
-  rdoExtraPermissions: []
+  rdoExtraPermissions: [],
+  efetivoExtraPermissions: []
 };
 
 const reportPermissionOptions: Array<{
@@ -106,7 +109,8 @@ function userToForm(user: InternalUserSummary): AccountFormState {
     moduleRoles: rolesForAccountType(accountType, user.moduleRoles || []),
     reportEmissionPermissions: accountType === 'CLIENT' ? [] : user.reportEmissionPermissions || [],
     acompanhamentoExtraPermissions: normalizeAcompanhamentoExtraPermissions(user.acompanhamentoExtraPermissions, { accountType, moduleRoles: user.moduleRoles }),
-    rdoExtraPermissions: normalizeRdoExtraPermissions(user.rdoExtraPermissions, { accountType, moduleRoles: user.moduleRoles })
+    rdoExtraPermissions: normalizeRdoExtraPermissions(user.rdoExtraPermissions, { accountType, moduleRoles: user.moduleRoles }),
+    efetivoExtraPermissions: normalizeEfetivoExtraPermissions(user.efetivoExtraPermissions, { accountType, moduleRoles: user.moduleRoles })
   };
 }
 
@@ -227,6 +231,7 @@ export function AdminAccountsPage() {
       moduleRoles: rolesForAccountType(accountType, current.moduleRoles),
       acompanhamentoExtraPermissions: normalizeAcompanhamentoExtraPermissions(current.acompanhamentoExtraPermissions, { accountType, moduleRoles: current.moduleRoles }),
       rdoExtraPermissions: normalizeRdoExtraPermissions(current.rdoExtraPermissions, { accountType, moduleRoles: current.moduleRoles }),
+      efetivoExtraPermissions: normalizeEfetivoExtraPermissions(current.efetivoExtraPermissions, { accountType, moduleRoles: current.moduleRoles }),
       reportEmissionPermissions: accountType === 'CLIENT' ? [] : current.reportEmissionPermissions
     }));
   }
@@ -245,7 +250,8 @@ export function AdminAccountsPage() {
         ...current,
         moduleRoles: rolesForAccountType(current.accountType, nextRoles),
         acompanhamentoExtraPermissions: normalizeAcompanhamentoExtraPermissions(current.acompanhamentoExtraPermissions, { accountType: current.accountType, moduleRoles: nextRoles }),
-        rdoExtraPermissions: normalizeRdoExtraPermissions(current.rdoExtraPermissions, { accountType: current.accountType, moduleRoles: nextRoles })
+        rdoExtraPermissions: normalizeRdoExtraPermissions(current.rdoExtraPermissions, { accountType: current.accountType, moduleRoles: nextRoles }),
+        efetivoExtraPermissions: normalizeEfetivoExtraPermissions(current.efetivoExtraPermissions, { accountType: current.accountType, moduleRoles: nextRoles })
       };
     });
   }
@@ -284,6 +290,7 @@ export function AdminAccountsPage() {
           reportEmissionPermissions: form.accountType === 'CLIENT' ? [] : form.reportEmissionPermissions,
           acompanhamentoExtraPermissions: normalizeAcompanhamentoExtraPermissions(form.acompanhamentoExtraPermissions, form),
           rdoExtraPermissions: normalizeRdoExtraPermissions(form.rdoExtraPermissions, form),
+          efetivoExtraPermissions: normalizeEfetivoExtraPermissions(form.efetivoExtraPermissions, form),
           isActive: form.isActive,
           collaboratorId: form.accountType === 'CLIENT' ? null : form.collaboratorId || null
         };
@@ -513,6 +520,29 @@ export function AdminAccountsPage() {
                       <HelpTip icon help="Permite usar a opção Somente serviço para criar relatórios de serviço sem gerar um RDO de obra. Ao enviar, os relatórios são aprovados e liberados diretamente para o cliente." />
                     </span>
                   </label>
+                </>
+              )}
+            </section>
+          ) : null}
+          {!isEditingClient && (form.accountType === 'ADMIN' || canReceiveEfetivoExtraPermissions(form)) ? (
+            <section className="admin-account-permission-group admin-account-form__wide" aria-labelledby="account-efetivo-title">
+              <h3 id="account-efetivo-title">Permissões adicionais do Efetivo</h3>
+              {form.accountType === 'ADMIN' ? (
+                <div className="form-hint">Administradores já acessam o simulador de transporte.</div>
+              ) : (
+                <>
+                  <label className="admin-role-option">
+                    <input
+                      type="checkbox"
+                      checked={form.efetivoExtraPermissions.includes(TRANSPORT_SIMULATION)}
+                      onChange={event => setForm(current => ({
+                        ...current,
+                        efetivoExtraPermissions: event.target.checked ? [TRANSPORT_SIMULATION] : []
+                      }))}
+                    />
+                    <span>Simulador de transporte: comparar ônibus e avião na mobilização de equipes</span>
+                  </label>
+                  <div className="form-hint">Mostra o custo da viagem de cada colaborador, calculado a partir do salário do cargo. O valor-hora só aparece para o Gestor do Efetivo.</div>
                 </>
               )}
             </section>

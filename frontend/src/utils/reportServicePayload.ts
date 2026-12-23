@@ -1,4 +1,4 @@
-import type { Collaborator, Equipment, ReportServiceInput, Unit } from '../types/domain';
+import type { CollaboratorIdentity, Equipment, ReportServiceInput, Unit } from '../types/domain';
 import { cleaningChemicalOptions, orderedCleaningStages, selectedChemicalProducts } from '../../../shared/modules/rdo-material.js';
 import { cleaningSystemQuantity } from './cleaningMeasurement';
 import { inhibitionSystemForVessel } from './inhibitionSystem';
@@ -27,7 +27,7 @@ interface ServiceDraftLike {
 }
 
 interface BuildServicePayloadOptions {
-  collaborators?: Collaborator[];
+  collaborators?: CollaboratorIdentity[];
   collaboratorIds?: string[];
   equipment?: Equipment[];
   units?: Unit[];
@@ -108,7 +108,7 @@ function formatValueWithUnit(value: unknown, unit: unknown) {
   return unitText ? `${text} ${unitText}` : text;
 }
 
-function collaboratorLinks(ids: string[], collaborators: Collaborator[] = []) {
+function collaboratorLinks(ids: string[], collaborators: CollaboratorIdentity[] = []) {
   const known = new Map(collaborators.map(item => [item.id, item]));
   return {
     ids,

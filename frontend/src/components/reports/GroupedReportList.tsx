@@ -61,6 +61,8 @@ interface GroupedReportListProps {
   getTypeTotal?: (projectId: string, reportType: string) => number | undefined;
   getProjectTypeTotals?: (projectId: string) => Array<{ reportType: string; total: number }>;
   sortDirection?: ProjectSortDirection;
+  /** Termo da busca: o projeto cujo código é o termo vem primeiro. */
+  searchTerm?: string;
   showTypeSort?: boolean;
   storageKey?: string;
   initialVisiblePerType?: number;
@@ -154,6 +156,7 @@ export function GroupedReportList({
   getTypeTotal,
   getProjectTypeTotals,
   sortDirection = 'asc',
+  searchTerm,
   showTypeSort = false,
   storageKey,
   initialVisiblePerType = 10,
@@ -168,7 +171,7 @@ export function GroupedReportList({
   const [typeSortDirections, setTypeSortDirections] = useState<Record<string, ProjectSortDirection>>({});
   const [storageLoaded, setStorageLoaded] = useState(!storageKey);
 
-  const groups = useMemo(() => sortProjectGroups(groupByProject(reports), sortDirection), [reports, sortDirection]);
+  const groups = useMemo(() => sortProjectGroups(groupByProject(reports), sortDirection, searchTerm), [reports, sortDirection, searchTerm]);
   useEffect(() => {
     if (!storageKey) {
       setStorageLoaded(true);

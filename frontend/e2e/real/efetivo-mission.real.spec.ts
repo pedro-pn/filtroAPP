@@ -12,7 +12,7 @@ const MISSIONS_PATH = '/api/efetivo/planning/missions';
 // Guias do Efetivo (driver.js) ficam por id do usuário; já vistos, não cobrem os botões.
 async function skipEfetivoGuides(page: Page, userId: string) {
   await page.addInitScript(id => {
-    for (const key of ['efetivo-tutorial-done:v2', 'efetivo-planning-novelty:v1', 'project-workflow-novelty:v8', 'allocation-review-novelty:v1']) {
+    for (const key of ['efetivo-tutorial-done:v2', 'efetivo-planning-novelty:v1', 'project-workflow-novelty:v8', 'allocation-review-novelty:v1', 'transport-simulation-novelty:v1']) {
       localStorage.setItem(`filtrovali:${key}:${id}`, '1');
     }
   }, userId);

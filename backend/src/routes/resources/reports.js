@@ -12,6 +12,7 @@ import { createSerialQueue } from '../../lib/operations/serial-queue.js';
 import { configureReportEmailProcessor } from '../../lib/reports/email-jobs.js';
 import { createReportEmailProcessor } from '../../lib/reports/email-delivery.js';
 import { createReportSearchMatcher, reportSearchSelect } from '../../lib/reports/search.js';
+import { sortBySearchedProject } from '../../../../shared/modules/project-search-priority.js';
 import { reportSummaryProjectSelect } from '../../lib/reports/summary-project-select.js';
 import { removeSubmittedRdoDrafts } from '../../lib/reports/drafts.js';
 import { createPublicReportSignatureScope } from '../../lib/reports/public-signature-scope.js';
@@ -71,14 +72,15 @@ import {
   sha256Hex,
   signInternalReportVersion,
   signatureEvidenceFromRequest,
-  withInternalSignatureProgress,
   writeFinalEvidencePdf
 } from '../../lib/internal-report-signatures.js';
 import { calculateReportOvertime } from '../../lib/overtime.js';
 import { loadCorporateCalendar } from '../../lib/calendar/corporate-calendar.js';
 import { reportCollaboratorCreateManyData, resolveCollaboratorsByShift } from '../../lib/report-collaborators.js';
 import { buildReportSnapshot, stripAuthoritativeExecutionContext, stripInternalEditState } from '../../lib/reports/edit-snapshot.js';
-import { withoutInternalPause, withoutInternalPauseForRole } from '../../lib/reports/internal-pause.js';
+import { clientReportView, reportSignatureView } from '../../lib/reports/client-view.js';
+import { internalReportView, reportViewForRole } from '../../lib/reports/internal-view.js';
+import { collaboratorIdentitySelect } from '../../lib/collaborators/identity-select.js';
 import { normalizeSafetyRefusals, safetyRefusalSpecialConditionsShape } from '../../lib/reports/safety-refusals.js';
 import {
   reportCollaboratorPrefillHandler,
@@ -116,7 +118,7 @@ import { MAX_MANUAL_REPORT_PDF_DATA_URL_LENGTH, decodeManualReportPdfDataUrl, ex
 import { hasManualReportPdf, manualPdfMultipart, manualReportPdfBytes, missingManualPdf, saveManualReportPdf } from '../../lib/reports/manual-pdf-upload.js';
 import { RDO_ACCESS_ROLES, requireAuth, requireModuleRole } from '../../middleware/auth.js';
 import { EFETIVO_ACCESS_ROLES } from '../../lib/efetivo/access.js';
-import { createReportPdfAccessChecker, reportDateFromWhere, reportListSummary, reportListUsesSummarySelect } from '../../lib/reports/report-route-helpers.js';
+import { createReportPdfAccessChecker, reportDateFromWhere, reportListUsesSummarySelect } from '../../lib/reports/report-route-helpers.js';
 import { collaboratorCanAccessReportProject, collaboratorHasAuthorizedProjectLink, missionReportTeamQuery } from '../../lib/reports/collaborator-access.js';
 import { canEditMissionReports } from '../../../../shared/modules/mission-report-access.js';
 export { collaboratorCanAccessReportProject } from '../../lib/reports/collaborator-access.js';
@@ -306,7 +308,8 @@ export function projectEmailRecipients(project) {
 export async function sendApprovedReportNotifications(report, options = {}) {
   const client = options.client || prisma;
   const mailer = options.mailer || sendClientMail;
-  report = await client.report.findUnique({ where: { id: report.id }, include });
+  // O link do e-mail é montado com o token da assinatura, fora da consulta padrão.
+  report = await client.report.findUnique({ where: { id: report.id }, include: { ...include, reportSignatures: activeSignaturesQuery } });
   if (!report || isReportUnavailable(report) || ![ReportStatus.APPROVED, ReportStatus.SIGNED].includes(report.status)) return;
   if (report.project?.managerOnly) return;
   const { recipients } = projectEmailRecipients(report.project);
@@ -1188,17 +1191,23 @@ const reportUserSelect = {
   id: true, name: true, email: true, role: true, collaborator: { select: { id: true, name: true } }
 };
 
+const activeSignaturesQuery = {
+  where: { status: { not: 'INVALIDATED' }, version: { status: 'ACTIVE' } },
+  orderBy: { createdAt: 'asc' }
+};
+
 const include = withReportPdfAttachmentCount({
   project: {
     include: {
-      operator: { include: { jobRole: true } },
+      // A assinatura do líder vai no PDF.
+      operator: { select: { ...collaboratorIdentitySelect, signatureImage: true } },
       authorizedUsers: true,
       efetivoMissionPlans: missionReportTeamQuery
     }
   },
   createdBy: { select: reportUserSelect },
   reviewedBy: { select: reportUserSelect },
-  collaborators: { include: { collaborator: { include: { jobRole: true } }, jobRoleSnapshot: true } },
+  collaborators: { include: { collaborator: { select: collaboratorIdentitySelect }, jobRoleSnapshot: true } },
   services: {
     include: {
       equipment: true,
@@ -1212,14 +1221,12 @@ const include = withReportPdfAttachmentCount({
     take: 1
   },
   reportSignatures: {
-    where: {
-      status: { not: 'INVALIDATED' },
-      version: { status: 'ACTIVE' }
-    },
-    orderBy: { createdAt: 'asc' }
+    ...activeSignaturesQuery,
+    omit: { tokenEncrypted: true, tokenIv: true, tokenAuthTag: true, signatureImageDataUrl: true }
   },
   clientReviews: {
     orderBy: { createdAt: 'desc' },
+    omit: { ipAddress: true, userAgent: true },
     include: {
       clientUser: {
         select: {
@@ -1288,9 +1295,7 @@ const listSummarySelect = withReportPdfAttachmentCount({
       collaboratorId: true,
       jobRoleIdSnapshot: true,
       roleNameSnapshot: true,
-      // A imagem é necessária no detalhe/PDF, mas pode repetir centenas de KB
-      // por colaborador em cada card da listagem.
-      collaborator: { omit: { signatureImage: true }, include: { jobRole: true } }
+      collaborator: { select: collaboratorIdentitySelect }
     }
   },
   services: {
@@ -2803,9 +2808,10 @@ async function ensureInternalSignatureRoundAndNotify(report, userId, evidence, o
 
 function reportWithSignatureEmailDelivery(item, signaturePreparation) {
   const delivery = signaturePreparation?.emailDelivery;
-  if (!delivery || delivery.ok !== false) return item;
+  const report = internalReportView(item);
+  if (!delivery || delivery.ok !== false) return report;
   return {
-    ...item,
+    ...report,
     signatureEmailDelivery: delivery
   };
 }
@@ -5413,16 +5419,18 @@ defineRoute(router, rdoRoute('GET /', { summary: 'Listar relatórios (paginado q
     projectTotal = totalProjects;
   } else if (searchTerm && canPaginateInDatabase) {
     const candidates = await prisma.report.findMany({ where, select: reportSearchSelect, orderBy });
-    const matches = candidates.filter(matchesSearch);
+    // Projeto cujo código é o termo buscado vem primeiro (busca "5000" → projeto 5000 antes de quem só cita 5000).
+    const matches = sortBySearchedProject(candidates.filter(matchesSearch), searchTerm);
     total = matches.length;
     groups = reportGroupTotalsFromItems(matches);
     projectTotal = reportProjectTotalFromItems(matches);
     const pageIds = matches.slice(pagination.skip, pagination.skip + pagination.take).map(item => item.id);
-    items = pageIds.length ? await prisma.report.findMany({
+    const pageOrder = new Map(pageIds.map((id, index) => [id, index]));
+    items = pageIds.length ? (await prisma.report.findMany({
       where: { ...where, id: { in: pageIds } },
       ...reportListQueryShape,
       orderBy
-    }) : [];
+    })).sort((a, b) => pageOrder.get(a.id) - pageOrder.get(b.id)) : [];
   } else {
     items = await prisma.report.findMany({
       where,
@@ -5430,7 +5438,7 @@ defineRoute(router, rdoRoute('GET /', { summary: 'Listar relatórios (paginado q
       orderBy
     });
     if (searchTerm && req.auth.user.role !== 'CLIENT') {
-      items = items.filter(matchesSearch);
+      items = sortBySearchedProject(items.filter(matchesSearch), searchTerm);
     }
     if (pagination && canPaginateInDatabase) {
       total = items.length;
@@ -5441,31 +5449,30 @@ defineRoute(router, rdoRoute('GET /', { summary: 'Listar relatórios (paginado q
   }
 
   logSlowOperation('reports.list.query', Date.now() - tGet0, { count: items.length, role: req.auth.user.role });
-  if (useSummarySelect) items = items.map(reportListSummary);
   if (req.auth.user.role === 'CLIENT') {
     const needsProjectVisibilityContext = !!(req.query.projectId || req.query.reportType);
     const byId = needsProjectVisibilityContext
       ? await clientVisibilityMapForReports(items)
       : new Map(items.map(item => [item.id, item]));
-    const visibleItems = items
+    const visibleItems = sortBySearchedProject(items
       .filter(item => canClientSeeReport(item, byId))
-      .filter(matchesSearch)
-      .map(withoutInternalPause);
+      // A busca olha só o que o cliente recebe.
+      .filter(item => !searchTerm || matchesSearch(clientReportView(item))), searchTerm);
     if (pagination) {
       const pageItems = visibleItems.slice(pagination.skip, pagination.skip + pagination.take);
       const groups = reportGroupTotalsFromItems(visibleItems);
       const projectTotal = reportProjectTotalFromItems(visibleItems);
       grantReportsUploadAccess(req.auth, pageItems);
-      return res.json(paginatedReportResponse(pageItems, visibleItems.length, pagination, groups, { projectTotal }));
+      return res.json(paginatedReportResponse(pageItems.map(clientReportView), visibleItems.length, pagination, groups, { projectTotal }));
     }
     grantReportsUploadAccess(req.auth, visibleItems);
-    return res.json(visibleItems);
+    return res.json(visibleItems.map(clientReportView));
   }
   grantReportsUploadAccess(req.auth, items);
   if (pagination) {
-    return res.json(paginatedReportResponse(items, total ?? items.length, pagination, groups, { projectTotal: projectTotal ?? reportProjectTotalFromItems(items) }));
+    return res.json(paginatedReportResponse(items.map(internalReportView), total ?? items.length, pagination, groups, { projectTotal: projectTotal ?? reportProjectTotalFromItems(items) }));
   }
-  res.json(items);
+  res.json(items.map(internalReportView));
 }));
 
 // P7 — contadores de badges em um único round-trip. Recebe N conjuntos de filtros (mesma
@@ -5669,7 +5676,7 @@ defineRoute(router, rdoRoute('PUT /:id/manual-data', { summary: 'Atualizar os da
   if (result.status) return res.status(result.status).json(result.body);
 
   clearProjectDerivedCaches();
-  res.json(result.item);
+  res.json(internalReportView(result.item));
 }));
 
 defineRoute(router, rdoRoute('PUT /:id/manual-pdf', { summary: 'Substituir o PDF ou os metadados de um RDO enviado manualmente', bodyContentType: 'multipart/form-data', bodyFiles: { pdf: 'Novo PDF (opcional, até 50 MB)' }, body: z.object({ payload: manualReportPdfReplaceSchema.omit({ pdfDataUrl: true }).describe('Parte JSON com os campos') }), responses: { 200: reportSummarySchema }, errors: [400, 401, 403, 404, 409, 413, 429] }), requireAuth, requireRdoManager, ...expensiveRouteLimit('upload'), manualPdfMultipart, asyncHandler(async (req, res) => {
@@ -5919,7 +5926,7 @@ async function confirmPublicReportSignature(token, data, evidence) {
     });
   }
 
-  return { success: true, completed, signatureId: signatureResult.signedSignature.id, report: withInternalSignatureProgress(item) };
+  return { success: true, completed, signatureId: signatureResult.signedSignature.id, report: item };
 }
 
 defineRoute(router, rdoRoute('POST /public-sign/:token/confirm', { summary: 'Assinar o relatório pelo link público', auth: 'publicToken', responses: { 200: jsonObjectSchema }, errors: [400, 404, 409, 410, 429], body: publicSignatureConfirmSchema }), publicSignatureLimiter, asyncHandler(async (req, res) => {
@@ -5927,7 +5934,7 @@ defineRoute(router, rdoRoute('POST /public-sign/:token/confirm', { summary: 'Ass
   await assertRenderableReportSignatureImageDataUrl(data.signatureImageDataUrl);
   const result = await confirmPublicReportSignature(req.params.token, data, signatureEvidenceFromRequest(req));
   const emailDelivery = { status: 'queued', reportCount: 1 };
-  res.json({ ...result, emailDelivery });
+  res.json({ ...result, report: clientReportView(result.report), emailDelivery });
 }));
 
 defineRoute(router, rdoRoute('POST /public-sign/:token/confirm-batch', { summary: 'Assinar vários relatórios pelo link público', auth: 'publicToken', responses: { 200: z.looseObject({ results: z.array(z.unknown()) }) }, errors: [400, 404, 409, 410, 429], body: publicSignatureBatchConfirmSchema }), publicSignatureLimiter, asyncHandler(async (req, res) => {
@@ -5963,7 +5970,7 @@ defineRoute(router, rdoRoute('POST /public-sign/:token/reject', { summary: 'Recu
   });
 
   queueClientRejectionNotification(item, data.comment);
-  res.json({ success: true, report: item });
+  res.json({ success: true, report: clientReportView(item) });
 }));
 
 defineRoute(router, rdoRoute('GET /validate-signature/:validationCode', { summary: 'Validar a autenticidade de um relatório assinado', auth: 'publicToken', responses: { 200: jsonObjectSchema }, errors: [404, 429] }), publicSignatureLimiter, asyncHandler(async (req, res) => {
@@ -6003,7 +6010,7 @@ defineRoute(router, rdoRoute('GET /:id', { summary: 'Detalhe do relatório', res
 
   if (req.auth.user.role !== 'CLIENT') item = await attachServiceClosures(prisma, item);
   grantReportUploadAccess(req.auth, item);
-  res.json(withoutInternalPauseForRole(req.auth.user.role, await withDerivedServiceReportParentMeta(item)));
+  res.json(reportViewForRole(req.auth.user.role, await withDerivedServiceReportParentMeta(item)));
 }));
 
 registerReportPdfAttachmentRoutes(router, {
@@ -6112,7 +6119,7 @@ defineRoute(router, rdoRoute('DELETE /:id/services/:serviceId', { summary: 'Remo
 
   await organizeAndSyncReportUploadAttachments(item);
   clearProjectDerivedCaches();
-  res.json(item);
+  res.json(internalReportView(item));
 }));
 
 defineRoute(router, rdoRoute('POST /service-only', { summary: 'Criar relatórios somente de serviço', responses: { 201: z.array(reportSummarySchema) }, errors: [400, 401, 403, 404, 409], body: serviceOnlySchema }), requireAuth, requireRdoAccess, asyncHandler(async (req, res) => {
@@ -6153,7 +6160,7 @@ defineRoute(router, rdoRoute('POST /service-only', { summary: 'Criar relatórios
   }
 
   clearProjectDerivedCaches();
-  res.status(201).json(createdReports);
+  res.status(201).json(createdReports.map(internalReportView));
 }));
 
 defineRoute(router, rdoRoute('POST /', { summary: 'Criar um RDO', responses: { 201: reportSummarySchema }, errors: [400, 401, 403, 404, 409], body: schema }), requireAuth, requireRdoAccess, asyncHandler(async (req, res) => {
@@ -6632,7 +6639,7 @@ defineRoute(router, rdoRoute('PATCH /:id/sequence', { summary: 'Alterar a numera
   });
 
   await organizeAndSyncReportUploadAttachments(item);
-  res.json(item);
+  res.json(internalReportView(item));
 }));
 
 defineRoute(router, rdoRoute('POST /:id/cancel-edit', { summary: 'Desfazer a própria edição pendente', noBody: 'Ação sobre o relatório do caminho.', responses: { 200: reportSummarySchema }, errors: [401, 403, 404, 409] }), requireAuth, requireRdoAccess, asyncHandler(async (req, res) => {
@@ -6676,7 +6683,7 @@ defineRoute(router, rdoRoute('POST /:id/cancel-edit', { summary: 'Desfazer a pr�
     }
   }
 
-  res.json(item);
+  res.json(internalReportView(item));
 }));
 
 defineRoute(router, rdoRoute('POST /:id/discard-edit', { summary: 'Descartar a edição pendente (revisor)', noBody: 'Ação sobre o relatório do caminho.', responses: { 200: reportSummarySchema }, errors: [401, 403, 404, 409] }), requireAuth, requireRdoAccess, asyncHandler(async (req, res) => {
@@ -6711,7 +6718,7 @@ defineRoute(router, rdoRoute('POST /:id/discard-edit', { summary: 'Descartar a e
     }
   }
 
-  res.json(item);
+  res.json(internalReportView(item));
 }));
 
 defineRoute(router, rdoRoute('DELETE /:id', { summary: 'Excluir um relatório', noBody: 'Identificado pelo caminho.', responses: { 204: EMPTY }, errors: [401, 403, 404, 409] }), requireAuth, requireRdoAccess, asyncHandler(async (req, res) => {
@@ -7052,7 +7059,7 @@ defineRoute(router, rdoRoute('POST /:id/request-signature', { summary: 'Cliente 
     ok: true,
     signed: true,
     completed: item.status === ReportStatus.SIGNED,
-    report: withInternalSignatureProgress(item),
+    report: clientReportView(item),
     ...(releasedServiceReports.length ? { releasedServiceReports } : {}),
     ...(signatureEmailDelivery && !signatureEmailDelivery.ok ? { signatureEmailDelivery } : {})
   });
@@ -7067,7 +7074,7 @@ defineRoute(router, rdoRoute('GET /:id/signatures', { summary: 'Assinaturas do r
   if (!(await canAccessReport(req.auth, item))) {
     return res.status(403).json({ error: 'Você não tem permissão para acessar este relatório.' });
   }
-  res.json(item.reportSignatures || []);
+  res.json((item.reportSignatures || []).map(reportSignatureView));
 }));
 
 defineRoute(router, rdoRoute('GET /:id/audit', { summary: 'Trilha de auditoria do relatório', responses: { 200: jsonArraySchema }, errors: [401, 403, 404] }), requireAuth, requireRdoReviewer, asyncHandler(async (req, res) => {
@@ -7162,7 +7169,7 @@ defineRoute(router, rdoRoute('POST /:id/client-review', { summary: 'Registrar a 
     queueClientRejectionNotification({ ...item, clientRejectionReviewer }, data.comment || '');
   }
 
-  res.json(withoutInternalPause(item));
+  res.json(clientReportView(item));
 }));
 
 export default router;

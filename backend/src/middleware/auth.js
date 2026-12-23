@@ -199,8 +199,12 @@ export const requireAuth = asyncHandler(async (req, res, next) => {
   });
 });
 
+export function isRdoAdmin(user) {
+  return user?.accountType === 'ADMIN' && hasModuleRole(user, 'rdo:manager');
+}
+
 export function requireManager(req, res, next) {
-  if (!req.auth || req.auth.user.accountType !== 'ADMIN' || !hasModuleRole(req.auth.user, 'rdo:manager')) {
+  if (!isRdoAdmin(req.auth?.user)) {
     return res.status(403).json({ error: 'Acesso restrito ao gestor.' });
   }
 

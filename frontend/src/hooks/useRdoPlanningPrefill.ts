@@ -43,7 +43,8 @@ export function useRdoPlanningPrefill({
     if (previousSelectionKey.current !== selectionKey) {
       previousSelectionKey.current = selectionKey;
       touched.current = false;
-      automaticIds.current = [];
+      // automaticIds fica: a consulta da nova data ainda está pendente e, quando chegar,
+      // precisa reconhecer a equipe automática anterior para substituí-la.
       setSource(null);
     }
     if (!projectId || !reportDate || touched.current) return;

@@ -57,7 +57,7 @@ Cada módulo tem sua própria área na aplicação, papéis de acesso e prefixo 
 | **Manutenção e Produção** | `/manutencao-producao` | `/api/rdo/operational-reports` (também `/api/operational-reports`) | RDOs de manutenção e produção, manutenções avulsas, aprovação, programação e histórico de manutenção |
 | **Acompanhamento de Projetos** | `/acompanhamento` | `/api/acompanhamento` | Previsto x realizado, avanço, metas semanais, custos (mão de obra, EPI, estoque, Omie), impostos, ponto e cronograma |
 | **Qualidade** | `/qualidade` | `/api/qualidade` | Desvios, lições aprendidas, incidentes, reclamações de cliente e melhorias, com naturezas e evidências |
-| **Efetivo Operacional** | `/efetivo` | `/api/efetivo` e `/api/workforce` | Gestão de projetos por etapas, missões, ciclos e alocações, disponibilidade, ausências, habilidades, conferência de alocação e produtividade |
+| **Efetivo Operacional** | `/efetivo` | `/api/efetivo` e `/api/workforce` | Gestão de projetos por etapas, missões, ciclos e alocações, disponibilidade, ausências, habilidades, conferência de alocação, produtividade e simulação de custo de viagem |
 | **Romaneio de Equipamentos** | `/romaneio` | `/api/romaneio` e `/api/logistica` | Romaneios de saída/entrada, catálogo, checklist, etiquetas QR, notificações e descarga com CT-e |
 | **Estoque** | `/estoque` | `/api/estoque` | Filtros, produtos químicos, lotes e movimentações |
 | **Equipamentos** | `/equipamentos` | `/api/equipamentos` | Cadastro, calibração, dados técnicos, manutenção, manual de operação, checklist de funcionamento, QR Code e notificações |
@@ -179,7 +179,7 @@ Há três tipos de conta: `ADMIN`, `INTERNAL` e `CLIENT`. Os papéis por módulo
 | RDO | Gestor, Coordenador, Colaborador, Cliente | Gestor só em conta ADMIN; Coordenador e Colaborador em conta INTERNAL; Cliente em conta CLIENT |
 | Acompanhamento | Gestor, Visualizador | Gestor interno pode receber "Visualizar impostos pagos e faturamentos realizados no projeto"; ADMIN sempre vê |
 | Qualidade | Gestor, Visualizador | |
-| Efetivo | Gestor, Visualizador, Comercial, Operações, Ativos, Suprimentos, Administrativo/RH, QSMS, Conferência de alocação | Ver [Papéis do Efetivo Operacional](#papéis-do-efetivo-operacional) |
+| Efetivo | Gestor, Visualizador, Comercial, Operações, Ativos, Suprimentos, Administrativo/RH, QSMS, Conferência de alocação | Conta interna com papel do Efetivo pode receber "Simulador de transporte"; ADMIN sempre vê. Ver [Papéis do Efetivo Operacional](#papéis-do-efetivo-operacional) |
 | Romaneio | Gestor, Operador | Editar um romaneio exige conta Gestor ou Coordenador do RDO |
 | Estoque | Gestor, Visualizador | |
 | Equipamentos | Gestor, Visualizador | |
@@ -191,12 +191,12 @@ Manutenção e Produção não tem papéis no registry: o card aparece para cont
 
 ### Papéis do Efetivo Operacional
 
-Contas ADMIN têm acesso completo, inclusive à Conferência.
+Contas ADMIN têm acesso completo, inclusive à Conferência e ao Simulador de transporte. O simulador mostra o custo da viagem de cada colaborador, que sai do salário do cargo, por isso é uma **permissão adicional** marcada conta a conta em Gestão de contas: aparece para contas internas com qualquer papel do Efetivo e some se o papel for retirado. O valor-hora em si só aparece para ADMIN e o Gestor do Efetivo.
 
 | Papel | O que pode fazer |
 |---|---|
 | Gestor | Edita tudo no módulo: colaboradores e habilidades, ausências, missões, ciclos, alocações, metas semanais, feriados e parâmetros; inicia e conduz o fluxo de gestão de qualquer projeto; define quem participa da conferência. A aba Conferência exige o papel próprio. |
-| Visualizador | Consulta todas as abas, menos Conferência; edita o fluxo de gestão dos projetos em que é Líder de Projetos ou Gestor de Contrato. |
+| Visualizador | Consulta todas as abas, menos Conferência e Simulador de transporte (permissão adicional); edita o fluxo de gestão dos projetos em que é Líder de Projetos ou Gestor de Contrato. |
 | Comercial | Consulta o módulo e cadastra documentos comerciais do projeto (proposta comercial, pedido de compra, contrato). |
 | Operações | Consulta o módulo e responde os itens de Operações: aviso aos colaboradores, planos de equipe e logística, atendimento e datas do cliente, pré-job, transporte e frete, conclusão de campo e retorno; cadastra documentos técnicos. |
 | Ativos | Consulta o módulo e responde os itens de equipamentos: plano, teste e acessórios, retorno e avarias; cadastra requisitos do cliente e certificados. |
@@ -377,6 +377,7 @@ Planejamento e acompanhamento das equipes de campo em `/efetivo`. Quem participa
   - Pós-job e encerramento têm checklists próprios. Ao encerrar, o projeto é arquivado em Relatórios e o app oferece enviar a pesquisa de satisfação.
   - Avisos por e-mail cobrem os marcos D-90 a D-1, o cadastro no cliente e conflitos de recursos. Projetos já em andamento podem entrar pelo resumo legado.
 - **Produtividade**: indicadores realizados e evolução mensal por colaborador, com parâmetros de referência.
+- **Simulador de transporte** (permissão adicional do Efetivo): para cada colaborador, compara as opções de ônibus e avião, somando passagem, traslado e horas em viagem pelo valor-hora do cargo, e mostra a opção mais barata para ele e o custo total da equipe. Endereços pelo Google Maps e trajetos pesquisados na web pela IA da OpenAI, em até 3 trechos quando não há linha direta. O preço não vem da pesquisa: cada trajeto tem o link da busca na Decolar da Livelo, na ClickBus ou na Quero Passagem, já na data da viagem, e a pessoa digita o preço que viu. O tempo de viagem vem estimado e pode ser trocado: ônibus pelas linhas do Google Maps (ou tempo de carro mais 40%, sem linha cadastrada) e avião pelos voos registrados na ANAC, numa tabela do repositório refeita com `node scripts/update-flight-times.mjs` (em `backend/`). O custo é calculado no servidor: o valor-hora só chega à tela de ADMIN e do Gestor do Efetivo. Nada é gravado. Ver [specs/044-simulador-transporte](specs/044-simulador-transporte/spec.md).
 - **Conferência** (papel próprio): conferência semanal, visão mensal e locais das obras. A sugestão de cada dia combina ponto, RDO, planejamento, ajustes manuais, ausências e calendário; a localização das batidas do Ponto Mais aparece só como evidência. Falta é registrada manualmente. Conferir folga, férias ou afastamento sem ausência cadastrada avisa os gestores. A semana fecha depois do domingo, com todos conferidos. O Conecta lê o resultado pela API de integrações.
 - **Administração**: funções operacionais (cor e limite de permanência), meta de utilização planejada, acessos do módulo, participação na conferência, feriados, e-mails de aviso e histórico de atividade, salvos automaticamente.
 

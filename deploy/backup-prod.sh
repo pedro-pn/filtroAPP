@@ -6,6 +6,7 @@ TELEGRAM_CHAT_ID="${TELEGRAM_CHAT_ID:-}"
 BACKUP_STARTED_AT="$(date -Iseconds)"
 RUN_DIR=""
 UPLOAD_SUCCEEDED=false
+SECRETS_INCLUDED=false
 
 PATH="/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:${PATH:-}"
 export PATH
@@ -69,6 +70,13 @@ B2_BIN="${B2_BIN:-b2}"
 LOCAL_BACKUP_KEEP="${LOCAL_BACKUP_KEEP:-}"
 BACKUP_NICE_LEVEL="${BACKUP_NICE_LEVEL:-19}"
 BACKUP_DOCKER_CPUS="${BACKUP_DOCKER_CPUS:-0.5}"
+# Segredos (mesmo esquema do Omni): .env da produção cifrado com AES-256 e senha em arquivo.
+# Sem a senha, o backup segue sem os segredos e registra "secretsIncluded": false.
+INCLUDE_SECRETS="${INCLUDE_SECRETS:-true}"
+SECRETS_PASSPHRASE_FILE="${SECRETS_PASSPHRASE_FILE:-/root/.config/filtroapp-backup/segredos.senha}"
+# Obrigatório quando há senha; os extras entram só se existirem (caminhos relativos a PROJECT_DIR).
+SECRETS_ENV_FILE="${SECRETS_ENV_FILE:-backend/.env.production}"
+SECRETS_EXTRA_FILES="${SECRETS_EXTRA_FILES:-backend/.env.staging .env deploy/logs/.env}"
 
 write_backup_status() {
   local status="$1"
@@ -88,6 +96,7 @@ write_backup_status() {
   "includeReports": $INCLUDE_REPORTS,
   "includeCerts": $INCLUDE_CERTS,
   "includeProxy": $INCLUDE_PROXY,
+  "secretsIncluded": $SECRETS_INCLUDED,
   "b2Configured": $(if [ -n "$B2_URI" ]; then echo true; else echo false; fi),
   "uploadSucceeded": $UPLOAD_SUCCEEDED,
   "exitCode": $exit_code,
@@ -197,6 +206,24 @@ if [ "$INCLUDE_PROXY" = "true" ]; then
     # Nao criar o volume por engano: `docker run -v` criaria um vazio e o backup
     # ficaria com um arquivo inutil, dando falsa sensacao de cobertura.
     echo "[backup] proxy volume $PROXY_VOLUME not found, skipping" >&2
+  fi
+fi
+
+if [ "$INCLUDE_SECRETS" = "true" ]; then
+  if [ -s "$SECRETS_PASSPHRASE_FILE" ]; then
+    [ -f "$SECRETS_ENV_FILE" ] || { echo "[backup] $SECRETS_ENV_FILE não encontrado; segredos não podem ser cifrados" >&2; false; }
+    secret_files=("$SECRETS_ENV_FILE")
+    for extra in $SECRETS_EXTRA_FILES; do
+      if [ -f "$extra" ]; then secret_files+=("$extra"); fi
+    done
+    echo "[backup] encrypting secrets: ${secret_files[*]}"
+    # umask só aqui: o resto do script mantém as permissões que o restore e o staging já esperam.
+    (umask 077 && tar -czf - -- "${secret_files[@]}" \
+      | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass "file:$SECRETS_PASSPHRASE_FILE" \
+      > "$RUN_DIR/segredos.tar.gz.enc")
+    SECRETS_INCLUDED=true
+  else
+    echo "[backup] $SECRETS_PASSPHRASE_FILE ausente ou vazio: segredos NÃO incluídos" >&2
   fi
 fi
 

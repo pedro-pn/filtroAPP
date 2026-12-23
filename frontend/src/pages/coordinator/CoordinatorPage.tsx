@@ -380,6 +380,7 @@ export function CoordinatorPage() {
           appearance="design-system"
           archived={tab === 'archived'}
           sortDirection={projectSortDir}
+          searchTerm={search}
           showTypeSort
           storageKey={`coordinator-report-groups:${user?.id || user?.username || 'anonymous'}:${tab}`}
           renderTypeActions={tab === 'approved' ? renderBatchReportActions : undefined}
