@@ -100,8 +100,8 @@ export function ProjectTimeDetail({ data, onOpenStandbyHistory, simulation = nul
   const items: TimeItem[] = [
     { label: 'Dias corridos', value: `${data.diasCorridos.elapsed ?? '—'} / ${data.diasCorridos.planned ?? '—'}`, sub: `${pct(data.diasCorridos.pct)} do prazo`, percent: data.diasCorridos.pct, icon: CalendarClock },
     { label: 'Dias trabalhados', value: `${workedDays.worked} / ${workedDays.planned ?? '—'}`,
-      sub: workedDays.planned == null ? 'Previsão de dias úteis não informada na proposta'
-        : `${pct(data.diasTrabalhados.pct)} dos dias úteis previstos${workedDays.partial ? ' (parcial)' : ''}`,
+      sub: workedDays.planned == null ? 'Previsão de dias de trabalho não informada na proposta'
+        : `${pct(data.diasTrabalhados.pct)} dos dias de trabalho previstos${workedDays.partial ? ' (parcial)' : ''}`,
       percent: workedDays.planned == null ? null : data.diasTrabalhados.pct, icon: HardHat,
       help: 'Dias com relatório de execução, comparados aos dias de trabalho previstos na proposta (Access) ou no cronograma da divisão. O Precifica não envia esse total por projeto.' },
     { label: 'Horas trabalhadas', value: `${fmtHours(hours?.totalWorkedHours ?? 0)}${workedHoursPct != null ? ` · ${pct(workedHoursPct)}` : ''}`, sub: hours?.plannedTotalHours != null ? `de ${fmtHours(hours.plannedTotalHours)} previstas` : 'Sem previsão de horas', icon: Clock3,

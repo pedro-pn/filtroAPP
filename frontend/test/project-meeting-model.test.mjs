@@ -166,9 +166,16 @@ test('resumo de reunião: selos, nota ponderada, leitura e pontos de atenção',
 
       const proposal = withSource('PROPOSAL');
       const html = render({ meeting: model.projectMeeting(proposal, proposal.avancoPct), details: {} });
-      assert.match(html, /Dias úteis <strong>30<\/strong> de <strong>44<\/strong> previstos/);
+      // Dias corridos e dias trabalhados (datas com RDO) com o mesmo destaque, cada um com a sua barra.
+      const calendarDays = html.match(/data-acp-calendar-days[^>]*>(.*?)<\/span><\/span>(?=<span[^>]*data-acp-worked-days)/)?.[1] ?? '';
+      assert.match(calendarDays, /Dias corridos/);
+      assert.match(calendarDays, /acp-meeting-meter/);
+      const workedDays = html.match(/data-acp-worked-days[^>]*>(.*)/)?.[1] ?? '';
+      assert.match(workedDays, /Dias trabalhados \(RDO\)<\/span><span class="acp-meeting-kpi__value">30<small> \/ (<!-- -->)?44<\/small>/);
+      assert.match(workedDays, /acp-meeting-meter__fill is-neutral" style="width:68\.\d+%"/);
+      assert.match(workedDays, /Previstos na proposta/);
       const calendar = withSource('CALENDAR_DAYS');
-      assert.match(render({ meeting: model.projectMeeting(calendar, calendar.avancoPct), details: {} }), /previsão não informada na proposta/);
+      assert.match(render({ meeting: model.projectMeeting(calendar, calendar.avancoPct), details: {} }), /previsão não informada na proposta/i);
       // 44 úteis em 61 corridos; simulação com 54 dias corridos no total → 39 úteis.
       const simulation = model.simulateProjectEnd(proposal, '2026-12-31', '2026-12-17');
       assert.equal(simulation.plannedWorkedDays, 39);
