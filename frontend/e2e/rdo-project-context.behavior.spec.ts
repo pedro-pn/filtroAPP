@@ -193,6 +193,37 @@ test('data no futuro ou de outro ano mostra aviso, mas não bloqueia o avanço d
   await expect(page.getByRole('dialog', { name: 'Qual serviço foi executado hoje?' })).toBeVisible();
 });
 
+test('colaborador desligado sai da equipe automática após o desligamento e aparece com nome antes dele', async ({ page }) => {
+  await mockApp(page);
+  await page.route('**/api/**/bootstrap/new-report*', async route => {
+    await route.fulfill({ json: {
+      projects: [project], units: [], manometers: [], counters: [], equipments: [], rdoSlotMap: {}, drafts: [], sequenceReports: [],
+      inhibitionOptions: { vessels: [], systems: [] },
+      collaborators: [
+        { id: 'colab-1', name: 'Ana', role: 'Técnico', isActive: true },
+        { id: 'colab-2', name: 'Bruno', role: 'Técnico', isActive: false }
+      ]
+    } });
+  });
+  await page.route('**/api/**/collaborator-prefill*', async route => {
+    const date = new URL(route.request().url()).searchParams.get('date') || '';
+    const ids = date <= '2026-10-02' ? ['colab-1', 'colab-2'] : ['colab-1'];
+    await route.fulfill({ json: { collaboratorIds: ids, nightCollaboratorIds: ids } });
+  });
+  await page.goto('/rdo/relatorio/novo?tipo=obra');
+  await page.locator('#rdo-project').selectOption('multi');
+  await page.locator('#rdo-date').fill('2026-10-02');
+  const team = page.locator('[data-invalid-target="header:collaborators"]');
+  await expect(team).toContainText('Ana');
+  await expect(team).toContainText('Bruno');
+  await expect(team).not.toContainText('colab-2');
+  await page.locator('#rdo-date').fill('2026-10-03');
+  await expect(team).not.toContainText('Bruno');
+  await expect(team).toContainText('Ana');
+  await expect(team).not.toContainText('colab-2');
+  await expect(page.getByRole('combobox', { name: 'Adicionar colaborador', exact: true })).not.toContainText('Bruno');
+});
+
 for (const [type, label] of [
   ['limpeza', 'Limpeza química'],
   ['pressao', 'Teste de pressão'],

@@ -2,11 +2,11 @@ import { apiClient, rdoApiPath } from './client';
 import type { EquipmentOption, RdoEquipmentCategory } from '../utils/rdoEquipmentCategories';
 import type { InhibitionOptions } from './inhibitionOptions';
 import type { SurveyListItem, SurveyQuestion } from './surveys';
-import type { ClientSegment, Collaborator, Equipment, Manometer, ParticleCounter, Project, ReportDraft, ReportType, Unit } from '../types/domain';
+import type { ClientSegment, Collaborator, CollaboratorIdentity, Equipment, Manometer, ParticleCounter, Project, ReportDraft, ReportType, Unit } from '../types/domain';
 
 export interface NewReportBootstrap {
   projects: Project[];
-  collaborators: Collaborator[];
+  collaborators: CollaboratorIdentity[];
   units: Unit[];
   manometers: Manometer[];
   counters: ParticleCounter[];

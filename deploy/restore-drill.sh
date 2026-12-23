@@ -25,7 +25,8 @@ STARTED_EPOCH="$(date +%s)"
 RESTORE_DRILL_B2_URI="${RESTORE_DRILL_B2_URI:-b2://filtrovali-backups/daily}"
 RESTORE_DRILL_SOURCE="${RESTORE_DRILL_SOURCE:-}"
 B2_BIN="${B2_BIN:-b2}"
-B2_ENV_FILE="${B2_ENV_FILE:-/root/.config/newrdo-backup/b2.env}"
+B2_ENV_FILE="${B2_ENV_FILE:-/root/.config/filtroapp-backup/b2.env}"
+SECRETS_PASSPHRASE_FILE="${SECRETS_PASSPHRASE_FILE:-/root/.config/filtroapp-backup/segredos.senha}"
 RESTORE_STATUS_FILE="${RESTORE_STATUS_FILE:-/root/backups/filtrovali/status/restore-latest.json}"
 WORK_ROOT="${RESTORE_DRILL_WORK_ROOT:-/root/backups/filtrovali/restore-drill}"
 POSTGRES_IMAGE="${RESTORE_DRILL_POSTGRES_IMAGE:-postgres:16-alpine}"
@@ -137,6 +138,20 @@ if [ "$CHECK_REPORTS_ARCHIVE" = "true" ] && [ -f "$SOURCE_DIR/relatorios.tar.gz"
   log "conferindo a leitura de relatorios.tar.gz"
   tar -tzf "$SOURCE_DIR/relatorios.tar.gz" > /dev/null
 fi
+SECRETS="ausentes"
+if [ -f "$SOURCE_DIR/segredos.tar.gz.enc" ]; then
+  if [ -s "$SECRETS_PASSPHRASE_FILE" ]; then
+    log "conferindo os segredos cifrados (abre e lista, sem gravar)"
+    SECRETS_LIST="$(openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass "file:$SECRETS_PASSPHRASE_FILE" \
+      < "$SOURCE_DIR/segredos.tar.gz.enc" | tar -tzf -)"
+    grep -q '\.env\.production$' <<< "$SECRETS_LIST" \
+      || { log "segredos.tar.gz.enc abriu, mas sem o .env.production"; false; }
+    SECRETS="conferidos"
+  else
+    SECRETS="sem senha para conferir"
+  fi
+fi
+log "segredos: $SECRETS"
 
 # 3. PostgreSQL descartável, sem rede ------------------------------------------
 log "subindo PostgreSQL descartável ($POSTGRES_IMAGE, sem rede)"
@@ -191,6 +206,7 @@ SANITY_JSON="$(cat <<EOF
     "reports": ${REPORTS:-0},
     "latestReportDate": "$(json_escape "$LATEST_REPORT_DATE")",
     "hoursSinceLastReport": ${HOURS_SINCE_LAST_REPORT:-null},
+    "secrets": "$(json_escape "$SECRETS")",
     "databaseSize": "$(json_escape "$DB_SIZE")"
   }
 EOF

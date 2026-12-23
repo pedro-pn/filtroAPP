@@ -1776,6 +1776,7 @@ export function GestorPage() {
           appearance="design-system"
           archived={tab === 'arquivados'}
           sortDirection={projectSortDir}
+          searchTerm={debouncedGestorSearch}
           showTypeSort
           storageKey={`gestor-report-groups:${user?.id || user?.username || 'anonymous'}:${tab}`}
           renderTypeActions={renderBatchReportActions}

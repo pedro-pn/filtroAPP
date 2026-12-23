@@ -1,5 +1,6 @@
 import type { Project, ReportSummary } from '../types/domain';
 import type { ProjectGroup } from './groupByProject';
+import { projectSearchPriority } from '../../../shared/modules/project-search-priority.js';
 
 export type ProjectSortDirection = 'asc' | 'desc';
 export const reportTypeOrder = ['RDO', 'RTP', 'RLQ', 'RCPU', 'RLM', 'RLI', 'RLF'];
@@ -81,8 +82,12 @@ export function sortReportsInGroup(reports: ReportSummary[], direction: ProjectS
   });
 }
 
-export function sortProjectGroups(groups: ProjectGroup[], direction: ProjectSortDirection) {
+// Com busca, o projeto cujo código é o termo buscado vem primeiro (busca "5000" → projeto 5000), depois os de código que
+// começa pelo termo; dentro de cada nível vale a ordem escolhida na tela.
+export function sortProjectGroups(groups: ProjectGroup[], direction: ProjectSortDirection, searchTerm?: string) {
+  const term = searchTerm?.trim() || '';
   return [...groups].sort((a, b) =>
-    compareProjectFields(a.projectCode, a.projectName, b.projectCode, b.projectName, direction)
+    (term ? projectSearchPriority(a.projectCode, term) - projectSearchPriority(b.projectCode, term) : 0)
+    || compareProjectFields(a.projectCode, a.projectName, b.projectCode, b.projectName, direction)
   );
 }

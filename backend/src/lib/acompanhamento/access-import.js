@@ -26,6 +26,7 @@ import { readCommercialHours } from './planned-hours.js';
 import { commercialTransaction, lockCommercialProject, selectContribution, removeContribution } from './commercial-contributions.js';
 import { getStockConsumptionCostByProject } from './stock-cost.js';
 import { purchaseStatusTotals } from './purchase-status-totals.js';
+import { commercialAppScheduleDays } from './commercialapp-schedule.js';
 
 const PROPOSAL_TABLE = 'proposta';
 
@@ -292,7 +293,7 @@ export function commercialAppBudgetSource(proposal) {
     codProp: proposal.proposalCode, parentCodProp: proposal.parentProposalCode ?? null,
     nRev: proposal.revisionNumber, salePrice: proposal.salePrice, plannedCost: proposal.plannedTotalCost,
     expectedProfit: proposal.plannedTotalCost == null ? null : Number(proposal.salePrice) - Number(proposal.plannedTotalCost),
-    expectedMargin: proposal.expectedMargin, plannedDays: null, workedDays: null,
+    expectedMargin: proposal.expectedMargin, ...commercialAppScheduleDays(proposal.snapshot),
     components: proposal.snapshot?.estimateSummary?.costs
       ? Object.fromEntries(Object.entries(proposal.snapshot.estimateSummary.costs)
         .filter(([key]) => !['direct', 'total', 'taxesAtEstimatePrice', 'commissionAtEstimatePrice',

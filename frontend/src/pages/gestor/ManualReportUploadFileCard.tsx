@@ -3,7 +3,7 @@ import {
   type ManualReportOperationalFieldsValue
 } from '../../components/reports/ManualReportOperationalFields';
 import { RemoveIconButton } from '../../components/ui/RemoveIconButton';
-import type { Collaborator } from '../../types/domain';
+import type { CollaboratorIdentity } from '../../types/domain';
 import type { ManualReportCollaboratorReplicationPrompt } from './manualReportCollaboratorReplication';
 import type { ManualReportUploadFileState } from './manualReportUploadFile';
 import { ReportDateWarning } from '../../components/reports/ReportDateWarning';
@@ -14,7 +14,7 @@ interface ManualReportUploadFileCardProps {
   index: number;
   serviceReportSelected: boolean;
   showStandby: boolean;
-  collaborators: Collaborator[];
+  collaborators: CollaboratorIdentity[];
   disabled: boolean;
   collaboratorPrompts: ManualReportCollaboratorReplicationPrompt[];
   onRemove: (id: string) => void;

@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 
 import asyncHandler from '../../lib/async-handler.js';
+import { collaboratorIdentity } from '../../lib/collaborators/identity-select.js';
 import {
   listCollaboratorsWithCurrentJobRole,
   markFutureAllocationsForReplanning,
@@ -15,9 +16,9 @@ import {
 } from '../../lib/collaborators/job-role-history.js';
 import prisma from '../../lib/prisma.js';
 import { COLLABORATOR_SIGNATURE_NOTICE_VERSION } from '../../lib/privacy-consent.js';
-import { clearCollaboratorDerivedCaches } from '../../lib/resource-list-cache.js';
+import { clearCollaboratorDerivedCaches, collaboratorsCache } from '../../lib/resource-list-cache.js';
 import { ensureCollaboratorSignatureDataUrl, isSignatureDataUrl, normalizeSignatureValue } from '../../lib/signature-image.js';
-import { requireAuth, requireInternalUser, requireManager } from '../../middleware/auth.js';
+import { isRdoAdmin, requireAuth, requireInternalUser, requireManager } from '../../middleware/auth.js';
 
 import { defineRoute } from '../../lib/api-contract/registry.js';
 import { opsRoute, EMPTY, jsonResponseSchema, libValidatedBodySchema } from '../../lib/api-contract/domains/operacoes.js';
@@ -182,12 +183,13 @@ async function normalizeCollaboratorInput(data) {
   };
 }
 
-defineRoute(router, opsRoute('GET /', { tag: 'cadastros-rdo', summary: 'Colaboradores: Listar colaboradores', responses: { 200: jsonResponseSchema }, errors: [401, 403] }), requireInternalUser, asyncHandler(async (_req, res) => {
+defineRoute(router, opsRoute('GET /', { tag: 'cadastros-rdo', summary: 'Colaboradores: Listar colaboradores', responses: { 200: jsonResponseSchema }, errors: [401, 403] }), requireInternalUser, asyncHandler(async (req, res) => {
   const normalized = await collaboratorsCache.get(() => listCollaboratorsWithCurrentJobRole(
     prisma,
     item => ensureCollaboratorSignatureDataUrl(prisma, item)
   ));
-  res.json(normalized);
+  // O cadastro completo é de quem pode editá-lo; os demais recebem a identificação.
+  res.json(isRdoAdmin(req.auth.user) ? normalized : normalized.map(collaboratorIdentity));
 }));
 
 defineRoute(router, opsRoute('POST /', { tag: 'cadastros-rdo', summary: 'Colaboradores: Criar colaborador', body: collaboratorSchema, responses: { 201: jsonResponseSchema }, errors: [400, 401, 403, 409] }), requireManager, asyncHandler(async (req, res) => {

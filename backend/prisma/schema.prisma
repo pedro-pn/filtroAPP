@@ -36,6 +36,11 @@ enum RdoExtraPermission {
   CREATE_SERVICE_ONLY_REPORTS
 }
 
+// Simulador de transporte (feature 044): mostra o valor-hora de cada colaborador.
+enum EfetivoExtraPermission {
+  TRANSPORT_SIMULATION
+}
+
 enum ReportEmissionPermission {
   SITE_RDO
   MAINTENANCE
@@ -3269,6 +3274,7 @@ model User {
   reportEmissionPermissions            ReportEmissionPermission[]          @default([])
   acompanhamentoExtraPermissions       AcompanhamentoExtraPermission[]     @default([])
   rdoExtraPermissions                  RdoExtraPermission[]                @default([])
+  efetivoExtraPermissions              EfetivoExtraPermission[]            @default([])
   isActive                             Boolean                             @default(true)
   clientCnpj                           String?
   privacyPolicyAcceptedAt              DateTime?

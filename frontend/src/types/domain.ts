@@ -1,5 +1,5 @@
 import type { ProjectDistributionSettings } from '../../../shared/modules/project-distribution.js';
-import type { AccountType, AcompanhamentoExtraPermission, ModuleRole, RdoExtraPermission, ReportEmissionPermission, UserRole } from './auth';
+import type { AccountType, AcompanhamentoExtraPermission, EfetivoExtraPermission, ModuleRole, RdoExtraPermission, ReportEmissionPermission, UserRole } from './auth';
 
 export type UnitCategory = string;
 export type ReportType = 'RDO' | 'RDO_MAINTENANCE' | 'RDO_PRODUCTION' | 'RTP' | 'RLQ' | 'RCPU' | 'RLM' | 'RLF' | 'RLI';
@@ -24,6 +24,9 @@ export interface Collaborator {
   signatureNoticeVersion?: string | null;
   isActive: boolean;
 }
+
+/** O que relatórios e projetos trazem do colaborador; o cadastro completo é do painel do gestor. */
+export type CollaboratorIdentity = Pick<Collaborator, 'id' | 'code' | 'name' | 'jobRoleId' | 'jobRole' | 'role' | 'isActive'>;
 
 export interface CollaboratorJobRoleHistory {
   id: string;
@@ -117,12 +120,12 @@ export interface Project {
   includesSunday: boolean;
   operatorId: string | null;
   clientSegment?: string | null;
-  operator?: Collaborator | null;
+  operator?: CollaboratorIdentity | null;
   defaultReportResponsibleUser?: { id: string; name: string } | null;
   authorizedUsers?: Array<{
     projectId?: string;
     userId: string;
-    user?: InternalUserSummary;
+    user?: { id: string; name: string };
   }>;
   efetivoMissionPlans?: Array<{ allocations: Array<{ collaboratorId: string }> }>;
   reportSequences?: ProjectReportSequence[];
@@ -197,6 +200,7 @@ export interface InternalUserSummary {
   reportEmissionPermissions?: ReportEmissionPermission[];
   acompanhamentoExtraPermissions?: AcompanhamentoExtraPermission[];
   rdoExtraPermissions?: RdoExtraPermission[];
+  efetivoExtraPermissions?: EfetivoExtraPermission[];
   isActive: boolean;
   collaboratorId?: string | null;
   collaborator?: Collaborator | null;
@@ -268,7 +272,7 @@ export interface ReportSummary {
   project: Project;
   collaborators?: Array<{
     collaboratorId: string;
-    collaborator?: Collaborator | null;
+    collaborator?: CollaboratorIdentity | null;
   }>;
   services?: Array<{
     id: string;

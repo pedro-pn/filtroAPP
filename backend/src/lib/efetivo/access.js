@@ -1,3 +1,4 @@
+import { canSeeTransportRates, canSimulateTransport } from '../../../../shared/modules/efetivo-permissions.js';
 import { hasModuleRole } from '../module-roles.js';
 import { requireManager } from '../../middleware/auth.js';
 
@@ -54,6 +55,19 @@ export function requireAllocationReviewer(req, res, next) {
     return res.status(403).json({
       error: 'Acesso restrito à conferência de alocação.',
       code: 'ALLOCATION_REVIEW_FORBIDDEN'
+    });
+  }
+  next();
+}
+
+// Simulador de transporte (feature 044): permissão adicional própria, marcada na Gestão de contas.
+export { canSeeTransportRates, canSimulateTransport };
+
+export function requireTransportSimulation(req, res, next) {
+  if (!canSimulateTransport(req.auth?.user)) {
+    return res.status(403).json({
+      error: 'Acesso restrito a quem tem a permissão do simulador de transporte.',
+      code: 'TRANSPORT_SIMULATION_FORBIDDEN'
     });
   }
   next();

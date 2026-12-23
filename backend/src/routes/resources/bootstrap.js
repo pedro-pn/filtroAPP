@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 
 import asyncHandler from '../../lib/async-handler.js';
+import { collaboratorIdentity } from '../../lib/collaborators/identity-select.js';
 import { listCollaboratorsWithCurrentJobRole } from '../../lib/collaborators/job-role-service.js';
 import { UNIT_SYSTEMKEY_PREFIX, legacyUnitCategory } from '../../lib/equipment-categories.js';
 import { listManometersCompat, listParticleCountersCompat, listRdoEquipments, listUnitsCompat } from '../../lib/equipment-compat.js';
@@ -23,6 +24,7 @@ import { ensureCollaboratorSignatureDataUrl } from '../../lib/signature-image.js
 import { safeSurvey } from '../../lib/survey-mail.js';
 import { RDO_INTERNAL_ROLES, requireAuth, requireModuleRole } from '../../middleware/auth.js';
 import { rdoDraftItems } from './drafts.js';
+import { projectView } from '../../lib/projects/project-view.js';
 import { projectListInclude, projectListWhereForAuth } from './projects.js';
 import { activeSurveyQuestions, safeQuestion } from './surveys.js';
 import { defineRoute } from '../../lib/api-contract/registry.js';
@@ -88,8 +90,9 @@ async function newReportBootstrapData(auth) {
   const romaneioEquipmentByProject = await reportRomaneioEquipmentByProject(prisma, projects.map(item => item.id), equipments);
 
   return {
-    projects,
-    collaborators,
+    projects: projects.map(projectView),
+    // O cadastro completo fica no painel do gestor (GET /gestor).
+    collaborators: collaborators.map(collaboratorIdentity),
     units,
     manometers,
     counters,
@@ -177,8 +180,8 @@ export async function gestorBootstrapData(auth, section) {
   ]);
 
   return {
-    activeProjects,
-    archivedProjects,
+    activeProjects: activeProjects.map(projectView),
+    archivedProjects: archivedProjects.map(projectView),
     collaborators,
     surveys: surveys.map(item => ({
       ...safeSurvey(item),

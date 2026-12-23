@@ -38,6 +38,27 @@ export function resolveRdoCollaboratorPrefill(input: RdoPlanningPrefillInput) {
   return { collaboratorIds: [], source: 'EMPTY' as const };
 }
 
+/** Equipe noturna do último RDO. Só substitui uma lista vazia ou a que o próprio preenchimento colocou. */
+export function resolveRdoNightPrefill(input: {
+  currentCollaboratorIds: string[];
+  automaticCollaboratorIds: string[];
+  lastReportStatus: RdoLastReportStatus;
+  lastReportCollaboratorIds: string[];
+}) {
+  const { currentCollaboratorIds: current, automaticCollaboratorIds: automatic } = input;
+  const currentIsAutomatic = current.length === automatic.length && current.every(id => automatic.includes(id));
+  if (input.lastReportStatus === 'PENDING' || (current.length && !currentIsAutomatic)) return null;
+  return input.lastReportStatus === 'FOUND' ? [...new Set(input.lastReportCollaboratorIds)] : [];
+}
+
+/** Ids da equipe noturna gravados nas condições especiais do relatório. */
+export function reportNightCollaboratorIds(specialConditions: unknown): string[] {
+  const details = (specialConditions as { noturnoDetails?: { collaboratorIds?: unknown } } | null | undefined)?.noturnoDetails;
+  return Array.isArray(details?.collaboratorIds)
+    ? details.collaboratorIds.filter((id): id is string => typeof id === 'string' && Boolean(id))
+    : [];
+}
+
 export function resolveRdoMissionSuggestion(input: {
   currentCollaboratorIds: string[];
   missionCollaboratorIds: string[];

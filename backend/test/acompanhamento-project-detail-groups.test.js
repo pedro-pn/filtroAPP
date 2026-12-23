@@ -375,7 +375,8 @@ test('groupProjectDetails returns one consolidated project detail shape', () => 
   assert.deepEqual(result.group.members.map(member => member.progressPct), [25, 75]);
   assert.equal(result.header.lastRdoDate, '2026-07-12T00:00:00.000Z');
   assert.deepEqual(result.diasCorridos, { elapsed: 10, planned: 30, pct: 33 });
-  assert.deepEqual(result.diasTrabalhados, { worked: 7, planned: 20, pct: 35 });
+  // Membros sem origem dos dias úteis (respostas antigas) não inventam uma fonte para o grupo.
+  assert.deepEqual(result.diasTrabalhados, { worked: 7, planned: 20, pct: 35, plannedSource: null });
   assert.equal(result.consumo.gasto, 200);
   assert.equal(result.consumo.manual, 10);
   assert.equal(result.consumo.previsto, 400);

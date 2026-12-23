@@ -171,7 +171,7 @@ mesmo modelo. O GPT só **extrai** as pausas das anotações; as contas continua
   nosso, ou acidente com a nossa equipe; todo o resto é `cliente`. No diálogo dá para trocar, em "Corrigir". Só a parte
   do cliente entra como standby do RDO. A parte por nossa conta fica em
   `specialConditions.internalStandby`/`internalStandbyDetails`: controle interno, fora do DOCX/PDF e do Data Book e
-  removida das respostas ao perfil cliente (`backend/src/lib/reports/internal-pause.js`).
+  removida das respostas ao perfil cliente (`backend/src/lib/reports/client-view.js`).
 - **Contas** (`standbyTotals`): horários sobrepostos contam uma vez (na sobreposição vale a nossa conta); o almoço é
   sempre das 12h às 13h e sai sozinho, no limite do intervalo informado; a janta gera **uma** pergunta ("A janta foi
   durante uma parada?"), obrigatória e só quando há parada com horário no turno da noite. Duração escrita ("parados por

@@ -139,6 +139,7 @@ export function MyReportsPage() {
                     reports={reports}
                     appearance="design-system"
                     sortDirection={projectSortDir}
+                    searchTerm={search}
                     showTypeSort
                     storageKey={`collaborator-report-groups:${userKey}:${id}`}
                     renderTypeActions={id === 'approved' ? typeReports => (

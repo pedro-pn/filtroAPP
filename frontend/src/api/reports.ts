@@ -70,6 +70,7 @@ export async function getReportPlanningContext(projectId: string, date: string) 
 
 export interface ReportCollaboratorPrefill {
   collaboratorIds: string[];
+  nightCollaboratorIds: string[];
 }
 
 export async function getReportCollaboratorPrefill(projectId: string, date: string) {

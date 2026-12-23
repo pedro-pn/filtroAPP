@@ -253,8 +253,13 @@ dcp up -d --no-deps worker                      # o script não sobe o worker
 No mesmo servidor, com o worker rodando, pare-o antes do restore (`dcp stop worker`).
 
 Servidor novo: antes, instale Docker, clone o repositório, recupere
-`backend/.env.production` do cofre e crie volumes e redes externos como em
-`deploy/PRODUCTION.md` e `deploy/INFRA-PROXY.md`. Tempo de referência do restore
+`backend/.env.production` e crie volumes e redes externos como em
+`deploy/PRODUCTION.md` e `deploy/INFRA-PROXY.md`. O `.env` vem do próprio backup
+(`segredos.tar.gz.enc`). Antes de abri-lo, instale a senha do cofre (entrada
+`filtroAPP — senha dos segredos do backup`) em
+`/root/.config/filtroapp-backup/segredos.senha`, root, modo `600`; a chave do B2 também
+vem do cofre. Passo a passo em `deploy/BACKUP.md`, seções "Mudança de servidor" e
+"Abrir os segredos". Tempo de referência do restore
 do banco: veja `sanity.restoreSeconds` no último `restore-latest.json`.
 
 ---
@@ -274,6 +279,7 @@ do banco: veja `sanity.restoreSeconds` no último `restore-latest.json`.
 | Papel da aplicação (se ativo) | senha em `DATABASE_URL` | `deploy/db/apply-app-role.sh --password-file <arquivo novo>` |
 | E-mail (Microsoft 365) | `MICROSOFT_CLIENT_SECRET` | Entra ID → App registrations (veja `docs/OUTLOOK_OAUTH2.md`) |
 | OpenAI | `OPENAI_API_KEY` | platform.openai.com → API keys |
+| Google Maps | `GOOGLE_MAPS_API_KEY` | Google Cloud → APIs e serviços → Credenciais |
 | Omie | `OMIE_APP_KEY`, `OMIE_APP_SECRET` | painel do desenvolvedor Omie |
 | Conecta RH | `CONECTA_RH_READ_TOKEN` | equipe do Conecta |
 | ComercialAPP | `COMERCIALAPP_SERVICE_TOKEN` | trocar nos dois sistemas juntos |
@@ -297,7 +303,8 @@ saber quando voltou.
 | **Omie** | painel de Operações: "Sincronização Omie falhou" | Nada se perde: o próximo ciclo retoma. Se a falha persistir horas ou travar o worker, desligue com `OMIE_SYNC_ENABLED=false` e `dcp up -d worker`; religue depois. |
 | **Conecta RH** | alocações/colaboradores sem atualizar | Cada leitura já tem até 3 tentativas com espera crescente (falha de rede, prazo, 429/502/503/504; 4xx não repete), e o alerta por e-mail só sai depois de `CONECTA_RH_ALERT_AFTER_FAILURES` ciclos seguidos com falha (padrão 3 = 15 min). Confira o status do Conecta com a equipe deles; os eventos têm deduplicação, então reprocessar depois é seguro. |
 | **ZapSign (legado)** | PDF assinado de RDO antigo (assinado pela ZapSign) não baixa; job `legacy-zapsign-reconciliation` falhando | Só afeta RDOs antigos: PDFs já baixados saem do cache local e as Assinaturas Avulsas não usam a ZapSign. A reconciliação repete a cada 15 min; sem credenciais (`ZAPSIGN_*`), o download responde 503 e o job só registra o aviso. |
-| **OpenAI** | "adequar anotações" / revisão do Data Book falha | Funcionalidade auxiliar: os usuários seguem sem ela. Conferir a chave e o limite de gasto no painel da OpenAI. |
+| **OpenAI** | "adequar anotações" / revisão do Data Book / passagens do Simulador de transporte falham | Funcionalidade auxiliar: os usuários seguem sem ela. Conferir a chave e o limite de gasto no painel da OpenAI. |
+| **Google Maps** | Simulador de transporte não sugere nem localiza endereços; log `google_maps_recusou` | Funcionalidade auxiliar: a comparação continua com valores digitados. Conferir a chave, as APIs habilitadas (Geocoding, Routes, Places New) e o faturamento no Google Cloud. `GOOGLE_MAPS_MODE=off` desliga. |
 | **E-mail (SMTP/Microsoft)** | e-mails de assinatura/liberação não chegam | A fila `ReportEmailJob` guarda e tenta de novo sozinha (espera crescente). Consulta em `deploy/PRODUCTION.md`, "Entrega dos e-mails". Não reenvie à mão: o worker retoma. |
 
 Para ver o erro de cada integração: `dcp logs --since 2h worker | grep -i <omie|conecta|zapsign|openai|smtp>`.

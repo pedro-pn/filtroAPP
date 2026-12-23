@@ -25,6 +25,7 @@ import { requireAuth } from '../../middleware/auth.js';
 import efetivoPlanningRouter from '../efetivo-planning.js';
 import efetivoProjectWorkflowRouter from '../efetivo-project-workflow.js';
 import { createReviewParticipationRouter } from './efetivo-review-participation.js';
+import { createTransportSimulationRouter } from './efetivo-transport-simulation.js';
 import { defineRoute } from '../../lib/api-contract/registry.js';
 import { EMPTY, efetivoRoute, jsonResponseSchema } from '../../lib/api-contract/domains/efetivo.js';
 
@@ -71,6 +72,7 @@ router.use(requireAuth);
 router.use('/planning', efetivoPlanningRouter);
 router.use('/project-workflow', efetivoProjectWorkflowRouter);
 router.use('/administracao/conferencia/colaboradores', createReviewParticipationRouter());
+router.use('/simulador-transporte', createTransportSimulationRouter());
 
 defineRoute(router, efetivoRoute('GET /status', { summary: 'Disponibilidade do módulo Efetivo', tag: 'efetivo', responses: { 200: jsonResponseSchema }, errors: [401, 403] }), requireEfetivoViewer, (_req, res) => {
   res.json(efetivoStatus());

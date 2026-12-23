@@ -69,8 +69,12 @@ test('leitura de usuário: campos mínimos no relatório; login, troca de senha 
   for (const as of users) {
     const detail = await request(`/rdo/reports/${report.id}`, { as });
     assert.equal(detail.status, 200, JSON.stringify(detail.data));
-    for (const [person, expected] of [[detail.data.createdBy, author], [detail.data.reviewedBy, manager]]) {
-      assert.deepEqual(Object.keys(person).sort(), ['collaborator', 'email', 'id', 'name', 'role']);
+    // O portal do cliente mostra só quem fez o relatório.
+    if (as === client) {
+      assert.deepEqual(detail.data.createdBy, { id: author.id, name: author.name });
+      assert.equal(Object.hasOwn(detail.data, 'reviewedBy'), false);
+    } else for (const [person, expected] of [[detail.data.createdBy, author], [detail.data.reviewedBy, manager]]) {
+      assert.deepEqual(Object.keys(person).sort(), ['collaborator', 'id', 'name']);
       assert.equal(person.name, expected.name);
     }
     const list = await request(`/rdo/reports?projectId=${project.id}&summary=true`, { as });

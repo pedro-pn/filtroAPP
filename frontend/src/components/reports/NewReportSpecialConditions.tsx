@@ -2,13 +2,13 @@ import { useState } from 'react';
 
 import type { DdsTheme } from '../../api/ddsThemes';
 import { useRdoStore, type RdoStoreState } from '../../store/rdoStore';
-import type { Collaborator } from '../../types/domain';
+import type { CollaboratorIdentity } from '../../types/domain';
 import { AdequarAnotacaoButton } from '../anotacoes/AdequarAnotacaoButton';
 import { Badge, Button, Card, Field, Input, Select, Switch } from '../ui/ds';
 import { SafetyRefusalFields } from './SafetyRefusalFields';
 
 interface NewReportSpecialConditionsProps {
-  collaborators: Collaborator[];
+  collaborators: CollaboratorIdentity[];
   ddsThemes: DdsTheme[];
   invalidTarget: string | null;
   standby: boolean;
@@ -301,7 +301,7 @@ export function NewReportSpecialConditions({
             <Select value="" aria-label="Adicionar colaborador noturno" onChange={event => addNightCollaboratorById(event.target.value)}>
               <option value="">Adicionar...</option>
               {collaborators
-                .filter(item => !nightCollaboratorIds.includes(item.id))
+                .filter(item => item.isActive && !nightCollaboratorIds.includes(item.id))
                 .map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
             </Select>
           </div>
@@ -314,7 +314,7 @@ export function NewReportSpecialConditions({
 }
 
 // Lê o store direto: quem recusou sai da equipe do dia (diurna + noturna, se houver).
-function NewReportSafetyRefusal({ collaborators, invalidTarget }: { collaborators: Collaborator[]; invalidTarget: string | null }) {
+function NewReportSafetyRefusal({ collaborators, invalidTarget }: { collaborators: CollaboratorIdentity[]; invalidTarget: string | null }) {
   const value = useRdoStore(state => state.safetyRefusal);
   const setSafetyRefusal = useRdoStore(state => state.setSafetyRefusal);
   const dayIds = useRdoStore(state => state.collaboratorIds);

@@ -91,6 +91,7 @@ function targetUser(overrides = {}) {
     reportEmissionPermissions: [],
     acompanhamentoExtraPermissions: [],
     rdoExtraPermissions: [],
+    efetivoExtraPermissions: [],
     moduleRoles: [{ module: 'RDO', role: 'RDO_COLLABORATOR' }],
     ...overrides
   };
