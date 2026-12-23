@@ -277,7 +277,8 @@ por artefatos sintéticos e executa um scrub complementar antes de subir backend
 `deploy/db/anonymize-staging.sql` roda numa transação, no banco temporário:
 
 - **apaga** sessões, tokens de reset/e-mail/preferência, rascunhos de RDO, a fila de e-mails
-  de relatórios e os logs de requisições da API;
+  de relatórios, os logs de requisições da API e os pedidos de edição de manutenção
+  (`MaintenanceEditRequest`, cujo antes/depois cita a equipe pelo nome);
 - **remove ou troca por fictício**: CPF, e-mails, telefones, contatos de clientes, assinaturas
   (imagens), IP e navegador, comentários e observações sobre pessoas (ausências, Efetivo,
   revisão de alocação), nomes de signatários, motorista e placa, pedidos de titulares;

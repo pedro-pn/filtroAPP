@@ -86,6 +86,7 @@ export function MaintenanceProductionPage() {
   const tabs = allowedOperationalModuleTabs(permissions);
   const tab = resolveOperationalModuleTab(permissions, searchParams.get('tab'));
   const search = searchParams.get('q') || '';
+  const pendingEdit = searchParams.get('status') === 'EDIT_PENDING' ? 'true' : undefined;
   const status = validStatus(searchParams.get('status'));
   const page = Math.max(1, Number(searchParams.get('page')) || 1);
   const scheduleStatus = validScheduleStatus(searchParams.get('prazo'));
@@ -113,18 +114,19 @@ export function MaintenanceProductionPage() {
     enabled: Boolean(tab)
   });
   const reportsQuery = useQuery({
-    queryKey: ['operational-reports', 'module-list', tab, status],
+    queryKey: ['operational-reports', 'module-list', tab, status, pendingEdit],
     queryFn: () =>
       listOperationalReports({
         kind: maintenanceActive ? 'MAINTENANCE' : 'PRODUCTION',
         status,
+        pendingEdit: maintenanceActive ? pendingEdit : undefined,
         pageSize: 100
       }),
     enabled: maintenanceActive || productionActive
   });
   const standaloneQuery = useQuery({
-    queryKey: ['operational-reports', 'module-list', 'standalone', status],
-    queryFn: () => listStandaloneMaintenances({ status, pageSize: 100 }),
+    queryKey: ['operational-reports', 'module-list', 'standalone', status, pendingEdit],
+    queryFn: () => listStandaloneMaintenances({ status, pendingEdit, pageSize: 100 }),
     enabled: maintenanceActive
   });
   const scheduleQuery = useQuery({
@@ -240,7 +242,7 @@ export function MaintenanceProductionPage() {
         <PageHeader
           title={tabLabels[tab]}
           description={tab === 'historico-manutencao'
-            ? 'Consulte as manutenções aprovadas dos equipamentos.'
+            ? 'Consulte as manutenções concluídas dos equipamentos.'
             : tab === 'programacao-manutencao'
               ? 'Acompanhe os prazos preventivos dos equipamentos.'
               : 'Consulte os relatórios e registre novos serviços.'}
@@ -452,13 +454,14 @@ export function MaintenanceProductionPage() {
               <Field id="operational-report-status" label="Status">
                 <Select
                   id="operational-report-status"
-                  value={status || ''}
+                  value={status || (maintenanceActive && pendingEdit ? 'EDIT_PENDING' : '')}
                   onChange={(event) => updateParams({ status: event.target.value })}
                 >
                   <option value="">Todos</option>
                   <option value="PENDING">Pendente</option>
                   <option value="RETURNED">Devolvido</option>
-                  <option value="APPROVED">Aprovado</option>
+                  {maintenanceActive ? <option value="EDIT_PENDING">Edição pendente</option> : null}
+                  <option value="APPROVED">{maintenanceActive ? 'Concluído' : 'Aprovado'}</option>
                 </Select>
               </Field>
             </Card>
@@ -470,12 +473,8 @@ export function MaintenanceProductionPage() {
                 <MaintenanceReportListing
                   reports={visibleReports}
                   standalone={visibleStandalone}
-                  onOpenReport={report => navigate(operationalReportEditorPath(
-                    'manutencao', report.id, Boolean(contextQuery.data?.canReviewMaintenance)
-                  ))}
-                  onOpenStandalone={record => navigate(operationalReportEditorPath(
-                    'manutencao-avulsa', record.id, Boolean(contextQuery.data?.canReviewMaintenance)
-                  ))}
+                  onOpenReport={report => navigate(operationalReportEditorPath('manutencao', report.id))}
+                  onOpenStandalone={record => navigate(operationalReportEditorPath('manutencao-avulsa', record.id))}
                 />
               ) : (
                 <div className="report-type-list operational-module-report-list">

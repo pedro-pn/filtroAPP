@@ -3,11 +3,16 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 import {
-  approveMaintenanceRecords,
   assertCanEditOperationalRecord,
   loadEquipmentForMaintenance,
 } from "../src/routes/resources/operational-reports.js";
 import operationalReportsRouter from "../src/routes/resources/operational-reports.js";
+import {
+  AUTOMATIC_CONCLUSION_NOTE,
+  concludeMaintenanceRecords,
+  isAutomaticallyConcluded,
+  tryConcludeMaintenance,
+} from "../src/lib/operational-reports/maintenance-conclusion.js";
 import { operationalReportEvent } from "../src/lib/operational-reports/events.js";
 import { createMaintenancePhoto } from "../src/lib/operational-reports/maintenance-attachments.js";
 import prisma from "../src/lib/prisma.js";
@@ -633,7 +638,7 @@ function approvalFixture() {
   };
 }
 
-test("aprovação conjunta é atômica, gera um documento por manutenção e congela o supervisor", async () => {
+test("conclusão conjunta é atômica, gera um documento por manutenção e congela o supervisor", async () => {
   const fixture = approvalFixture();
   const records = ["maintenance-1", "maintenance-2"].map((id) => ({
     id,
@@ -646,13 +651,12 @@ test("aprovação conjunta é atômica, gera um documento por manutenção e con
     signatureImage: "data:image/png;base64,c2ln",
   };
 
-  await approveMaintenanceRecords(
+  await concludeMaintenanceRecords(
     {
       records,
       reportId: "report-1",
       supervisor,
       actor: { id: "admin", name: "Administrador" },
-      reviewNotes: "Aprovado",
     },
     fixture.dependencies,
   );
@@ -672,7 +676,7 @@ test("aprovação conjunta é atômica, gera um documento por manutenção e con
   );
 
   await assert.rejects(
-    approveMaintenanceRecords(
+    concludeMaintenanceRecords(
       {
         records,
         reportId: "report-1",
@@ -681,10 +685,100 @@ test("aprovação conjunta é atômica, gera um documento por manutenção e con
       },
       fixture.dependencies,
     ),
-    /outra pessoa/,
+    /outra operação/,
   );
   assert.equal(fixture.documents.length, 2);
   assert.deepEqual(fixture.cleaned, []);
+});
+
+test("manutenção é concluída sem revisor, mesmo sem supervisor válido", async () => {
+  const fixture = approvalFixture();
+  let usedSupervisor;
+  const concluded = await tryConcludeMaintenance(
+    {
+      records: [
+        { id: "maintenance-1", status: "PENDING", attachments: [], equipment: { code: "A" } },
+      ],
+      actor: { id: "author", name: "Autor" },
+    },
+    {
+      ...fixture.dependencies,
+      supervisorState: async () => ({ valid: false, name: "Inativo", signatureImage: null }),
+      prepareDocuments: async (records, supervisor) => {
+        usedSupervisor = supervisor;
+        return fixture.dependencies.prepareDocuments(records);
+      },
+    },
+  );
+  assert.equal(concluded, true);
+  assert.deepEqual(usedSupervisor, { name: null, signatureImage: null });
+  assert.equal(fixture.maintenanceState.get("maintenance-1"), "APPROVED");
+  assert.equal(fixture.recordUpdates[0].data.reviewedByUserId, null);
+  assert.equal(fixture.recordUpdates[0].data.supervisorNameSnapshot, null);
+  assert.equal(fixture.documents.length, 1);
+  assert.equal(fixture.audits[0].notes, AUTOMATIC_CONCLUSION_NOTE);
+});
+
+test("falha no PDF mantém a manutenção pendente em vez de perder o registro", async () => {
+  const fixture = approvalFixture();
+  const concluded = await tryConcludeMaintenance(
+    {
+      records: [
+        { id: "maintenance-1", status: "PENDING", attachments: [], equipment: { code: "A" } },
+      ],
+      actor: { id: "author", name: "Autor" },
+    },
+    {
+      ...fixture.dependencies,
+      supervisorState: async () => ({ valid: true, name: "Sup", signatureImage: "x" }),
+      prepareDocuments: async () => {
+        throw new Error("LibreOffice indisponível");
+      },
+    },
+  );
+  assert.equal(concluded, false);
+  assert.equal(fixture.maintenanceState.get("maintenance-1"), "PENDING");
+  assert.equal(fixture.audits.length, 0);
+});
+
+test("só a conclusão automática pode ser corrigida; aprovação antiga segue imutável", () => {
+  const automatic = [{ notes: AUTOMATIC_CONCLUSION_NOTE }];
+  assert.equal(isAutomaticallyConcluded({ status: "APPROVED", reviewAudits: automatic }), true);
+  assert.equal(
+    isAutomaticallyConcluded({ status: "APPROVED", operationalReviewAudits: automatic }),
+    true,
+  );
+  assert.equal(isAutomaticallyConcluded({ status: "APPROVED", reviewAudits: [{ notes: null }] }), false);
+  assert.equal(isAutomaticallyConcluded({ status: "APPROVED" }), false);
+  assert.equal(isAutomaticallyConcluded({ status: "PENDING", reviewAudits: automatic }), false);
+});
+
+test("manutenção não aceita mais devolução", async () => {
+  const originalFindRecord = prisma.maintenanceRecord.findUnique;
+  const originalFindConfiguration = prisma.maintenanceConfiguration.findUnique;
+  prisma.maintenanceRecord.findUnique = async () => ({
+    id: "maintenance-1",
+    status: "PENDING",
+    createdByUserId: "author",
+  });
+  prisma.maintenanceConfiguration.findUnique = async () => null;
+  try {
+    const error = await invokeForError(
+      routeHandler("/maintenance/:id/status", "patch"),
+      {
+        params: { id: "maintenance-1" },
+        body: { status: "RETURNED", reviewNotes: "Corrigir" },
+        auth: {
+          user: { id: "admin", accountType: "ADMIN", reportEmissionPermissions: ["MAINTENANCE"] },
+        },
+      },
+    );
+    assert.equal(error.statusCode, 409);
+    assert.match(error.message, /não passam mais por aprovação/);
+  } finally {
+    prisma.maintenanceRecord.findUnique = originalFindRecord;
+    prisma.maintenanceConfiguration.findUnique = originalFindConfiguration;
+  }
 });
 
 test("histórico consulta apenas manutenções aprovadas e produção não aciona documentos", async () => {

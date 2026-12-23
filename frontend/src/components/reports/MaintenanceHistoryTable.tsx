@@ -135,7 +135,7 @@ export function MaintenanceHistoryTable({
 
   if (!items.length) {
     return (
-      <EmptyState title={search || categoryId ? 'Nenhuma manutenção encontrada.' : 'Nenhuma manutenção aprovada disponível.'}
+      <EmptyState title={search || categoryId ? 'Nenhuma manutenção encontrada.' : 'Nenhuma manutenção concluída disponível.'}
         description={search || categoryId ? 'Altere a busca ou a categoria para consultar outros registros.' : undefined} />
     );
   }
@@ -144,7 +144,7 @@ export function MaintenanceHistoryTable({
     <>
       <Card className="operational-maintenance-history-table">
         <div className="operational-history-table-heading">
-          <div><strong>Manutenções aprovadas</strong><span>{pagination?.total || items.length} registros</span></div>
+          <div><strong>Manutenções concluídas</strong><span>{pagination?.total || items.length} registros</span></div>
           <span>Ordene pelos títulos das colunas</span>
         </div>
         <div className="operational-table-scroll">
@@ -201,7 +201,7 @@ export function MaintenanceHistoryTable({
                 <strong className="operational-history-mobile-tag">{record.equipment.code}</strong>
                 <div className="operational-history-mobile-name">{record.equipment.name}</div>
               </div>
-              <StatusPill status="APPROVED" label="Aprovado" tone="success" />
+              <StatusPill status="APPROVED" label="Concluído" tone="success" />
             </div>
             <dl className="operational-detail-list">
               <div><dt>Data</dt><dd>{dateLabel(record.maintenanceDate)}</dd></div>

@@ -69,7 +69,7 @@ export const API_DATA_DOMAINS = Object.freeze([
   }),
   domain({
     code: 'maintenance-production', label: 'Manutenção e produção',
-    models: [...modelEntries(['MaintenanceProfile', 'MaintenanceProfileItem', 'MaintenanceRecord', 'MaintenanceThirdPartyService', 'ChemicalCleaning'], 'PLANNED'), ...modelEntries(['MaintenanceAttachment', 'OperationalReviewAudit'], 'SENSITIVE'), ...modelEntries(['MaintenanceConfiguration'], 'RESERVED')],
+    models: [...modelEntries(['MaintenanceProfile', 'MaintenanceProfileItem', 'MaintenanceRecord', 'MaintenanceThirdPartyService', 'ChemicalCleaning'], 'PLANNED'), ...modelEntries(['MaintenanceAttachment', 'OperationalReviewAudit', 'MaintenanceEditRequest'], 'SENSITIVE'), ...modelEntries(['MaintenanceConfiguration'], 'RESERVED')],
     candidateScopes: ['manutencao.registros.read', 'manutencao.perfis.read', 'manutencao.terceiros.read', 'producao.limpezas.read', 'manutencao.anexos.metadata.read', 'manutencao.anexos.download', 'manutencao.auditoria.read'], endpointFamilies: ['/manutencao/registros', '/manutencao/perfis', '/producao/limpezas'],
     excludedFields: ['caminhos', 'arquivos sem endpoint autenticado', 'contatos de terceiro', 'payload de auditoria', 'configuração interna']
   }),

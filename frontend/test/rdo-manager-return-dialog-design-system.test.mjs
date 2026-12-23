@@ -300,6 +300,7 @@ test('gate B.5 mantém default legacy e habilita o DS apenas nas superfícies mi
   assert.deepEqual(
     optedInFiles.sort(),
     [
+      join(frontendRoot, 'src/components/reports/MaintenanceEditTrail.tsx'),
       join(frontendRoot, 'src/components/reports/PendingServiceManagerAction.tsx'),
       join(frontendRoot, 'src/components/reports/ReportDetailActions.tsx'),
       join(frontendRoot, 'src/pages/ReportDetailPage.tsx'),

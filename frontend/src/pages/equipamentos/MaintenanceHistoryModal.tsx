@@ -111,11 +111,13 @@ export function MaintenanceHistoryModal({
               ))}
             </ul>
           ) : null}
-          <div className="form-hint">Supervisor: {item.supervisorName}</div>
+          {item.supervisorName ? (
+            <div className="form-hint">Supervisor: {item.supervisorName}</div>
+          ) : null}
         </article>
       ))}
       {historyQuery.data && !historyQuery.data.items.length ? (
-        <EmptyState variant="default" title="Nenhuma manutenção aprovada" description="O histórico deste equipamento aparecerá aqui quando houver uma manutenção aprovada." />
+        <EmptyState variant="default" title="Nenhuma manutenção concluída" description="O histórico deste equipamento aparecerá aqui quando houver uma manutenção concluída." />
       ) : null}
     </Modal>
   );

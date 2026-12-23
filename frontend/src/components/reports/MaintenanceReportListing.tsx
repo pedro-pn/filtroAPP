@@ -13,7 +13,7 @@ type MaintenanceItem =
 
 const statusLabels: Record<OperationalStatus, string> = {
   PENDING: 'Pendente',
-  APPROVED: 'Aprovado',
+  APPROVED: 'Concluído',
   RETURNED: 'Devolvido'
 };
 
@@ -57,7 +57,9 @@ function itemTime(item: MaintenanceItem) {
 }
 
 function ItemStatus({ item }: { item: MaintenanceItem }) {
-  const status = item.kind === 'report' ? item.report.status : item.record.status;
+  const source = item.kind === 'report' ? item.report : item.record;
+  if (source.pendingEdit) return <StatusPill status="PENDING" label="Edição pendente" tone="warning" />;
+  const status = source.status;
   return <StatusPill
     status={status}
     label={statusLabels[status]}
@@ -111,7 +113,10 @@ export function MaintenanceReportListing({
     { key: 'owner', header: 'Responsável', render: item => itemOwner(item) },
     { key: 'date', sortValue: item => item.kind === "report" ? item.report.reportDate : item.record.maintenanceDate, header: 'Data', render: item => itemDate(item) },
     { key: 'activities', sortValue: item => item.kind === "report" ? item.report.maintenanceRecords.length : item.record.selectedServices.length, header: 'Atividades', render: item => itemActivities(item) },
-    { key: 'status', sortValue: item => statusLabels[item.kind === "report" ? item.report.status : item.record.status], header: 'Status', render: item => <ItemStatus item={item} /> }
+    { key: 'status', sortValue: item => {
+      const source = item.kind === 'report' ? item.report : item.record;
+      return source.pendingEdit ? 'Edição pendente' : statusLabels[source.status];
+    }, header: 'Status', render: item => <ItemStatus item={item} /> }
   ];
 
   return <DataTable

@@ -148,6 +148,11 @@ export interface MaintenanceRecord {
   profileId: string;
   maintenanceDate: string;
   status: OperationalStatus;
+  /** Concluída ao salvar: o autor ainda pode editar, e a edição passa por aprovação. */
+  automaticallyConcluded?: boolean;
+  /** Edição aprovada cujo PDF falhou: falta só gerar o documento. */
+  awaitingDocument?: boolean;
+  pendingEdit?: boolean;
   responsibleNameSnapshot: string;
   createdBy?: { id: string; name: string };
   profileNameSnapshot: string;
@@ -170,6 +175,11 @@ export interface OperationalReport {
   kind: OperationalKind;
   sequenceNumber: number;
   status: OperationalStatus;
+  /** Concluída ao salvar: o autor ainda pode editar, e a edição passa por aprovação. */
+  automaticallyConcluded?: boolean;
+  /** Edição aprovada cujo PDF falhou: falta só gerar o documento. */
+  awaitingDocument?: boolean;
+  pendingEdit?: boolean;
   reportDate: string;
   arrivalTime: string;
   departureTime: string;
@@ -393,14 +403,49 @@ export async function updateStandaloneMaintenance(
   return response.data;
 }
 
-export async function updateStandaloneMaintenanceStatus(
+export type MaintenanceEditTarget = 'report' | 'standalone';
+export type MaintenanceEditDecision = 'APPROVED' | 'REJECTED' | 'CANCELED';
+
+export interface MaintenanceEditRequest {
+  id: string;
+  status: 'PENDING' | MaintenanceEditDecision;
+  changes: Array<{ field: string; before: string; after: string }>;
+  requestedByUserId: string | null;
+  requestedByName: string;
+  decidedByName: string | null;
+  decisionNotes: string | null;
+  createdAt: string;
+  decidedAt: string | null;
+  photos: MaintenanceAttachment[];
+}
+
+const editTargetPath = (target: MaintenanceEditTarget, id: string) =>
+  target === 'standalone' ? `/maintenance/${id}` : `/${id}`;
+
+export async function listMaintenanceEdits(target: MaintenanceEditTarget, id: string) {
+  const response = await apiClient.get<MaintenanceEditRequest[]>(
+    operationalPath(`${editTargetPath(target, id)}/edit-requests`)
+  );
+  return response.data;
+}
+
+export async function decideMaintenanceEdit(
   id: string,
-  status: OperationalStatus,
-  reviewNotes?: string
+  status: MaintenanceEditDecision,
+  notes?: string
 ) {
-  const response = await apiClient.patch<MaintenanceRecord>(
-    operationalPath(`/maintenance/${id}/status`),
-    { status, reviewNotes }
+  const response = await apiClient.patch<MaintenanceRecord | OperationalReport>(
+    operationalPath(`/maintenance/edit-requests/${id}`),
+    { status, notes }
+  );
+  return response.data;
+}
+
+/** Gera o PDF de uma manutenção pendente e a conclui. */
+export async function concludeMaintenance(target: MaintenanceEditTarget, id: string) {
+  const response = await apiClient.patch<MaintenanceRecord | OperationalReport>(
+    operationalPath(`${editTargetPath(target, id)}/status`),
+    { status: 'APPROVED' }
   );
   return response.data;
 }
