@@ -11,6 +11,7 @@ import {
 import { useNavigate, useSearchParams } from 'react-router';
 
 import {
+  concludeMaintenance,
   createOperationalReport,
   createStandaloneMaintenance,
   getOperationalContext,
@@ -19,7 +20,6 @@ import {
   updateOperationalReport,
   updateOperationalReportStatus,
   updateStandaloneMaintenance,
-  updateStandaloneMaintenanceStatus,
   type MaintenanceEquipment,
   type MaintenanceAttachment,
   type MaintenancePhotoPayload,
@@ -47,6 +47,7 @@ import {
 } from '../../components/reports/ReportCoreFields';
 import { Alert, Button, Card, Field, Input, Select, Skeleton, Textarea } from '../../components/ui/ds';
 import { RemoveIconButton } from '../../components/ui/RemoveIconButton';
+import { MaintenanceEditTrail } from '../../components/reports/MaintenanceEditTrail';
 import { PhotoCaptureNovelty } from '../../components/reports/PhotoCaptureNovelty';
 import { PdfDropzone } from '../../components/ui/PdfDropzone';
 import { PhotoCaptureButton } from '../../components/ui/PhotoCaptureButton';
@@ -558,8 +559,9 @@ export function OperationalReportFormPage({
   >({});
   const editId = searchParams.get('editar');
   const loadedEditIdRef = useRef<string | null>(null);
+  // Só a produção passa por revisão; a manutenção é concluída ao salvar.
   const reviewMode = Boolean(
-    editId && searchParams.get('revisao') === '1'
+    editId && kind === 'PRODUCTION' && searchParams.get('revisao') === '1'
   );
   const currentStep = Math.min(
     standalone ? 1 : 2,
@@ -792,7 +794,7 @@ export function OperationalReportFormPage({
 
   const mutation = useMutation({
     mutationFn: persistReport,
-    onSuccess: () => {
+    onSuccess: (saved) => {
       if (user?.id) {
         try {
           window.localStorage.removeItem(
@@ -803,10 +805,24 @@ export function OperationalReportFormPage({
         }
       }
       void queryClient.invalidateQueries({ queryKey: ['operational-reports'] });
-      showToast(
-        editId ? 'Relatório atualizado.' : 'Relatório enviado para aprovação.',
-        'success'
-      );
+      if (kind === 'PRODUCTION') {
+        showToast(
+          editId ? 'Relatório atualizado.' : 'Relatório enviado para aprovação.',
+          'success'
+        );
+      } else if (saved.pendingEdit) {
+        showToast('Edição enviada para aprovação.', 'success');
+      } else if (saved.status === 'APPROVED') {
+        showToast(
+          editId ? 'Manutenção concluída.' : 'Manutenção registrada.',
+          'success'
+        );
+      } else {
+        showToast(
+          'Registro salvo, mas o PDF não foi gerado. Abra o registro e salve de novo para concluir.',
+          'error'
+        );
+      }
       navigate(operationalModuleReturnPath(mode));
     },
     onError: (error) => setSubmitError(errorText(error))
@@ -827,9 +843,7 @@ export function OperationalReportFormPage({
         if (!values) throw new Error('Dados do relatório não informados.');
         return persistReport(values);
       }
-      return standalone
-        ? updateStandaloneMaintenanceStatus(editId, action, reviewNotes)
-        : updateOperationalReportStatus(editId, action, reviewNotes);
+      return updateOperationalReportStatus(editId, action, reviewNotes);
     },
     onSuccess: (_result, variables) => {
       void queryClient.invalidateQueries({ queryKey: ['operational-reports'] });
@@ -846,6 +860,15 @@ export function OperationalReportFormPage({
         'success'
       );
       navigate(operationalModuleReturnPath(mode));
+    },
+    onError: (error) => setSubmitError(errorText(error))
+  });
+
+  const concludeMutation = useMutation({
+    mutationFn: () => concludeMaintenance(standalone ? 'standalone' : 'report', editId!),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['operational-reports'] });
+      showToast('PDF gerado e manutenção concluída.', 'success');
     },
     onError: (error) => setSubmitError(errorText(error))
   });
@@ -915,11 +938,11 @@ export function OperationalReportFormPage({
     : kind === 'MAINTENANCE'
       ? 'RDO de manutenção'
       : 'RDO de produção';
-  const canReview = standalone || kind === 'MAINTENANCE'
-    ? Boolean(contextQuery.data?.canReviewMaintenance)
-    : Boolean(contextQuery.data?.canReviewProduction);
+  const canReview =
+    kind === 'PRODUCTION' && Boolean(contextQuery.data?.canReviewProduction);
   const reportStatus = editQuery.data?.status;
-  const approvedReadOnly = reportStatus === 'APPROVED';
+  const approvedReadOnly = reportStatus === 'APPROVED'
+    && !editQuery.data?.automaticallyConcluded;
   const reportCreatorId = editQuery.data
     ? 'reportType' in editQuery.data
       ? editQuery.data.createdBy.id
@@ -931,14 +954,20 @@ export function OperationalReportFormPage({
         canAccessReportSelection(user.reportEmissionPermissions, mode) &&
         (user.accountType === 'ADMIN' || reportCreatorId === user.id))
   );
-  const formReadOnly = approvedReadOnly || (Boolean(editId) && !canEdit);
+  // Uma edição por vez: enquanto houver uma aguardando decisão, o formulário só consulta.
+  const pendingEdit = Boolean(editQuery.data?.pendingEdit);
+  const awaitingDocument = Boolean(editQuery.data?.awaitingDocument);
+  const editNeedsApproval = Boolean(editQuery.data?.automaticallyConcluded);
+  const canReviewMaintenance =
+    kind === 'MAINTENANCE' && Boolean(contextQuery.data?.canReviewMaintenance);
+  const formReadOnly = approvedReadOnly || pendingEdit || awaitingDocument
+    || (Boolean(editId) && !canEdit);
+  const canConclude = kind === 'MAINTENANCE' && reportStatus === 'PENDING'
+    && (canReviewMaintenance || reportCreatorId === user?.id);
+  const showAllSteps = reviewMode || (kind === 'MAINTENANCE' && formReadOnly);
   const hasUnsavedReviewChanges = canEdit && form.formState.isDirty;
   const canReviewCurrentStatus =
     reportStatus === 'PENDING' || reportStatus === 'RETURNED';
-  const maintenanceApprovalBlocked = Boolean(
-    kind === 'MAINTENANCE' &&
-      !contextQuery.data?.maintenanceSupervisor.valid
-  );
   const reviewPending = reviewMutation.isPending;
   const projectCode = kind === 'MAINTENANCE' ? '5002' : '5004';
   const maintenanceError =
@@ -983,11 +1012,11 @@ export function OperationalReportFormPage({
         <main className={`fv-ds operational-form-page operational-form-page-v2${kind === 'MAINTENANCE' ? ' operational-form-page-v2--maintenance' : ''}`}>
           <PageHeader
             title={formTitle}
-            description={reviewMode
-              ? `${projectCode} · ${approvedReadOnly ? 'Relatório aprovado' : 'Editor do relatório'}`
+            description={showAllSteps
+              ? `${projectCode} · ${approvedReadOnly ? (kind === 'MAINTENANCE' ? 'Manutenção concluída' : 'Relatório aprovado') : reviewMode ? 'Editor do relatório' : 'Consulta'}`
               : `${steps[currentStep]} · Etapa ${currentStep + 1} de ${steps.length}`}
           />
-          {!reviewMode ? (
+          {!showAllSteps ? (
             <ReportFormStepper
               steps={steps}
               currentStep={currentStep}
@@ -1018,15 +1047,35 @@ export function OperationalReportFormPage({
 
           {approvedReadOnly ? (
             <Alert tone="info">
-              Este relatório está aprovado e disponível somente para consulta.
+              {kind === 'MAINTENANCE'
+                ? 'Esta manutenção foi concluída e está disponível somente para consulta.'
+                : 'Este relatório está aprovado e disponível somente para consulta.'}
             </Alert>
+          ) : null}
+
+          {editNeedsApproval && !formReadOnly ? (
+            <Alert tone="info">
+              Esta manutenção já está concluída. A edição só passa a valer depois de aprovada
+              pelo supervisor da manutenção ou por um administrador.
+            </Alert>
+          ) : null}
+          {awaitingDocument ? (
+            <Alert tone="warning">O PDF desta manutenção ainda não foi gerado.</Alert>
+          ) : null}
+          {kind === 'MAINTENANCE' && editId && editQuery.data ? (
+            <MaintenanceEditTrail
+              target={standalone ? 'standalone' : 'report'}
+              recordId={editId}
+              canReview={canReviewMaintenance}
+              userId={user?.id}
+            />
           ) : null}
 
           <fieldset
             className="operational-review-fieldset"
             disabled={formReadOnly}
           >
-          {reviewMode || currentStep === 0 ? (
+          {showAllSteps || currentStep === 0 ? (
             <>
               <Card className="operational-form-card" title="Identificação">
                 <div className="admin-form-grid">
@@ -1148,15 +1197,14 @@ export function OperationalReportFormPage({
             </>
           ) : null}
 
-          {reviewMode || currentStep === 1 ? (
+          {showAllSteps || currentStep === 1 ? (
             <Card className="operational-form-card">
               {kind === 'MAINTENANCE' ? (
                 <>
                   {!contextQuery.data?.maintenanceSupervisor.valid ? (
                     <Alert tone="warning">
-                      O preenchimento está liberado, mas a aprovação ficará
-                      bloqueada:{' '}
-                      {contextQuery.data?.maintenanceSupervisor.reason}
+                      O PDF da manutenção sairá sem o nome e a assinatura do
+                      supervisor. {contextQuery.data?.maintenanceSupervisor.reason}
                     </Alert>
                   ) : null}
                   <div className="operational-card-head operational-section-head">
@@ -1295,7 +1343,7 @@ export function OperationalReportFormPage({
             </Card>
           ) : null}
 
-          {!standalone && (reviewMode || currentStep === 2) ? (
+          {!standalone && (showAllSteps || currentStep === 2) ? (
             <>
               <ReportOvertimeCard
                 summary={overtimeSummary}
@@ -1359,7 +1407,20 @@ export function OperationalReportFormPage({
                 >
                   Voltar
                 </Button>
-                {canEdit && canReviewCurrentStatus ? (
+                {canConclude ? (
+                  <Button
+                    variant="primary"
+                    type="button"
+                    disabled={concludeMutation.isPending}
+                    onClick={() => {
+                      setSubmitError('');
+                      concludeMutation.mutate();
+                    }}
+                  >
+                    {concludeMutation.isPending ? 'Gerando…' : 'Gerar PDF'}
+                  </Button>
+                ) : null}
+                {canEdit && kind === 'PRODUCTION' && canReviewCurrentStatus ? (
                   <Button
                     variant="primary"
                     type="button"
@@ -1375,16 +1436,11 @@ export function OperationalReportFormPage({
                       variant="primary"
                       type="button"
                       disabled={
-                        reviewPending ||
-                        maintenanceApprovalBlocked ||
-                        hasUnsavedReviewChanges
+                        reviewPending || hasUnsavedReviewChanges
                       }
                       title={
-                        maintenanceApprovalBlocked
-                          ? contextQuery.data?.maintenanceSupervisor.reason ||
-                            'Configure o supervisor.'
-                          : hasUnsavedReviewChanges
-                            ? 'Salve as alterações antes de aprovar.'
+                        hasUnsavedReviewChanges
+                          ? 'Salve as alterações antes de aprovar.'
                           : undefined
                       }
                       onClick={() => requestReview('APPROVED')}
@@ -1431,7 +1487,13 @@ export function OperationalReportFormPage({
               onSubmit={requestSubmit}
               submitting={mutation.isPending}
               submitLabel={
-                editId ? 'Salvar correções' : 'Enviar para aprovação'
+                editNeedsApproval
+                  ? 'Enviar edição para aprovação'
+                  : editId
+                  ? 'Salvar correções'
+                  : kind === 'MAINTENANCE'
+                    ? 'Registrar manutenção'
+                    : 'Enviar para aprovação'
               }
               submittingLabel="Salvando…"
             />

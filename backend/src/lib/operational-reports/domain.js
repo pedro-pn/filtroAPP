@@ -177,10 +177,21 @@ export const operationalStatusInputSchema = z.object({
   reviewNotes: z.string().trim().max(4000).optional().nullable(),
 });
 
+export const maintenanceEditDecisionSchema = z
+  .object({
+    status: z.enum(["APPROVED", "REJECTED", "CANCELED"]),
+    notes: z.string().trim().max(4000).optional().nullable(),
+  })
+  .refine((data) => data.status !== "REJECTED" || data.notes, {
+    path: ["notes"],
+    message: "Informe o motivo da recusa.",
+  });
+
 export const operationalListQuerySchema = z.object({
   kind: z.enum(["MAINTENANCE", "PRODUCTION"]).optional(),
   status: z.enum(["PENDING", "APPROVED", "RETURNED"]).optional(),
   mine: z.enum(["true", "false"]).optional(),
+  pendingEdit: z.enum(["true", "false"]).optional(),
   from: dateSchema.optional(),
   to: dateSchema.optional(),
   page: z.coerce.number().int().positive().default(1),
@@ -483,6 +494,7 @@ export const maintenanceRecordInclude = {
   thirdPartyServices: { orderBy: { order: "asc" } },
   attachments: { orderBy: { createdAt: "asc" } },
   reviewAudits: { orderBy: { createdAt: "asc" } },
+  editRequests: { where: { status: "PENDING" }, select: { id: true } },
 };
 
 export const operationalReportInclude = {
@@ -496,4 +508,8 @@ export const operationalReportInclude = {
   },
   chemicalCleanings: { orderBy: { order: "asc" } },
   operationalReviewAudits: { orderBy: { createdAt: "asc" } },
+  maintenanceEditRequests: {
+    where: { status: "PENDING" },
+    select: { id: true },
+  },
 };

@@ -470,9 +470,9 @@ export function MaintenanceConfigPanel({
       <section className="page-card">
         <div className="section-title">Supervisor global da manutenção</div>
         <p className="placeholder-copy">
-          O nome e a assinatura deste supervisor serão usados em todos os
-          documentos aprovados, inclusive quando um administrador fizer a
-          aprovação.
+          O nome e a assinatura deste supervisor saem no PDF de todas as
+          manutenções, gerado quando o registro é salvo. Sem um supervisor
+          válido, o PDF sai sem nome e sem assinatura.
         </p>
         <div
           className={`field-group ${supervisorId && !config.supervisor.valid ? 'field-invalid' : ''}`}

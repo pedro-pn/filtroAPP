@@ -59,6 +59,13 @@ enum ChemicalCleaningMaterial {
   OTHER
 }
 
+enum MaintenanceEditStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELED
+}
+
 enum ReportStatus {
   PENDING
   APPROVED
@@ -2512,6 +2519,7 @@ model Report {
   maintenanceRecords         MaintenanceRecord[]
   chemicalCleanings          ChemicalCleaning[]
   operationalReviewAudits    OperationalReviewAudit[]
+  maintenanceEditRequests    MaintenanceEditRequest[]
   measurementLinks           ReportMeasurementLink[]
   contributionAssignments    Json                              @default("{}")
 
@@ -2849,6 +2857,7 @@ model MaintenanceRecord {
   thirdPartyServices          MaintenanceThirdPartyService[]
   attachments                 MaintenanceAttachment[]
   reviewAudits                OperationalReviewAudit[]
+  editRequests                MaintenanceEditRequest[]
 
   @@index([reportId])
   @@index([equipmentId, status, maintenanceDate])
@@ -2900,6 +2909,33 @@ model ChemicalCleaning {
   @@unique([reportId, order])
   @@index([reportId])
   @@index([material])
+}
+
+// Edição de manutenção já concluída, aguardando decisão ou já decidida (trilha de auditoria).
+// Índices únicos parciais na migration: no máximo uma PENDING por registro.
+model MaintenanceEditRequest {
+  id                      String                @id @default(cuid())
+  reportId                String?
+  maintenanceId           String?
+  status                  MaintenanceEditStatus @default(PENDING)
+  payload                 Json                  @default("{}") // conteúdo proposto; esvaziado na decisão
+  changes                 Json // [{ field, before, after }]
+  requestedByUserId       String?
+  requestedByNameSnapshot String
+  decidedByUserId         String?
+  decidedByNameSnapshot   String?
+  decisionNotes           String?
+  decidedAt               DateTime?
+  createdAt               DateTime              @default(now())
+  report                  Report?               @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  maintenance             MaintenanceRecord?    @relation(fields: [maintenanceId], references: [id], onDelete: Cascade)
+  requestedBy             User?                 @relation("MaintenanceEditRequester", fields: [requestedByUserId], references: [id], onDelete: SetNull)
+  decidedBy               User?                 @relation("MaintenanceEditDecider", fields: [decidedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([reportId, createdAt])
+  @@index([maintenanceId, createdAt])
+  @@index([requestedByUserId])
+  @@index([decidedByUserId])
 }
 
 model OperationalReviewAudit {
@@ -3395,6 +3431,8 @@ model User {
   maintenanceRecordsReviewed           MaintenanceRecord[]                 @relation("MaintenanceReviewer")
   maintenanceConfigurationUpdates      MaintenanceConfiguration[]          @relation("MaintenanceConfigurationUpdater")
   operationalReviewAudits              OperationalReviewAudit[]            @relation("OperationalReviewAuditActor")
+  maintenanceEditsRequested            MaintenanceEditRequest[]            @relation("MaintenanceEditRequester")
+  maintenanceEditsDecided              MaintenanceEditRequest[]            @relation("MaintenanceEditDecider")
   reportServiceClosures               ReportServiceClosure[]              @relation("ReportServiceClosureActor")
   particleCountReadings               ParticleCountReading[]              @relation("ParticleCountReadingActor")
   apiCredentialsCreated                ApiCredential[]                     @relation("ApiCredentialCreatedBy")

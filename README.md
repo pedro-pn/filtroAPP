@@ -54,7 +54,7 @@ Cada módulo tem sua própria área na aplicação, papéis de acesso e prefixo 
 | Módulo | Tela | Prefixo API | Descrição |
 |---|---|---|---|
 | **Relatórios e Projetos (RDO)** | `/rdo/...` (início conforme o perfil) | `/api/rdo` (também na raiz `/api`) | Relatórios técnicos, aprovações, portal do cliente, projetos, pesquisas, Data Book e estatísticas |
-| **Manutenção e Produção** | `/manutencao-producao` | `/api/rdo/operational-reports` (também `/api/operational-reports`) | RDOs de manutenção e produção, manutenções avulsas, aprovação, programação e histórico de manutenção |
+| **Manutenção e Produção** | `/manutencao-producao` | `/api/rdo/operational-reports` (também `/api/operational-reports`) | RDOs de manutenção e produção, manutenções avulsas, aprovação da produção, programação e histórico de manutenção |
 | **Acompanhamento de Projetos** | `/acompanhamento` | `/api/acompanhamento` | Previsto x realizado, avanço, metas semanais, custos (mão de obra, EPI, estoque, Omie), impostos, ponto e cronograma |
 | **Qualidade** | `/qualidade` | `/api/qualidade` | Desvios, lições aprendidas, incidentes, reclamações de cliente e melhorias, com naturezas e evidências |
 | **Efetivo Operacional** | `/efetivo` | `/api/efetivo` e `/api/workforce` | Gestão de projetos por etapas, missões, ciclos e alocações, disponibilidade, ausências, habilidades, conferência de alocação, produtividade e simulação de custo de viagem |
@@ -341,12 +341,15 @@ Contas ADMIN têm acesso completo, inclusive à Conferência e ao Simulador de t
 - **Manutenção**: descrição das atividades do dia e, por equipamento, serviços do perfil de manutenção, observações, serviços de terceiros e até 10 fotos
 - **Produção**: ao menos uma limpeza química, com descrição, material (aço carbono, inox, CuNiFe ou outros) e quantidade em kg
 - **Manutenção avulsa**: registro de manutenção de um equipamento sem RDO
-- Revisão `PENDING` → `APPROVED` ou `RETURNED`; o devolvido é corrigido e reenviado pelo autor; aprovado não é mais editado; cada mudança fica no histórico de revisão
-- Manutenção é aprovada pelo supervisor global (Equipamentos › Manutenção, com conta interna e assinatura) ou por administrador; produção, pelo Gestor do RDO
-- Na aprovação, cada manutenção gera um PDF com a assinatura do supervisor, guardado no equipamento
+- **Manutenção não passa por aprovação**: ao salvar, o RDO de manutenção ou a manutenção avulsa é concluído (`APPROVED`, exibido como *Concluído*) e entra no histórico, na programação e nos indicadores; o autor ou um administrador ainda pode editar, mas **a edição passa por aprovação**. Se o PDF falhar, o registro fica `PENDING` até ser salvo de novo
+- **Edição de manutenção concluída**: vira um pedido com o antes e o depois de cada campo. A versão publicada e o PDF continuam valendo até o supervisor da manutenção ou um administrador aprovar (o PDF é refeito) ou recusar com motivo; o autor pode cancelar. Uma edição pendente por registro; os dois lados são avisados na central de notificações. O **Histórico de edições** no próprio registro guarda quem editou, o que mudou, quem decidiu e quando (`MaintenanceEditRequest`)
+- Registros aprovados por uma pessoa no fluxo antigo continuam só para consulta; os que ficaram pendentes são concluídos com `node scripts/conclude-pending-maintenance.js` (`--apply` para gravar)
+- **Produção** segue com revisão `PENDING` → `APPROVED` ou `RETURNED`; o devolvido é corrigido e reenviado pelo autor; aprovado não é mais editado; cada mudança fica no histórico de revisão
+- Produção é aprovada pelo Gestor do RDO
+- Cada manutenção gera um PDF guardado no equipamento, com o nome e a assinatura do supervisor global (Equipamentos › Manutenção, com conta interna e assinatura); sem supervisor válido, sai sem assinatura
 - Abas **Programação** (próxima manutenção pelo prazo da categoria: vencida, vence hoje, em dia, sem histórico, não configurado) e **Histórico de manutenção** (busca, filtro por categoria e ordenação)
 - Somente contas internas; só o autor ou um administrador edita o relatório
-- Papéis de Equipamentos consultam as manutenções aprovadas no histórico do equipamento
+- Papéis de Equipamentos consultam as manutenções concluídas no histórico do equipamento
 - Histórico do controle legado importável por script ([guia](docs/importacao-historico-manutencao-legado.md))
 
 ### Qualidade
@@ -419,7 +422,7 @@ Cenários de planejamento e contratações previstas existem só na API interna 
 - **Manual de Operação**: passos com até 10 fotos, modelo na categoria e passos próprios por equipamento, em PDF
 - **Checklist de funcionamento** (modelo da categoria ou do equipamento) para impressão em PDF ou XLSX
 - **QR Code**: página pública `/q/:token` com manual, datasheet, certificado, checklist, última manutenção e arquivos; por documento, acesso público, com login de colaborador ou oculto
-- **Manutenção** (Gestor): supervisor global, perfis de serviços, perfil e prazo por categoria, perfil próprio por equipamento; histórico de manutenções aprovadas
+- **Manutenção** (Gestor): supervisor global, perfis de serviços, perfil e prazo por categoria, perfil próprio por equipamento; histórico de manutenções concluídas
 - **Configurações** (Gestor): categorias, padrões de dados técnicos e vínculo das categorias com os campos de equipamento do RDO
 - **Notificações** (Gestor): vencimento da calibração (padrão 30, 15 e 7 dias, no dia e a cada 5 dias depois de vencer, entre 9h e 10h de Brasília), calibração renovada e equipamento cadastrado (desligado por padrão); contas internas ou e-mails avulsos, com escolha por aviso
 - Unidades, manômetros e contadores de partículas do RDO são cadastrados aqui; `/api/units`, `/api/manometers` e `/api/particle-counters` só leem (escrita responde 409)

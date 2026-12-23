@@ -220,6 +220,8 @@ INSERT INTO _anon_plan (tbl, col, strategy, expr) VALUES
   ('SatisfactionSurvey', 'emailTo', 'set', '''pesquisa-'' || "id" || ''@staging.invalid'''),
   ('SatisfactionSurvey', 'followUpNotes', 'null', NULL),
   ('SatisfactionSurvey', 'responses', 'set', 'pg_temp.anon_scrub_json({col})'),
+  -- Edições de manutenção: o conteúdo proposto e o antes/depois citam a equipe pelo nome.
+  ('MaintenanceEditRequest', '*', 'delete', NULL),
   ('SatisfactionSurvey', 'submittedIp', 'null', NULL),
   ('SatisfactionSurvey', 'submittedUserAgent', 'null', NULL),
 

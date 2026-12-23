@@ -6,6 +6,8 @@
 
 **Status**: Ready for planning
 
+> **Atualização 23/12/2026**: a manutenção (RDO 5002 e avulsa) deixou de passar por aprovação ou devolução. O registro é concluído ao salvar, com o PDF gerado na hora; sem supervisor válido, o PDF sai sem assinatura. Isso substitui os trechos abaixo sobre aprovação de manutenção (FR-021 a FR-024, FR-026 e FR-044). A edição de um registro já concluído, essa sim, passa por aprovação do supervisor ou de um administrador, com trilha de antes e depois. A produção 5004 não mudou.
+
 **Input**: Criar relatórios internos de manutenção 5002 e produção 5004 em um módulo próprio “Manutenção e produção”, com permissões independentes, aprovação, manutenção avulsa, históricos operacionais, histórico consolidado das manutenções dos equipamentos, documento individual de manutenção e estatísticas na Sede.
 
 ## User Scenarios & Testing *(mandatory)*

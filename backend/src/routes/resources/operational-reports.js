@@ -6,20 +6,30 @@ import asyncHandler from "../../lib/async-handler.js";
 import { loadCorporateCalendar } from "../../lib/calendar/corporate-calendar.js";
 import {
   cleanupMaintenanceStoragePaths,
-  createMaintenanceDocument,
   createMaintenancePhoto,
   maintenanceAttachmentDisposition,
   readMaintenanceAttachment,
   removeAllMaintenanceAttachments,
   removeMaintenancePhotos,
-  resolveMaintenancePhotoAssets,
-  resolveSignatureAsset,
   serializeMaintenanceAttachment,
 } from "../../lib/operational-reports/maintenance-attachments.js";
 import {
-  generateMaintenancePdf,
-  maintenanceDocumentFileName,
-} from "../../lib/operational-reports/maintenance-docx.js";
+  dateKey,
+  isAutomaticallyConcluded,
+  isAwaitingDocument,
+  maintenanceSupervisorState,
+  tryConcludeMaintenance,
+} from "../../lib/operational-reports/maintenance-conclusion.js";
+import {
+  approveEditRequest,
+  createEditRequest,
+  describeReportEdit,
+  describeStandaloneEdit,
+  discardEditRequest,
+  findPendingPhoto,
+  previewEdit,
+  publicEditRequest,
+} from "../../lib/operational-reports/maintenance-edits.js";
 import { logOperationalReportEvent } from "../../lib/operational-reports/events.js";
 import { hasModuleRole } from "../../lib/module-roles.js";
 import {
@@ -29,6 +39,7 @@ import {
   buildMaintenanceScheduleItem,
   canReviewMaintenance,
   canReviewProduction,
+  maintenanceEditDecisionSchema,
   maintenanceInputSchema,
   maintenanceHistoryQuerySchema,
   maintenanceScheduleQuerySchema,
@@ -82,17 +93,6 @@ function dateValue(value) {
   return new Date(`${String(value).slice(0, 10)}T00:00:00.000Z`);
 }
 
-function dateKey(value) {
-  if (!value) return "";
-  if (value instanceof Date) return value.toISOString().slice(0, 10);
-  return String(value).slice(0, 10);
-}
-
-function brDate(value) {
-  const [year, month, day] = dateKey(value).split("-");
-  return year && month && day ? `${day}/${month}/${year}` : "";
-}
-
 function saoPauloDateKey(now = new Date()) {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: "America/Sao_Paulo",
@@ -130,35 +130,6 @@ async function reserveSequence(tx, projectId, reportType) {
     select: { nextNumber: true },
   });
   return Math.max(1, row.nextNumber || 1);
-}
-
-async function maintenanceSupervisorState(database = prisma) {
-  const config = await database.maintenanceConfiguration.findUnique({
-    where: { id: "global" },
-    include: {
-      supervisor: {
-        include: { user: true },
-      },
-    },
-  });
-  const collaborator = config?.supervisor || null;
-  const user = collaborator?.user || null;
-  const valid = Boolean(
-    collaborator?.isActive &&
-    collaborator?.signatureImage &&
-    user?.isActive &&
-    user?.accountType === "INTERNAL",
-  );
-  return {
-    id: collaborator?.id || null,
-    name: collaborator?.name || null,
-    userId: user?.id || null,
-    signatureImage: valid ? collaborator.signatureImage : null,
-    valid,
-    reason: valid
-      ? null
-      : "Configure um supervisor ativo, com conta interna ativa e assinatura cadastrada.",
-  };
 }
 
 async function loadEquipmentForMaintenance(database, equipmentId) {
@@ -245,11 +216,15 @@ function publicMaintenance(record) {
   const {
     supervisorSignatureSnapshot: _supervisorSignatureSnapshot,
     attachments = [],
+    editRequests = [],
     ...rest
   } = record;
   return {
     ...rest,
     maintenanceDate: dateKey(record.maintenanceDate),
+    automaticallyConcluded: isAutomaticallyConcluded(record),
+    awaitingDocument: isAwaitingDocument(record),
+    pendingEdit: editRequests.length > 0,
     selectedServices: Array.isArray(record.selectedServices)
       ? record.selectedServices
       : [],
@@ -271,10 +246,14 @@ function publicMaintenance(record) {
 
 function publicOperationalReport(report) {
   if (!report) return report;
+  const { maintenanceEditRequests = [], ...rest } = report;
   return {
-    ...report,
+    ...rest,
     kind: kindForReportType(report.reportType),
     reportDate: dateKey(report.reportDate),
+    automaticallyConcluded: isAutomaticallyConcluded(report),
+    awaitingDocument: isAwaitingDocument(report),
+    pendingEdit: maintenanceEditRequests.length > 0,
     maintenanceRecords: (report.maintenanceRecords || []).map(
       publicMaintenance,
     ),
@@ -356,6 +335,229 @@ async function freshMaintenance(id) {
     where: { id },
     include: maintenanceRecordInclude,
   });
+}
+
+async function concludeReport(id, actor) {
+  const report = await freshReport(id);
+  return tryConcludeMaintenance({
+    records: report.maintenanceRecords,
+    reportId: report.id,
+    actor,
+  });
+}
+
+async function concludeStandaloneMaintenance(id, actor) {
+  return tryConcludeMaintenance({
+    records: [await freshMaintenance(id)],
+    actor,
+  });
+}
+
+// O PDF antigo deixa de valer assim que o registro é corrigido.
+async function detachMaintenanceDocuments(tx, records) {
+  const documents = records
+    .flatMap((record) => record.attachments || [])
+    .filter((item) => item.kind === "DOCUMENT");
+  if (documents.length)
+    await tx.maintenanceAttachment.deleteMany({
+      where: { id: { in: documents.map((item) => item.id) } },
+    });
+  return documents.map((item) => item.storagePath);
+}
+
+const REOPENED_MAINTENANCE = {
+  status: "PENDING",
+  reviewNotes: null,
+  reviewedByUserId: null,
+  approvedAt: null,
+  returnedAt: null,
+};
+
+const maintenanceLabel = (record) =>
+  `Manutenção avulsa ${record.equipment.code} · ${dateKey(record.maintenanceDate).split("-").reverse().join("/")}`;
+
+const reportLabel = (report) =>
+  `RDO de manutenção nº ${report.sequenceNumber} · ${dateKey(report.reportDate).split("-").reverse().join("/")}`;
+
+function assertMaintenanceEditable(record) {
+  if (isAwaitingDocument(record))
+    throw fail(409, "Gere o PDF desta manutenção antes de editar de novo.");
+  if (!isAutomaticallyConcluded(record)) assertEditableStatus(record.status);
+}
+
+async function applyStandaloneEdit(tx, existing, data) {
+  const removedPaths = await detachMaintenanceDocuments(tx, [existing]);
+  const equipment = await loadEquipmentForMaintenance(tx, data.equipmentId);
+  const selectedServices =
+    existing.equipmentId === data.equipmentId
+      ? mergeSelectedServiceSnapshots(
+          equipment,
+          data.selectedServiceIds,
+          existing.selectedServices,
+        )
+      : resolveSelectedServiceSnapshots(equipment, data.selectedServiceIds);
+  await tx.maintenanceThirdPartyService.deleteMany({
+    where: { maintenanceId: existing.id },
+  });
+  const updated = await tx.maintenanceRecord.update({
+    where: { id: existing.id },
+    data: {
+      equipmentId: equipment.id,
+      profileId: equipment.maintenanceProfile.id,
+      maintenanceDate: dateValue(data.maintenanceDate),
+      profileNameSnapshot: equipment.maintenanceProfile.name,
+      selectedServices,
+      observations: data.observations || null,
+      ...REOPENED_MAINTENANCE,
+      thirdPartyServices: {
+        create: data.thirdPartyServices.map((item, index) => ({
+          serviceDate: dateValue(item.serviceDate),
+          location: item.location,
+          description: item.description,
+          order: index + 1,
+        })),
+      },
+    },
+    include: maintenanceRecordInclude,
+  });
+  return { updated, recordIds: [updated.id], removedPaths };
+}
+
+async function applyReportEdit(tx, existing, data, author) {
+  const allCollaboratorIds = uniqueIds([
+    ...data.collaboratorIds,
+    ...(data.nightShift.enabled ? data.nightShift.collaboratorIds : []),
+  ]);
+  const removedAttachmentPaths = [];
+  const recordIds = [];
+  const project = await tx.project.findUnique({
+    where: { id: existing.projectId },
+  });
+  const calendar = await loadCorporateCalendar(
+    tx,
+    data.reportDate,
+    data.reportDate,
+  );
+  const specialConditions = {
+    ...buildOperationalSpecialConditions(data),
+    daytimeCollaboratorIds: uniqueIds(data.collaboratorIds),
+  };
+  const overtime = calculateReportOvertime(
+    project,
+    { ...data, specialConditions },
+    calendar,
+  );
+  validateOvertimeReason(overtime, data.overtimeReason);
+  const collaborators = await reportCollaboratorCreateManyData(
+    tx,
+    allCollaboratorIds,
+  );
+  await tx.reportCollaborator.deleteMany({
+    where: { reportId: existing.id },
+  });
+  await tx.chemicalCleaning.deleteMany({
+    where: { reportId: existing.id },
+  });
+  const requestedIds = new Set(
+    data.maintenanceRecords.map((item) => item.id).filter(Boolean),
+  );
+  removedAttachmentPaths.push(
+    ...(await detachMaintenanceDocuments(
+      tx,
+      existing.maintenanceRecords.filter((item) =>
+        requestedIds.has(item.id),
+      ),
+    )),
+  );
+  for (const oldRecord of existing.maintenanceRecords) {
+    if (requestedIds.has(oldRecord.id)) continue;
+    removedAttachmentPaths.push(
+      ...oldRecord.attachments.map((item) => item.storagePath),
+    );
+    // eslint-disable-next-line no-await-in-loop
+    await tx.maintenanceRecord.delete({ where: { id: oldRecord.id } });
+  }
+  for (const input of data.maintenanceRecords) {
+    // eslint-disable-next-line no-await-in-loop
+    const row = await maintenanceCreateData(
+      tx,
+      input,
+      data.reportDate,
+      author,
+      existing.id,
+      input.id &&
+        existing.maintenanceRecords.find((item) => item.id === input.id)
+          ?.equipmentId === input.equipmentId
+        ? existing.maintenanceRecords.find((item) => item.id === input.id)
+            ?.selectedServices
+        : null,
+    );
+    const { thirdPartyServices, ...fields } = row;
+    if (input.id) {
+      if (!existing.maintenanceRecords.some((item) => item.id === input.id))
+        throw fail(400, "Manutenção não pertence a este RDO.");
+      delete fields.id;
+      delete fields.createdByUserId;
+      delete fields.responsibleNameSnapshot;
+      // eslint-disable-next-line no-await-in-loop
+      await tx.maintenanceThirdPartyService.deleteMany({
+        where: { maintenanceId: input.id },
+      });
+      // eslint-disable-next-line no-await-in-loop
+      await tx.maintenanceRecord.update({
+        where: { id: input.id },
+        data: {
+          ...fields,
+          reportId: existing.id,
+          ...REOPENED_MAINTENANCE,
+          thirdPartyServices,
+        },
+      });
+    } else {
+      // eslint-disable-next-line no-await-in-loop
+      await tx.maintenanceRecord.create({
+        data: { ...row, reportId: existing.id },
+      });
+    }
+    recordIds.push(row.id);
+  }
+  const updated = await tx.report.update({
+    where: { id: existing.id },
+    data: {
+      reportDate: dateValue(data.reportDate),
+      arrivalTime: data.arrivalTime,
+      departureTime: data.departureTime,
+      lunchBreak: data.lunchBreak,
+      daytimeCount: uniqueIds(data.collaboratorIds).length,
+      daytimeWorkedMinutes: overtime.daytimeWorkedMinutes,
+      nighttimeWorkedMinutes: overtime.nighttimeWorkedMinutes,
+      daytimeOvertimeMinutes: overtime.daytimeOvertimeMinutes,
+      nighttimeOvertimeMinutes: overtime.nighttimeOvertimeMinutes,
+      totalOvertimeMinutes: overtime.totalOvertimeMinutes,
+      overtimeReason: data.overtimeReason || null,
+      dailyDescription: data.dailyDescription,
+      ...(data.kind === "MAINTENANCE"
+        ? REOPENED_MAINTENANCE
+        : { status: "PENDING", reviewNotes: null }),
+      specialConditions: {
+        ...specialConditions,
+        overtimeSummary: overtime,
+      },
+      collaborators: { create: collaborators },
+      chemicalCleanings: {
+        create: data.chemicalCleanings.map((item, index) => ({
+          description: item.description,
+          material: item.material,
+          otherMaterial:
+            item.material === "OTHER" ? item.otherMaterial : null,
+          quantityKg: item.quantityKg,
+          order: index + 1,
+        })),
+      },
+    },
+    include: operationalReportInclude,
+  });
+  return { updated, recordIds, removedPaths: removedAttachmentPaths };
 }
 
 defineRoute(router, rdoRoute('GET /context', { summary: 'Contexto dos relatórios operacionais (permissões e catálogos)', tag: 'rdo-operacional', responses: { 200: jsonObjectSchema } }), asyncHandler(async (req, res) => {
@@ -504,6 +706,9 @@ defineRoute(router, rdoRoute('GET /', { summary: 'Listar relatórios operacionai
         : { in: allowedTypes },
       deletedAt: null,
       ...(query.status ? { status: query.status } : {}),
+      ...(query.pendingEdit === "true"
+        ? { maintenanceEditRequests: { some: { status: "PENDING" } } }
+        : {}),
       ...(query.mine === "true" ? { createdByUserId: req.auth.user.id } : {}),
       ...(query.from || query.to
         ? {
@@ -656,6 +861,8 @@ defineRoute(router, rdoRoute('POST /', { summary: 'Criar relatório operacional'
       await prisma.report.delete({ where: { id: created.id } }).catch(() => {});
       throw error;
     }
+    if (data.kind === "MAINTENANCE")
+      await concludeReport(created.id, req.auth.user);
     clearProjectDerivedCaches();
     res
       .status(201)
@@ -673,6 +880,9 @@ defineRoute(router, rdoRoute('GET /maintenance', { summary: 'Listar manutençõe
       reportId: null,
       ...(query.mine === "true" ? { createdByUserId: req.auth.user.id } : {}),
       ...(query.status ? { status: query.status } : {}),
+      ...(query.pendingEdit === "true"
+        ? { editRequests: { some: { status: "PENDING" } } }
+        : {}),
       ...(query.equipmentId ? { equipmentId: query.equipmentId } : {}),
       ...(query.from || query.to
         ? {
@@ -729,6 +939,7 @@ defineRoute(router, rdoRoute('POST /maintenance', { summary: 'Registrar manuten�
         .catch(() => {});
       throw error;
     }
+    await concludeStandaloneMaintenance(row.id, req.auth.user);
     res.status(201).json(publicMaintenance(await freshMaintenance(row.id)));
   }),
 );
@@ -1005,7 +1216,7 @@ defineRoute(router, rdoRoute('GET /maintenance/:id', { summary: 'Detalhe da manu
   }),
 );
 
-defineRoute(router, rdoRoute('PUT /maintenance/:id', { summary: 'Editar manutenção avulsa', tag: 'rdo-operacional', responses: { 200: operationalReportSchema }, errors: [400, 401, 403, 404, 409], body: maintenanceInputSchema }), asyncHandler(async (req, res) => {
+defineRoute(router, rdoRoute('PUT /maintenance/:id', { summary: 'Editar manutenção avulsa', tag: 'rdo-operacional', responses: { 200: operationalReportSchema, 202: operationalReportSchema }, errors: [400, 401, 403, 404, 409], body: maintenanceInputSchema }), asyncHandler(async (req, res) => {
     const data = maintenanceInputSchema.parse(req.body);
     const existing = await freshMaintenance(req.params.id);
     if (!existing || existing.reportId)
@@ -1017,226 +1228,160 @@ defineRoute(router, rdoRoute('PUT /maintenance/:id', { summary: 'Editar manuten�
       "MAINTENANCE",
       existing.createdByUserId,
     );
-    assertEditableStatus(existing.status);
+    assertMaintenanceEditable(existing);
     const retainedPhotoCount = existing.attachments.filter(
       (item) => item.kind === "PHOTO" && !data.removePhotoIds.includes(item.id),
     ).length;
     if (retainedPhotoCount + data.photos.length > 10)
       throw fail(400, "Cada manutenção aceita no máximo 10 fotos.");
-    const updated = await prisma.$transaction(async (tx) => {
-      const equipment = await loadEquipmentForMaintenance(tx, data.equipmentId);
-      const selectedServices =
-        existing.equipmentId === data.equipmentId
-          ? mergeSelectedServiceSnapshots(
-              equipment,
-              data.selectedServiceIds,
-              existing.selectedServices,
-            )
-          : resolveSelectedServiceSnapshots(equipment, data.selectedServiceIds);
-      await tx.maintenanceThirdPartyService.deleteMany({
-        where: { maintenanceId: existing.id },
+    if (isAutomaticallyConcluded(existing)) {
+      const { updated } = await previewEdit((tx) =>
+        applyStandaloneEdit(tx, existing, data),
+      );
+      await createEditRequest({
+        target: { maintenanceId: existing.id },
+        data,
+        changes: describeStandaloneEdit(existing, updated, data),
+        equipmentCodes: [updated.equipment.code],
+        label: maintenanceLabel(existing),
+        actor: req.auth.user,
       });
-      return tx.maintenanceRecord.update({
-        where: { id: existing.id },
-        data: {
-          equipmentId: equipment.id,
-          profileId: equipment.maintenanceProfile.id,
-          maintenanceDate: dateValue(data.maintenanceDate),
-          profileNameSnapshot: equipment.maintenanceProfile.name,
-          selectedServices,
-          observations: data.observations || null,
-          status: "PENDING",
-          reviewNotes: null,
-          thirdPartyServices: {
-            create: data.thirdPartyServices.map((item, index) => ({
-              serviceDate: dateValue(item.serviceDate),
-              location: item.location,
-              description: item.description,
-              order: index + 1,
-            })),
-          },
-        },
-        include: maintenanceRecordInclude,
-      });
-    });
+      return res
+        .status(202)
+        .json(publicMaintenance(await freshMaintenance(existing.id)));
+    }
+    const { updated, removedPaths } = await prisma.$transaction((tx) =>
+      applyStandaloneEdit(tx, existing, data),
+    );
+    await cleanupMaintenanceStoragePaths(removedPaths);
     await removeMaintenancePhotos(prisma, existing.id, data.removePhotoIds);
     await persistPhotos(updated.id, updated.equipment.code, data.photos);
+    await concludeStandaloneMaintenance(updated.id, req.auth.user);
     res.json(publicMaintenance(await freshMaintenance(updated.id)));
   }),
 );
 
-async function maintenanceDocumentModel(record, supervisor) {
-  return {
-    responsible: record.responsibleNameSnapshot,
-    date: brDate(record.maintenanceDate),
-    equipmentName: record.equipment.name,
-    equipmentCode: record.equipment.code,
-    services: (record.selectedServices || []).map((item) => item.label),
-    thirdPartyServices: (record.thirdPartyServices || []).map((item) => ({
-      location: item.location,
-      description: item.description,
-      date: brDate(item.serviceDate),
-    })),
-    observations: record.observations || "",
-    photos: await resolveMaintenancePhotoAssets(prisma, record.id),
-    supervisorName: supervisor.name,
-    supervisorSignature: await resolveSignatureAsset(supervisor.signatureImage),
-  };
-}
-
-async function prepareMaintenanceDocuments(records, supervisor) {
-  const prepared = [];
-  for (const record of records) {
-    if (record.attachments?.some((item) => item.kind === "DOCUMENT")) continue;
-    try {
-      // eslint-disable-next-line no-await-in-loop
-      const model = await maintenanceDocumentModel(record, supervisor);
-      // eslint-disable-next-line no-await-in-loop
-      const bytes = await generateMaintenancePdf(model);
-      prepared.push({
-        record,
-        bytes,
-        fileName: maintenanceDocumentFileName(record),
-      });
-      logOperationalReportEvent("maintenance_document_generated", {
-        maintenanceId: record.id,
-        outcome: "success",
-      });
-    } catch (error) {
-      logOperationalReportEvent(
-        "maintenance_document_generated",
-        {
-          maintenanceId: record.id,
-          outcome: "failure",
-          errorName: error?.name || "Error",
-          errorCode: error?.code || error?.statusCode,
-        },
-        { level: "error" },
-      );
-      throw error;
-    }
-  }
-  return prepared;
-}
-
-async function approveMaintenanceRecords(
-  {
-    records,
-    reportId = null,
-    supervisor,
-    actor,
-    reviewNotes,
-  },
-  dependencies = {},
-) {
-  const database = dependencies.database || prisma;
-  const prepareDocuments =
-    dependencies.prepareDocuments || prepareMaintenanceDocuments;
-  const createDocument =
-    dependencies.createDocument || createMaintenanceDocument;
-  const cleanupPaths =
-    dependencies.cleanupPaths || cleanupMaintenanceStoragePaths;
-  logOperationalReportEvent("maintenance_approval", {
-    actorUserId: actor.id,
-    reportId,
-    maintenanceId: reportId ? undefined : records[0]?.id,
-    attachmentCount: records.length,
-    outcome: "started",
+async function findEditRequest(req) {
+  assertReportEmissionPermission(
+    req.auth.user,
+    ReportEmissionPermissions.MAINTENANCE,
+  );
+  const request = await prisma.maintenanceEditRequest.findUnique({
+    where: { id: req.params.id },
   });
-  let prepared = [];
-  const writtenPaths = [];
-  try {
-    prepared = await prepareDocuments(records, supervisor);
-    await database.$transaction(async (tx) => {
-      if (reportId) {
-        const changed = await tx.report.updateMany({
-          where: { id: reportId, status: { in: ["PENDING", "RETURNED"] } },
-          data: {
-            status: "APPROVED",
-            reviewedByUserId: actor.id,
-            reviewNotes: reviewNotes || null,
-            approvedAt: new Date(),
-            returnedAt: null,
-          },
-        });
-        if (changed.count !== 1)
-          throw fail(409, "O relatório já foi revisado por outra pessoa.");
-      }
-      for (const record of records) {
-        // eslint-disable-next-line no-await-in-loop
-        const changed = await tx.maintenanceRecord.updateMany({
-          where: { id: record.id, status: { in: ["PENDING", "RETURNED"] } },
-          data: {
-            status: "APPROVED",
-            reviewedByUserId: actor.id,
-            reviewNotes: reviewNotes || null,
-            supervisorNameSnapshot: supervisor.name,
-            supervisorSignatureSnapshot: supervisor.signatureImage,
-            approvedAt: new Date(),
-            returnedAt: null,
-          },
-        });
-        if (changed.count !== 1)
-          throw fail(409, "A manutenção já foi revisada por outra pessoa.");
-      }
-      for (const item of prepared) {
-        // eslint-disable-next-line no-await-in-loop
-        const attachment = await createDocument(tx, {
-          maintenanceId: item.record.id,
-          equipmentCode: item.record.equipment.code,
-          fileName: item.fileName,
-          bytes: item.bytes,
-        });
-        writtenPaths.push(attachment.storagePath);
-      }
-      await tx.operationalReviewAudit.create({
-        data: reportId
-          ? {
-              reportId,
-              actorUserId: actor.id,
-              actorNameSnapshot: actor.name,
-              previousStatus: records[0]?.status || "PENDING",
-              nextStatus: "APPROVED",
-              notes: reviewNotes || null,
-            }
-          : {
-              maintenanceId: records[0].id,
-              actorUserId: actor.id,
-              actorNameSnapshot: actor.name,
-              previousStatus: records[0].status,
-              nextStatus: "APPROVED",
-              notes: reviewNotes || null,
-            },
-      });
-    });
-    logOperationalReportEvent("maintenance_approval", {
-      actorUserId: actor.id,
-      reportId,
-      maintenanceId: reportId ? undefined : records[0]?.id,
-      attachmentCount: prepared.length,
-      outcome: "success",
-      status: "APPROVED",
-    });
-  } catch (error) {
-    await cleanupPaths(writtenPaths);
-    logOperationalReportEvent(
-      "maintenance_approval",
-      {
-        actorUserId: actor.id,
-        reportId,
-        maintenanceId: reportId ? undefined : records[0]?.id,
-        attachmentCount: prepared.length,
-        outcome: "failure",
-        errorName: error?.name || "Error",
-        errorCode: error?.code || error?.statusCode,
-      },
-      { level: "error" },
-    );
-    throw error;
-  }
+  if (!request) throw fail(404, "Edição não encontrada.");
+  return request;
 }
 
-defineRoute(router, rdoRoute('PATCH /maintenance/:id/status', { summary: 'Mudar o status da manutenção avulsa', tag: 'rdo-operacional', responses: { 200: operationalReportSchema }, errors: [400, 401, 403, 404, 409], body: operationalStatusInputSchema }), asyncHandler(async (req, res) => {
+async function listEditRequests(req, res, target) {
+  assertReportEmissionPermission(
+    req.auth.user,
+    ReportEmissionPermissions.MAINTENANCE,
+  );
+  const items = await prisma.maintenanceEditRequest.findMany({
+    where: target,
+    orderBy: { createdAt: "desc" },
+  });
+  res.json(items.map(publicEditRequest));
+}
+
+defineRoute(router, rdoRoute('GET /maintenance/:id/edit-requests', { summary: 'Trilha de edições da manutenção avulsa', tag: 'rdo-operacional', responses: { 200: jsonArraySchema }, errors: [401, 403] }), asyncHandler((req, res) =>
+    listEditRequests(req, res, { maintenanceId: req.params.id }),
+  ),
+);
+
+defineRoute(router, rdoRoute('GET /:id/edit-requests', { summary: 'Trilha de edições do RDO de manutenção', tag: 'rdo-operacional', responses: { 200: jsonArraySchema }, errors: [401, 403] }), asyncHandler((req, res) =>
+    listEditRequests(req, res, { reportId: req.params.id }),
+  ),
+);
+
+defineRoute(router, rdoRoute('GET /maintenance/edit-requests/:id/photos/:token', { summary: 'Foto nova de uma edição pendente', tag: 'rdo-operacional', responses: { 200: FILE }, errors: [401, 403, 404] }), asyncHandler(async (req, res) => {
+    const photo = findPendingPhoto(await findEditRequest(req), req.params.token);
+    const stored = photo ? await readMaintenanceAttachment(photo) : null;
+    if (!stored) throw fail(404, "Foto não encontrada.");
+    res.setHeader("Content-Type", "image/jpeg");
+    res.setHeader(
+      "Content-Disposition",
+      maintenanceAttachmentDisposition(photo.fileName),
+    );
+    res.send(stored.bytes);
+  }),
+);
+
+defineRoute(router, rdoRoute('PATCH /maintenance/edit-requests/:id', { summary: 'Aprovar, recusar ou cancelar edição de manutenção', tag: 'rdo-operacional', responses: { 200: operationalReportSchema }, errors: [400, 401, 403, 404, 409], body: maintenanceEditDecisionSchema }), asyncHandler(async (req, res) => {
+    const { status, notes } = maintenanceEditDecisionSchema.parse(req.body);
+    const request = await findEditRequest(req);
+    const actor = req.auth.user;
+    if (status === "CANCELED") {
+      if (request.requestedByUserId !== actor.id)
+        throw fail(403, "Somente quem enviou a edição pode cancelá-la.");
+    } else if (
+      !canReviewMaintenance(actor, await maintenanceSupervisorState())
+    ) {
+      throw fail(
+        403,
+        "Apenas o supervisor da manutenção ou um administrador pode decidir esta edição.",
+      );
+    }
+    if (request.status !== "PENDING")
+      throw fail(409, "Esta edição já foi decidida por outra pessoa.");
+    const existing = request.reportId
+      ? await freshReport(request.reportId)
+      : await freshMaintenance(request.maintenanceId);
+    const label = request.reportId
+      ? reportLabel(existing)
+      : maintenanceLabel(existing);
+    if (status === "APPROVED") {
+      const author = {
+        id: request.requestedByUserId,
+        name: request.requestedByNameSnapshot,
+      };
+      await approveEditRequest(request, {
+        actor,
+        notes,
+        label,
+        apply: (tx, data) =>
+          request.reportId
+            ? applyReportEdit(tx, existing, data, author)
+            : applyStandaloneEdit(tx, existing, data),
+      });
+      if (request.reportId) await concludeReport(existing.id, actor);
+      else await concludeStandaloneMaintenance(existing.id, actor);
+      clearProjectDerivedCaches();
+    } else {
+      await discardEditRequest(request, { status, actor, notes, label });
+    }
+    logOperationalReportEvent("maintenance_edit_decision", {
+      actorUserId: actor.id,
+      reportId: request.reportId,
+      maintenanceId: request.maintenanceId,
+      outcome: "success",
+      status,
+    });
+    res.json(
+      request.reportId
+        ? publicOperationalReport(await freshReport(existing.id))
+        : publicMaintenance(await freshMaintenance(existing.id)),
+    );
+  }),
+);
+
+// Manutenção não tem aprovação nem devolução. A mudança de status serve só para
+// concluir registros que ficaram pendentes (fluxo antigo ou falha no PDF).
+function assertCanConclude(user, supervisor, record, nextStatus) {
+  if (nextStatus !== "APPROVED")
+    throw fail(409, "Manutenções não passam mais por aprovação nem devolução.");
+  if (
+    record.createdByUserId !== user.id &&
+    !canReviewMaintenance(user, supervisor)
+  )
+    throw fail(
+      403,
+      "Somente o responsável, o supervisor da manutenção ou um administrador pode concluir.",
+    );
+}
+
+defineRoute(router, rdoRoute('PATCH /maintenance/:id/status', { summary: 'Concluir manutenção avulsa pendente', tag: 'rdo-operacional', responses: { 200: operationalReportSchema }, errors: [400, 401, 403, 404, 409], body: operationalStatusInputSchema }), asyncHandler(async (req, res) => {
     const data = operationalStatusInputSchema.parse(req.body);
     const [record, supervisor] = await Promise.all([
       freshMaintenance(req.params.id),
@@ -1252,84 +1397,9 @@ defineRoute(router, rdoRoute('PATCH /maintenance/:id/status', { summary: 'Mudar 
     );
     if (record.status === "APPROVED" && data.status === "APPROVED")
       return res.json(publicMaintenance(record));
-    if (data.status === "PENDING") {
-      if (
-        record.createdByUserId !== req.auth.user.id &&
-        req.auth.user.accountType !== "ADMIN"
-      )
-        throw fail(403, "Somente o responsável pode reenviar esta manutenção.");
-      assertOperationalTransition(record.status, "PENDING");
-      await prisma.$transaction(async (tx) => {
-        const changed = await tx.maintenanceRecord.updateMany({
-          where: {
-            id: record.id,
-            status: { in: ["PENDING", "RETURNED"] },
-          },
-          data: { status: "PENDING", reviewNotes: null, returnedAt: null },
-        });
-        if (changed.count !== 1)
-          throw fail(409, "A manutenção já foi revisada por outra pessoa.");
-        await tx.operationalReviewAudit.create({
-          data: {
-            maintenanceId: record.id,
-            actorUserId: req.auth.user.id,
-            actorNameSnapshot: req.auth.user.name,
-            previousStatus: record.status,
-            nextStatus: "PENDING",
-          },
-        });
-      });
-    } else {
-      if (!canReviewMaintenance(req.auth.user, supervisor))
-        throw fail(
-          403,
-          supervisor.reason ||
-            "Apenas o supervisor da manutenção ou um administrador pode revisar.",
-        );
-      assertOperationalTransition(record.status, data.status);
-      if (data.status === "APPROVED") {
-        if (!supervisor.valid)
-          throw fail(
-            409,
-            supervisor.reason ||
-              "Configure um supervisor válido antes de aprovar.",
-          );
-        await approveMaintenanceRecords({
-          records: [record],
-          supervisor,
-          actor: req.auth.user,
-          reviewNotes: data.reviewNotes,
-        });
-      } else {
-        await prisma.$transaction(async (tx) => {
-          const changed = await tx.maintenanceRecord.updateMany({
-            where: {
-              id: record.id,
-              status: { in: ["PENDING", "RETURNED"] },
-            },
-            data: {
-              status: "RETURNED",
-              reviewedByUserId: req.auth.user.id,
-              reviewNotes: data.reviewNotes || null,
-              returnedAt: new Date(),
-              approvedAt: null,
-            },
-          });
-          if (changed.count !== 1)
-            throw fail(409, "A manutenção já foi revisada por outra pessoa.");
-          await tx.operationalReviewAudit.create({
-            data: {
-              maintenanceId: record.id,
-              actorUserId: req.auth.user.id,
-              actorNameSnapshot: req.auth.user.name,
-              previousStatus: record.status,
-              nextStatus: "RETURNED",
-              notes: data.reviewNotes || null,
-            },
-          });
-        });
-      }
-    }
+    assertCanConclude(req.auth.user, supervisor, record, data.status);
+    if (!(await concludeStandaloneMaintenance(record.id, req.auth.user)))
+      throw fail(500, "Não foi possível gerar o PDF da manutenção. Tente de novo.");
     logOperationalReportEvent("review_transition", {
       actorUserId: req.auth.user.id,
       maintenanceId: record.id,
@@ -1359,7 +1429,7 @@ defineRoute(router, rdoRoute('GET /:id', { summary: 'Detalhe do relatório opera
   }),
 );
 
-defineRoute(router, rdoRoute('PUT /:id', { summary: 'Editar relatório operacional', tag: 'rdo-operacional', responses: { 200: operationalReportSchema }, errors: [400, 401, 403, 404, 409], body: operationalReportInputSchema }), asyncHandler(async (req, res) => {
+defineRoute(router, rdoRoute('PUT /:id', { summary: 'Editar relatório operacional', tag: 'rdo-operacional', responses: { 200: operationalReportSchema, 202: operationalReportSchema }, errors: [400, 401, 403, 404, 409], body: operationalReportInputSchema }), asyncHandler(async (req, res) => {
     const data = operationalReportInputSchema.parse(req.body);
     const existing = await freshReport(req.params.id);
     const kind = kindForReportType(existing?.reportType);
@@ -1374,7 +1444,7 @@ defineRoute(router, rdoRoute('PUT /:id', { summary: 'Editar relatório operacion
       kind,
       existing.createdByUserId,
     );
-    assertEditableStatus(existing.status);
+    assertMaintenanceEditable(existing);
     for (const input of data.maintenanceRecords) {
       if (!input.id) continue;
       const oldRecord = existing.maintenanceRecords.find(
@@ -1388,142 +1458,41 @@ defineRoute(router, rdoRoute('PUT /:id', { summary: 'Editar relatório operacion
       if (retainedPhotoCount + input.photos.length > 10)
         throw fail(400, "Cada manutenção aceita no máximo 10 fotos.");
     }
-    const allCollaboratorIds = uniqueIds([
-      ...data.collaboratorIds,
-      ...(data.nightShift.enabled ? data.nightShift.collaboratorIds : []),
-    ]);
-    const removedAttachmentPaths = [];
-    const updated = await prisma.$transaction(async (tx) => {
-      const project = await tx.project.findUnique({
-        where: { id: existing.projectId },
-      });
-      const calendar = await loadCorporateCalendar(
-        tx,
-        data.reportDate,
-        data.reportDate,
+    if (kind === "MAINTENANCE" && isAutomaticallyConcluded(existing)) {
+      const { updated, recordIds } = await previewEdit((tx) =>
+        applyReportEdit(tx, existing, data, req.auth.user),
       );
-      const specialConditions = {
-        ...buildOperationalSpecialConditions(data),
-        daytimeCollaboratorIds: uniqueIds(data.collaboratorIds),
-      };
-      const overtime = calculateReportOvertime(
-        project,
-        { ...data, specialConditions },
-        calendar,
+      const codes = new Map(
+        updated.maintenanceRecords.map((item) => [item.id, item.equipment.code]),
       );
-      validateOvertimeReason(overtime, data.overtimeReason);
-      const collaborators = await reportCollaboratorCreateManyData(
-        tx,
-        allCollaboratorIds,
-      );
-      await tx.reportCollaborator.deleteMany({
-        where: { reportId: existing.id },
+      await createEditRequest({
+        target: { reportId: existing.id },
+        data,
+        changes: describeReportEdit(existing, updated, data, recordIds),
+        equipmentCodes: recordIds.map((id) => codes.get(id)),
+        label: reportLabel(existing),
+        actor: req.auth.user,
       });
-      await tx.chemicalCleaning.deleteMany({
-        where: { reportId: existing.id },
-      });
-      const requestedIds = new Set(
-        data.maintenanceRecords.map((item) => item.id).filter(Boolean),
-      );
-      for (const oldRecord of existing.maintenanceRecords) {
-        if (requestedIds.has(oldRecord.id)) continue;
-        removedAttachmentPaths.push(
-          ...oldRecord.attachments.map((item) => item.storagePath),
-        );
-        // eslint-disable-next-line no-await-in-loop
-        await tx.maintenanceRecord.delete({ where: { id: oldRecord.id } });
-      }
-      for (const input of data.maintenanceRecords) {
-        // eslint-disable-next-line no-await-in-loop
-        const row = await maintenanceCreateData(
-          tx,
-          input,
-          data.reportDate,
-          req.auth.user,
-          existing.id,
-          input.id &&
-            existing.maintenanceRecords.find((item) => item.id === input.id)
-              ?.equipmentId === input.equipmentId
-            ? existing.maintenanceRecords.find((item) => item.id === input.id)
-                ?.selectedServices
-            : null,
-        );
-        const { thirdPartyServices, ...fields } = row;
-        if (input.id) {
-          if (!existing.maintenanceRecords.some((item) => item.id === input.id))
-            throw fail(400, "Manutenção não pertence a este RDO.");
-          delete fields.id;
-          delete fields.createdByUserId;
-          delete fields.responsibleNameSnapshot;
-          // eslint-disable-next-line no-await-in-loop
-          await tx.maintenanceThirdPartyService.deleteMany({
-            where: { maintenanceId: input.id },
-          });
-          // eslint-disable-next-line no-await-in-loop
-          await tx.maintenanceRecord.update({
-            where: { id: input.id },
-            data: {
-              ...fields,
-              reportId: existing.id,
-              status: "PENDING",
-              reviewNotes: null,
-              thirdPartyServices,
-            },
-          });
-        } else {
-          // eslint-disable-next-line no-await-in-loop
-          await tx.maintenanceRecord.create({
-            data: { ...row, reportId: existing.id },
-          });
-        }
-      }
-      return tx.report.update({
-        where: { id: existing.id },
-        data: {
-          reportDate: dateValue(data.reportDate),
-          arrivalTime: data.arrivalTime,
-          departureTime: data.departureTime,
-          lunchBreak: data.lunchBreak,
-          daytimeCount: uniqueIds(data.collaboratorIds).length,
-          daytimeWorkedMinutes: overtime.daytimeWorkedMinutes,
-          nighttimeWorkedMinutes: overtime.nighttimeWorkedMinutes,
-          daytimeOvertimeMinutes: overtime.daytimeOvertimeMinutes,
-          nighttimeOvertimeMinutes: overtime.nighttimeOvertimeMinutes,
-          totalOvertimeMinutes: overtime.totalOvertimeMinutes,
-          overtimeReason: data.overtimeReason || null,
-          dailyDescription: data.dailyDescription,
-          status: "PENDING",
-          reviewNotes: null,
-          specialConditions: {
-            ...specialConditions,
-            overtimeSummary: overtime,
-          },
-          collaborators: { create: collaborators },
-          chemicalCleanings: {
-            create: data.chemicalCleanings.map((item, index) => ({
-              description: item.description,
-              material: item.material,
-              otherMaterial:
-                item.material === "OTHER" ? item.otherMaterial : null,
-              quantityKg: item.quantityKg,
-              order: index + 1,
-            })),
-          },
-        },
-        include: operationalReportInclude,
-      });
-    });
-    await cleanupMaintenanceStoragePaths(removedAttachmentPaths);
+      return res
+        .status(202)
+        .json(publicOperationalReport(await freshReport(existing.id)));
+    }
+    const { updated, recordIds, removedPaths } = await prisma.$transaction(
+      (tx) => applyReportEdit(tx, existing, data, req.auth.user),
+    );
+    await cleanupMaintenanceStoragePaths(removedPaths);
     for (let index = 0; index < data.maintenanceRecords.length; index += 1) {
       const input = data.maintenanceRecords[index];
-      const record =
-        updated.maintenanceRecords.find((item) => item.id === input.id) ||
-        updated.maintenanceRecords[index];
+      const record = updated.maintenanceRecords.find(
+        (item) => item.id === recordIds[index],
+      );
       // eslint-disable-next-line no-await-in-loop
       await removeMaintenancePhotos(prisma, record.id, input.removePhotoIds);
       // eslint-disable-next-line no-await-in-loop
       await persistPhotos(record.id, record.equipment.code, input.photos);
     }
+    if (kind === "MAINTENANCE")
+      await concludeReport(updated.id, req.auth.user);
     clearProjectDerivedCaches();
     res.json(publicOperationalReport(await freshReport(updated.id)));
   }),
@@ -1543,7 +1512,11 @@ defineRoute(router, rdoRoute('PATCH /:id/status', { summary: 'Mudar o status do 
     assertReportEmissionPermission(req.auth.user, permissionForKind(kind));
     if (report.status === "APPROVED" && data.status === "APPROVED")
       return res.json(publicOperationalReport(report));
-    if (data.status === "PENDING") {
+    if (kind === "MAINTENANCE") {
+      assertCanConclude(req.auth.user, supervisor, report, data.status);
+      if (!(await concludeReport(report.id, req.auth.user)))
+        throw fail(500, "Não foi possível gerar os PDFs da manutenção. Tente de novo.");
+    } else if (data.status === "PENDING") {
       if (
         report.createdByUserId !== req.auth.user.id &&
         req.auth.user.accountType !== "ADMIN"
@@ -1560,11 +1533,6 @@ defineRoute(router, rdoRoute('PATCH /:id/status', { summary: 'Mudar o status do 
         });
         if (changed.count !== 1)
           throw fail(409, "O relatório já foi revisado por outra pessoa.");
-        if (kind === "MAINTENANCE")
-          await tx.maintenanceRecord.updateMany({
-            where: { reportId: report.id },
-            data: { status: "PENDING", reviewNotes: null, returnedAt: null },
-          });
         await tx.operationalReviewAudit.create({
           data: {
             reportId: report.id,
@@ -1575,67 +1543,6 @@ defineRoute(router, rdoRoute('PATCH /:id/status', { summary: 'Mudar o status do 
           },
         });
       });
-    } else if (kind === "MAINTENANCE") {
-      if (!canReviewMaintenance(req.auth.user, supervisor))
-        throw fail(
-          403,
-          supervisor.reason ||
-            "Apenas o supervisor da manutenção ou um administrador pode revisar.",
-        );
-      assertOperationalTransition(report.status, data.status);
-      if (data.status === "APPROVED") {
-        if (!supervisor.valid)
-          throw fail(
-            409,
-            supervisor.reason ||
-              "Configure um supervisor válido antes de aprovar.",
-          );
-        await approveMaintenanceRecords({
-          records: report.maintenanceRecords,
-          reportId: report.id,
-          supervisor,
-          actor: req.auth.user,
-          reviewNotes: data.reviewNotes,
-        });
-      } else {
-        await prisma.$transaction(async (tx) => {
-          const changed = await tx.report.updateMany({
-            where: {
-              id: report.id,
-              status: { in: ["PENDING", "RETURNED"] },
-            },
-            data: {
-              status: "RETURNED",
-              reviewedByUserId: req.auth.user.id,
-              reviewNotes: data.reviewNotes || null,
-              returnedAt: new Date(),
-              approvedAt: null,
-            },
-          });
-          if (changed.count !== 1)
-            throw fail(409, "O relatório já foi revisado por outra pessoa.");
-          await tx.maintenanceRecord.updateMany({
-            where: { reportId: report.id },
-            data: {
-              status: "RETURNED",
-              reviewedByUserId: req.auth.user.id,
-              reviewNotes: data.reviewNotes || null,
-              returnedAt: new Date(),
-              approvedAt: null,
-            },
-          });
-          await tx.operationalReviewAudit.create({
-            data: {
-              reportId: report.id,
-              actorUserId: req.auth.user.id,
-              actorNameSnapshot: req.auth.user.name,
-              previousStatus: report.status,
-              nextStatus: "RETURNED",
-              notes: data.reviewNotes || null,
-            },
-          });
-        });
-      }
     } else {
       if (!canReviewProduction(req.auth.user))
         throw fail(
@@ -1699,10 +1606,8 @@ router.use((error, req, _res, next) => {
 });
 
 export {
-  approveMaintenanceRecords,
   assertCanEditOperationalRecord,
   loadEquipmentForMaintenance,
-  maintenanceSupervisorState,
   publicMaintenance,
   publicOperationalReport,
 };

@@ -313,8 +313,8 @@ test('envio operacional é direto e a revisão abre o editor completo sem resumo
   assert.match(form, /navigate\(operationalModuleReturnPath\(mode\)\)/);
   assert.match(form, /\(values\) => mutation\.mutate\(values\)/);
   assert.doesNotMatch(form, /confirmationOpen|Confirmar envio|<ConfirmDialog/);
-  assert.match(form, /reviewMode \|\| currentStep === 0/);
-  assert.match(form, /reviewMode \|\| currentStep === 1/);
+  assert.match(form, /showAllSteps \|\| currentStep === 0/);
+  assert.match(form, /showAllSteps \|\| currentStep === 1/);
   assert.match(form, />\s*Aprovar\s*</);
   assert.match(form, />\s*Devolver\s*</);
   assert.doesNotMatch(form, /await persistReport\(values\);\s*if \(action/);
@@ -347,7 +347,7 @@ test('relatórios operacionais aprovados ficam disponíveis para consulta', asyn
   ]);
 
   assert.match(modulePage, /<OperationalReportSummaryCard/);
-  assert.match(modulePage, /value="APPROVED">Aprovado/);
+  assert.match(modulePage, /value="APPROVED">\{maintenanceActive \? 'Concluído' : 'Aprovado'\}/);
   assert.match(card, /rel-item report-card report-card-clickable/);
   assert.match(card, /className="report-card-main"/);
   assert.match(card, /className="rel-info"/);

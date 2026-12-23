@@ -4,6 +4,9 @@ import { canViewEfetivo, isEfetivoManager } from '../efetivo/access.js';
 import { ABSENCE_ALERT_NOTIFICATION_KIND } from '../efetivo/allocation-review/absence-alerts.js';
 import { efetivoProjectWhere } from '../efetivo/project-visibility.js';
 import { projectListWhereForAuth } from '../projects/access.js';
+import { MAINTENANCE_EDIT_DECIDED_KIND, MAINTENANCE_EDIT_NOTIFICATION_KINDS, MAINTENANCE_EDIT_PENDING_KIND } from '../operational-reports/maintenance-edits.js';
+import { canReviewMaintenance } from '../operational-reports/domain.js';
+import { maintenanceSupervisorState } from '../operational-reports/maintenance-conclusion.js';
 import { hasReportEmissionPermission } from '../operational-reports/permissions.js';
 import prisma from '../prisma.js';
 import { CRM_COMMERCIAL_STATUS_NOTIFICATION_KIND, crmCommercialStatusNotificationTitle } from '../projects/crm-commercial-status.js';
@@ -72,6 +75,12 @@ export async function notificationAccessWhere(auth, client = prisma) {
       scopes.push({ kind: 'REPORT_RETURNED', project: { deletedAt: null }, report: { ...report, status: 'RETURNED', createdByUserId: user.id } });
     }
   }
+  // Edição de manutenção concluída: quem decide vê o pedido; quem pediu vê a decisão.
+  if (user.isActive && user.accountType !== 'CLIENT' && hasReportEmissionPermission(user, 'MAINTENANCE')) {
+    scopes.push({ kind: MAINTENANCE_EDIT_DECIDED_KIND, data: { path: ['requestedByUserId'], equals: user.id } });
+    const supervisor = user.accountType === 'ADMIN' ? null : await maintenanceSupervisorState(client);
+    if (canReviewMaintenance(user, supervisor)) scopes.push({ kind: MAINTENANCE_EDIT_PENDING_KIND });
+  }
   if (hasTrackingAccess(user)) {
     scopes.push({
       kind: { in: [...PROJECT_KINDS, 'PROPOSAL_RECEIVED', CRM_COMMERCIAL_STATUS_NOTIFICATION_KIND] },
@@ -110,6 +119,10 @@ export function absenceAlertDestination(data = {}) {
 function destination(event, user) {
   if (OPERATIONAL_NOTIFICATION_KINDS.includes(event.kind)) return '/operacoes';
   if (event.kind === ABSENCE_ALERT_NOTIFICATION_KIND) return absenceAlertDestination(event.data);
+  if (MAINTENANCE_EDIT_NOTIFICATION_KINDS.includes(event.kind)) {
+    const { reportId, maintenanceId } = event.data;
+    return `/manutencao-producao/relatorio/novo?tipo=${reportId ? 'manutencao' : 'manutencao-avulsa'}&editar=${encodeURIComponent(reportId || maintenanceId)}`;
+  }
   const projectId = encodeURIComponent(event.projectId);
   if (PROJECT_KINDS.includes(event.kind) && event.project.registrationPending) {
     return `/rdo/gestor?tab=projetos&revisar=${projectId}`;
@@ -157,6 +170,19 @@ export function publicNotification(event, user) {
       description: `A conferência de alocação marcou ${type} ${period}, mas não há ${type} cadastrada no Efetivo.`,
       createdAt: event.createdAt.toISOString(),
       readAt: event.reads?.[0]?.readAt?.toISOString() || null,
+      href: destination(event, user)
+    };
+  }
+  if (MAINTENANCE_EDIT_NOTIFICATION_KINDS.includes(event.kind)) {
+    const { label, status, requestedByName, decidedByName, notes } = event.data;
+    const pending = event.kind === MAINTENANCE_EDIT_PENDING_KIND;
+    return {
+      id: event.id, kind: event.kind,
+      title: pending ? 'Edição de manutenção aguardando aprovação'
+        : status === 'APPROVED' ? 'Edição de manutenção aprovada' : 'Edição de manutenção recusada',
+      description: pending ? `${label} · editado por ${requestedByName}`
+        : `${label} · por ${decidedByName}${notes ? ` · ${notes}` : ''}`,
+      createdAt: event.createdAt.toISOString(), readAt: event.reads[0]?.readAt.toISOString() || null,
       href: destination(event, user)
     };
   }

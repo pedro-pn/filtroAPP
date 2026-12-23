@@ -34,6 +34,8 @@ As duas opções marcam o aviso como lido.
 | Cadastro recebido liberado após conferência | Mesmas regras de acesso ao projeto |
 | Relatório enviado ou reenviado, pendente de revisão | Gestor/coordenador RDO com acesso ao projeto; manutenção e produção exigem a permissão do respectivo tipo |
 | Relatório devolvido para correção | Autor com acesso ao projeto e revisores RDO; nos relatórios operacionais, o autor com a permissão do tipo |
+| Edição de manutenção concluída aguardando aprovação | Supervisor da manutenção e administradores com a permissão de manutenção; some quando a edição é decidida ou cancelada |
+| Edição de manutenção aprovada ou recusada | Quem enviou a edição |
 | Proposta extra escopo ou nova revisão recebida do ComercialApp | Contas com acesso ao Acompanhamento e ao projeto já cadastrado, inclusive quando a proposta aguarda seleção |
 | Adicional Access selecionado ou revisão substituída | Mesmas regras do Acompanhamento |
 | Projeto iniciado em execução sem operador habilitado da equipe | Todas as contas ativas de administradores e gestores, de qualquer módulo |

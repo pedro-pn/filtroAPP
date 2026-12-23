@@ -99,7 +99,7 @@ FIG('categoria-tabela', 'Categoria em tabela (visão do gestor).', [
   '<b>+ Novo equipamento</b> (só gestor).',
   '<b>Certificado PDF</b>: abre o certificado de calibração atual.',
   '<b>Manual de operação PDF</b>: atalho para baixar o manual gerado.',
-  '<b>Manutenções</b>: histórico de manutenções aprovadas.',
+  '<b>Manutenções</b>: histórico de manutenções concluídas.',
   '<b>Dados</b> (gestor) / <b>Ver dados</b> (visualizador): dados técnicos. O ● indica que já houve revisão.',
   '<b>Manual</b>: Manual de Operação. O ● indica que já existe PDF.',
   '<b>QR code</b>: etiqueta do equipamento (aparece nas categorias sincronizadas com o Romaneio).',
@@ -471,12 +471,12 @@ FIG('manutencao-tab', 'Aba Manutenção.', [
 UL([
   '<b>Supervisor global:</b> precisa ser colaborador ativo, com conta interna ativa e assinatura cadastrada.',
   '<b>Perfis:</b> checklist de serviços (1 a 100 itens); a ordem define a numeração no documento. Perfis já usados são apenas desativados ao remover.',
-  '<b>Perfil padrão e intervalo:</b> valem para todos os equipamentos da categoria (somente categorias com “Exibir no módulo de manutenção”). A próxima manutenção = última aprovada + intervalo.',
+  '<b>Perfil padrão e intervalo:</b> valem para todos os equipamentos da categoria (somente categorias com “Exibir no módulo de manutenção”). A próxima manutenção = última concluída + intervalo.',
   '<b>Exceções:</b> escolha, por equipamento, “Usar padrão da categoria”, “Exceção: sem perfil” ou “Exceção: &lt;perfil&gt;”.',
 ]),
 FIG('manutencao-perfil', 'Novo perfil de manutenção.', ['<b>Nome</b> do perfil.', '<b>Perfil ativo</b>.', '<b>Adicionar serviço</b>.', '<b>Salvar perfil</b>.']),
 H2('Histórico de manutenções do equipamento'),
-P('O botão <b>Manutenções</b> (qualquer usuário) abre o histórico de manutenções <b>aprovadas</b> do equipamento, com serviços realizados, observações, terceiros, supervisor e o botão <b>Baixar PDF</b>.'),
+P('O botão <b>Manutenções</b> (qualquer usuário) abre o histórico de manutenções <b>concluídas</b> do equipamento, com serviços realizados, observações, terceiros, supervisor e o botão <b>Baixar PDF</b>.'),
 FIG('manutencoes-modal', 'Histórico de manutenção (sem registros aprovados).', []),
 
 # ───────────────────────── 12

@@ -88,10 +88,8 @@ export function serializeMaintenanceAttachment(
   };
 }
 
-export async function createMaintenancePhoto(
-  client,
-  { maintenanceId, equipmentCode, upload },
-) {
+// Processa e grava o arquivo, sem criar o anexo no banco.
+export async function storeMaintenancePhotoFile(equipmentCode, upload) {
   const parsed = parseImageDataUrl(upload);
   const optimized = await optimizeImageForReport(parsed.bytes, {
     extension: parsed.extension,
@@ -114,6 +112,15 @@ export async function createMaintenancePhoto(
     extension: "jpg",
     equipmentCode,
   });
+  return { publicToken, fileName, storagePath };
+}
+
+export async function createMaintenancePhoto(
+  client,
+  { maintenanceId, equipmentCode, upload },
+) {
+  const { publicToken, fileName, storagePath } =
+    await storeMaintenancePhotoFile(equipmentCode, upload);
   try {
     return await client.maintenanceAttachment.create({
       data: {
