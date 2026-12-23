@@ -32,14 +32,27 @@ function daysAgo(date: string | null) {
   return gap == null || gap < 0 ? null : gap === 0 ? 'hoje' : gap === 1 ? 'há 1 dia' : `há ${gap} dias`;
 }
 
-/** Dias de trabalho (úteis) no card Prazo: realizados e previstos pela proposta ou pela simulação. */
-function WorkedDaysNote({ workedDays, simulatedPlanned }: { workedDays: MeetingWorkedDays; simulatedPlanned: number | null }) {
-  const planned = simulatedPlanned ?? workedDays.planned;
-  return <span className="acp-meeting-kpi__note" data-acp-worked-days>
-    Dias úteis <strong>{workedDays.worked}</strong>
-    {planned != null ? <> de <strong>{planned}</strong> {simulatedPlanned != null ? 'na simulação' : 'previstos'}</>
-      : <> trabalhados · previsão não informada na proposta</>}
-    {planned != null && workedDays.partial ? <Badge tone="warning">Parcial</Badge> : null}
+/** Dias corridos e dias trabalhados (datas com RDO) lado a lado, com o mesmo destaque, no card Prazo. */
+function TimeDaysValues({ elapsed, planned, pct, workedDays, simulatedPlanned }: {
+  elapsed: number | null; planned: number | null; pct: number | null; workedDays: MeetingWorkedDays; simulatedPlanned: number | null;
+}) {
+  const plannedWorked = simulatedPlanned ?? workedDays.planned;
+  const workedPct = plannedWorked != null && plannedWorked > 0 ? workedDays.worked / plannedWorked * 100 : null;
+  return <span className="acp-meeting-kpi__split">
+    <span className="acp-meeting-kpi__split-item" data-acp-calendar-days>
+      <span className="acp-meeting-kpi__split-label">Dias corridos</span>
+      <span className="acp-meeting-kpi__value">{elapsed ?? '—'}<small> / {planned ?? '—'}</small></span>
+      <Meter value={pct} tone="neutral" />
+    </span>
+    <span className="acp-meeting-kpi__split-item" data-acp-worked-days>
+      <span className="acp-meeting-kpi__split-label">Dias trabalhados (RDO)</span>
+      <span className="acp-meeting-kpi__value">{workedDays.worked}<small> / {plannedWorked ?? '—'}</small></span>
+      {workedPct != null ? <Meter value={workedPct} tone="neutral" /> : null}
+      <span className="acp-meeting-kpi__split-hint">
+        {plannedWorked == null ? 'Previsão não informada na proposta' : simulatedPlanned != null ? 'Previstos na simulação' : 'Previstos na proposta'}
+        {plannedWorked != null && workedDays.partial ? <Badge tone="warning">Parcial</Badge> : null}
+      </span>
+    </span>
   </span>;
 }
 
@@ -122,7 +135,7 @@ export function ProjectMeetingSummary({ meeting, scopeLabel, weekly, details, de
     close();
   };
 
-  const cards: Array<{ key: MeetingKpiKey; label?: string; tone: MeetingTone; status: string; value: string; unit?: string; sub: ReactNode; meter: ReactNode; extra?: ReactNode }> = [];
+  const cards: Array<{ key: MeetingKpiKey; label?: string; tone: MeetingTone; status: string; value: string; unit?: string; values?: ReactNode; sub: ReactNode; meter: ReactNode; extra?: ReactNode }> = [];
   const toggle = (key: MeetingKpiKey) => {
     const next = open === key ? null : key;
     setOpen(next);
@@ -159,6 +172,8 @@ export function ProjectMeetingSummary({ meeting, scopeLabel, weekly, details, de
   cards.push({
     key: 'time', label: time.rental ? 'Dias de locação' : undefined, tone: time.status.tone, status: time.status.label,
     value: time.elapsed != null ? String(time.elapsed) : '—', unit: ` / ${time.planned ?? '—'} dias`,
+    values: !time.rental && time.workedDays ? <TimeDaysValues elapsed={time.elapsed} planned={time.planned} pct={time.pct} workedDays={time.workedDays}
+      simulatedPlanned={time.simulation?.plannedWorkedDays ?? null} /> : undefined,
     sub: time.rental ? <>Fim <strong>{fmtDate(time.expectedEnd)}</strong>{time.remaining != null && time.remaining >= 0 ? ` · restam ${time.remaining}` : ''}</>
       : <>Término <strong>{fmtDate(time.expectedEnd)}</strong>
         {time.projectedEnd ? <> · {time.simulation ? 'simulado' : 'projeção'} <strong>{fmtDate(time.projectedEnd)}</strong></> : null}
@@ -166,9 +181,8 @@ export function ProjectMeetingSummary({ meeting, scopeLabel, weekly, details, de
           className={`acp-meeting-simulate${time.simulation ? ' is-active' : ''}`} aria-expanded={simulating}
           label={time.simulation ? 'Alterar término simulado' : 'Simular data de término'} data-acp-end-simulation-open
           onClick={() => setSimulating(value => !value)} /> : null}</>,
-    meter: <Meter value={time.pct} tone="neutral" />,
-    extra: <>{!time.rental && time.workedDays ? <WorkedDaysNote workedDays={time.workedDays} simulatedPlanned={time.simulation?.plannedWorkedDays ?? null} /> : null}
-      {endSimulation && simulating ? <EndSimulationEditor initial={time.projectedEnd ? dateInputValue(time.projectedEnd) : todayDateOnly()}
+    meter: !time.rental && time.workedDays ? null : <Meter value={time.pct} tone="neutral" />,
+    extra: <>{endSimulation && simulating ? <EndSimulationEditor initial={time.projectedEnd ? dateInputValue(time.projectedEnd) : todayDateOnly()}
       startDate={endSimulation.startDate} active={Boolean(time.simulation)} onSimulate={endSimulation.onSimulate}
       onClose={() => { setSimulating(false); simulateRef.current?.focus(); }} /> : null}</>
   });
@@ -197,7 +211,7 @@ export function ProjectMeetingSummary({ meeting, scopeLabel, weekly, details, de
           </button>
           <Badge tone={card.tone}>{card.status}</Badge>
         </span>
-        <span className="acp-meeting-kpi__value">{card.value}{card.unit ? <small>{card.unit}</small> : null}</span>
+        {card.values ?? <span className="acp-meeting-kpi__value">{card.value}{card.unit ? <small>{card.unit}</small> : null}</span>}
         <span className="acp-meeting-kpi__sub">{card.sub}</span>
         {card.meter}
         {card.extra}
