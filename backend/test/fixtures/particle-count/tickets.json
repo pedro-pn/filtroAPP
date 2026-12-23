@@ -1,0 +1,88 @@
+{
+  "_comentario": "Tickets inventados no formato que a leitura devolve (todos os campos como texto). Contagens e códigos coerentes com NAS 1638 / ISO 4406, exceto em 'nasLidoErrado'.",
+  "nasInicial": {
+    "instrument": "Parker LCM30", "serialNumber": "AA.0XX.00", "testNumber": "101", "testId": "LINHA-TESTE",
+    "date": "15/01/26", "time": "08:30", "standard": "NAS 1638", "result": "8", "moisture": null,
+    "rows": [
+      { "size": "4-6", "count": "184220", "code": "--" },
+      { "size": "6-14", "count": "41250", "code": "8" },
+      { "size": "14-21", "count": "2730", "code": "6" },
+      { "size": "21-38", "count": "980", "code": "7" },
+      { "size": "38-70", "count": "40e", "code": "5e" },
+      { "size": ">70", "count": "3e", "code": "4e" }
+    ]
+  },
+  "nasFinal": {
+    "instrument": "Parker LCM30", "serialNumber": "AA.0XX.00", "testNumber": "102", "testId": "LINHA-TESTE",
+    "date": "15 01 26", "time": "11:45", "standard": "NAS 1638", "result": "5", "moisture": "40% RH 25°C",
+    "rows": [
+      { "size": "4-6", "count": "30120", "code": "--" },
+      { "size": "6-14", "count": "5100", "code": "5" },
+      { "size": "14-21", "count": "300", "code": "3" },
+      { "size": "21-38", "count": "60", "code": "3" },
+      { "size": "38-70", "count": "5e", "code": "2e" },
+      { "size": ">70", "count": "0e", "code": "00e" }
+    ]
+  },
+  "nasAcima12": {
+    "instrument": "Parker LCM30", "serialNumber": "AA.0XX.00", "testNumber": "100", "testId": "LINHA-TESTE",
+    "date": "14/01/26", "time": "17:05", "standard": "NAS 1638", "result": "99", "moisture": null,
+    "rows": [
+      { "size": "4-6", "count": "2100000", "code": "--" },
+      { "size": "6-14", "count": "1500000", "code": "99" },
+      { "size": "14-21", "count": "150000", "code": "12" },
+      { "size": "21-38", "count": "20000", "code": "12" },
+      { "size": "38-70", "count": "3000", "code": "12" },
+      { "size": ">70", "count": "300e", "code": "11e" }
+    ]
+  },
+  "nasLidoErrado": {
+    "instrument": "Parker LCM30", "serialNumber": "AA.0XX.00", "testNumber": "101", "testId": "LINHA-TESTE",
+    "date": "15/01/26", "time": "08:30", "standard": "NAS 1638", "result": "8", "moisture": null,
+    "rows": [
+      { "size": "4-6", "count": "184220", "code": "--" },
+      { "size": "6-14", "count": "11250", "code": "8" },
+      { "size": "14-21", "count": "2730", "code": "6" },
+      { "size": "21-38", "count": "980", "code": "7" },
+      { "size": "38-70", "count": "40e", "code": "5e" },
+      { "size": ">70", "count": "3e", "code": "4e" }
+    ]
+  },
+  "isoInicial": {
+    "instrument": "Parker LCM30", "serialNumber": "BB.1YY.11", "testNumber": "2040", "testId": "SISTEMA B",
+    "date": "20/02/26", "time": "07:50", "standard": "ISO 4406:2021", "result": "21/19/17", "moisture": null,
+    "rows": [
+      { "size": ">4", "count": "1500000", "code": "21" },
+      { "size": ">6", "count": "420000", "code": "19" },
+      { "size": ">14", "count": "95000", "code": "17" },
+      { "size": ">21", "count": "41000", "code": "16" },
+      { "size": ">38", "count": "3300", "code": "12" },
+      { "size": ">70", "count": "250e", "code": "8e" }
+    ]
+  },
+  "isoFinal": {
+    "instrument": "Parker LCM30", "serialNumber": "BB.1YY.11", "testNumber": "2051", "testId": "SISTEMA B",
+    "date": "20/02/26", "time": "15:20", "standard": "ISO 4406:2021", "result": "17/15/11", "moisture": null,
+    "rows": [
+      { "size": ">4", "count": "120000", "code": "17" },
+      { "size": ">6", "count": "30000", "code": "15" },
+      { "size": ">14", "count": "1500", "code": "11" },
+      { "size": ">21", "count": "400", "code": "9" },
+      { "size": ">38", "count": "20e", "code": "5e" },
+      { "size": ">70", "count": "3e", "code": "2e" }
+    ]
+  },
+  "lcm20": {
+    "instrument": "Parker LCM20", "serialNumber": null, "testNumber": "57", "testId": "UNIDADE TESTE",
+    "date": "16/01/26", "time": "09:10", "standard": null, "result": "6", "moisture": null,
+    "rows": [
+      { "size": "4-6µ", "count": "52000", "code": "--" },
+      { "size": "6-14µ", "count": "9000", "code": "6" },
+      { "size": "14-21µ", "count": "1500", "code": "6" },
+      { "size": "21-38µ", "count": "200", "code": "5" },
+      { "size": "38-70µe", "count": "30", "code": "5" },
+      { "size": ">70µe", "count": "2", "code": "3" }
+    ]
+  },
+  "naoETicket": { "tickets": [] }
+}

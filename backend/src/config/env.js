@@ -233,6 +233,11 @@ const rawEnvSchema = z.object({
   OPENAI_MODEL: stringWithDefault('gpt-6-luna'),
   OPENAI_REASONING_EFFORT: z.preprocess(emptyToUndefined, z.enum(['none', 'minimal', 'low', 'medium', 'high']).default('low')),
   OPENAI_TIMEOUT_MS: integerWithDefault('OPENAI_TIMEOUT_MS', 30000, { min: 1000 }),
+  // Leitura dos tickets de contagem de partículas (feature 045): modelo e esforço próprios.
+  // Padrão gpt-6.2-sol/low, escolhido pela avaliação de 22/12/2026: o modelo geral (Luna) confirmou leituras com dígito
+  // errado. Não cai em OPENAI_MODEL de propósito.
+  OPENAI_OCR_MODEL: stringWithDefault('gpt-6.2-sol'),
+  OPENAI_OCR_REASONING_EFFORT: z.preprocess(emptyToUndefined, z.enum(['none', 'minimal', 'low', 'medium', 'high']).default('low')),
   // Teto de gasto da OpenAI no sistema (pilar 10.2), em tokens (entrada + saída),
   // somando todos os usuários; persistido no banco. 0 desliga o teto correspondente.
   OPENAI_DAILY_TOKEN_BUDGET: integerWithDefault('OPENAI_DAILY_TOKEN_BUDGET', 1_500_000, { min: 0 }),
@@ -461,6 +466,8 @@ export function loadEnv(source = process.env) {
     openaiModel: raw.OPENAI_MODEL,
     openaiReasoningEffort: raw.OPENAI_REASONING_EFFORT,
     openaiTimeoutMs: raw.OPENAI_TIMEOUT_MS,
+    openaiOcrModel: raw.OPENAI_OCR_MODEL,
+    openaiOcrReasoningEffort: raw.OPENAI_OCR_REASONING_EFFORT,
     openaiDailyTokenBudget: raw.OPENAI_DAILY_TOKEN_BUDGET,
     openaiMonthlyTokenBudget: raw.OPENAI_MONTHLY_TOKEN_BUDGET,
     openaiUserDailyCalls: raw.OPENAI_USER_DAILY_CALLS,

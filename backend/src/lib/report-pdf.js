@@ -10,6 +10,7 @@ import { buildReportCollaboratorRows } from './report-collaborators.js';
 import { reportWorkLocation } from '../../../shared/modules/rdo-project-context.js';
 import { isNightOnlyRdo } from '../../../shared/modules/rdo-night-only.js';
 import { formatDateOnly } from '../../../shared/modules/date-only.js';
+import { formatParticleClass } from '../../../shared/modules/particle-count.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -154,8 +155,9 @@ export function stringifyValue(key, value, lookups = emptyLookups()) {
 }
 
 function particleAnalysisText(fields, stage, lookups) {
-  const nas = stringifyValue(`Contagem ${stage} NAS`, getField(fields, [`Contagem ${stage} NAS`]), lookups);
-  const iso = stringifyValue(`Contagem ${stage} ISO`, getField(fields, [`Contagem ${stage} ISO`]), lookups);
+  // NAS 99 (acima da classe 12) sai como ">12" (feature 045).
+  const nas = formatParticleClass(stringifyValue(`Contagem ${stage} NAS`, getField(fields, [`Contagem ${stage} NAS`]), lookups));
+  const iso = formatParticleClass(stringifyValue(`Contagem ${stage} ISO`, getField(fields, [`Contagem ${stage} ISO`]), lookups));
   const combined = [
     nas ? `NAS ${nas}` : '',
     iso ? `ISO ${iso}` : ''

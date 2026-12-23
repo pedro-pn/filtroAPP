@@ -27,7 +27,9 @@ salvo automaticamente: o RDO continua sendo salvo pelo fluxo normal.
 | `OPENAI_TIMEOUT_MS` | `30000` | Tempo máximo por chamada (o SDK tenta mais 1 vez em falha de rede). |
 | `OPENAI_DAILY_TOKEN_BUDGET` | `1500000` | Teto diário de tokens (entrada + saída) somando todos os usuários. `0` desliga. |
 | `OPENAI_MONTHLY_TOKEN_BUDGET` | `20000000` | Teto mensal de tokens somando todos os usuários. `0` desliga. |
-| `OPENAI_USER_DAILY_CALLS` | `100` | Chamadas por usuário por dia. A adequação e a análise de standby contam separadamente. `0` desliga. |
+| `OPENAI_USER_DAILY_CALLS` | `100` | Chamadas por usuário por dia. A adequação, a análise de standby e a leitura das contagens de partículas contam separadamente. `0` desliga. |
+| `OPENAI_OCR_MODEL` | `gpt-6.2-sol` | Modelo da leitura dos tickets de contagem de partículas (precisa aceitar imagem). Escolhido pela avaliação de 22/12/2026 (`npm run openai:avaliar-contagens`); vazio também vale `gpt-6.2-sol` — não cai em `OPENAI_MODEL`. |
+| `OPENAI_OCR_REASONING_EFFORT` | `low` | Esforço de raciocínio só da leitura dos tickets. |
 | `OPENAI_BUDGET_ALERT_PERCENT` | `80` | Percentual do teto diário/mensal que dispara o e-mail de alerta operacional. |
 | `OPENAI_USD_PER_MILLION_TOKENS` | vazio (`0`) | Opcional: preço médio por 1M de tokens, só para estimar o custo no alerta e no diagnóstico operacional. |
 
@@ -224,6 +226,34 @@ mesmo modelo. O GPT só **extrai** as pausas das anotações; as contas continua
   de 4,3 s. Os dois divergentes tinham só a duração no texto e vieram com horário inventado a partir da entrada do
   turno; a correção e os três casos novos ainda não foram avaliados com a IA real.
 
+## Leitura das contagens de partículas (2026-12-22, feature 045)
+
+Nos serviços de flushing e filtragem com contagem "Sim", cada foto anexada em "Foto do laudo" é enviada, uma vez, à
+OpenAI, que **transcreve** os tickets do contador (Parker LCM30 NAS/ISO e LCM20). Tudo o que decide vem depois, sem IA
+(`shared/modules/particle-count.js`): os códigos NAS 1638 por faixa e ISO 4406 acumulado são recalculados das contagens
+(até 1 classe de diferença aceita, 2 nos códigos com ">" ou "e", porque o contador real imprime códigos vizinhos; no
+LCM20 as faixas não são conferidas pela contagem) e o resultado tem de bater à risca com os códigos impressos; senão o
+ticket fica "não confiável" e não entra; a contagem inicial é o primeiro ticket
+pela data/hora impressa (nº do teste como desempate) e a final, o último. Com a inicial confirmada, o formulário
+preenche NAS/ISO e o RCPU ganha a tabela "Resultado das contagens de partículas" (inicial × final por faixa).
+
+- **Rotas:** `POST /api/rdo/contagens-particulas/ler` (`{ storagePath, refazer? }` → `{ leitura }`) e
+  `POST /api/rdo/contagens-particulas/consultar` (`{ storagePaths: [até 30] }` → `{ leituras, habilitada }`, sem IA).
+  Acesso: `rdo:manager`, `rdo:coordinator` e `rdo:collaborator` (cliente não), e só fotos que o usuário pode abrir.
+- **Gravação:** a leitura fica na tabela `ParticleCountReading` (uma por foto; o mesmo arquivo em outro caminho reaproveita
+  a leitura pelo SHA-256) e é apagada junto com a foto. O RCPU usa só leituras gravadas: aprovar o RDO não chama a IA.
+- **Modo manual:** "Preencher manualmente" (`contagemParticulasModo: 'manual'`) vale sobre a leitura e tira a tabela do
+  RCPU. Sem `OPENAI_API_KEY`, o formulário fica como antes (só os campos à mão).
+- **Limites:** 30 leituras por minuto por usuário (rate limit `particle-count`); conta própria no teto diário por
+  usuário e nos tetos diário/mensal de tokens.
+- **Avaliação:** `npm run openai:avaliar-contagens -- --dir <pasta fora do repo> --confirmar` lê uma amostra e mede as
+  metas (SC-001 a SC-004) contra um gabarito conferido à mão. A amostra sai de produção, só leitura, com
+  `scripts/extrair-amostra-contagens.js`; fotos e gabarito **nunca** entram no repositório.
+- **Valor 99:** o contador imprime 99 acima da classe 12; formulário, RDO, RCPU e Data Book mostram ">12".
+- **Modelo:** `gpt-6.2-sol` com esforço `low` (avaliação de 22/12/2026 em 51 fotos reais: 100% dos tickets completos
+  confirmados com as instruções revistas, nenhum valor errado achado, p90 de 4 s, ≈ US$ 0,0064 por foto). Terra e Luna
+  confirmaram leituras com dígito errado.
+
 ## Arquivos
 
 - Backend:
@@ -235,6 +265,11 @@ mesmo modelo. O GPT só **extrai** as pausas das anotações; as contas continua
   - `package.json` (dependência `openai` e scripts `openai:check`/`openai:avaliar`/`openai:avaliar-standby`)
   - Standby: `src/lib/anotacoes/standby.js`, `src/routes/resources/standby-analise.js`, `scripts/avaliar-standby.js`,
     `test/standby-analise.test.js`
+  - Contagens de partículas: `src/lib/particle-counts/` (`instrucoes.js`, `leitura-openai.js`, `leituras.js`,
+    `rcpu-summary.js`), `src/routes/resources/particle-counts.js`, `src/lib/report-rcp.js` (tabela no RCPU),
+    `scripts/extrair-amostra-contagens.js`, `scripts/avaliar-contagem-particulas.js`,
+    `test/particle-count-{rules,readings}.test.js`, `test/rcpu-particle-count-table.test.js`; regras em
+    `shared/modules/particle-count.js`
 - Frontend:
   - `src/components/anotacoes/AdequarAnotacaoButton.tsx` (+ `.css`), `src/hooks/useAdequacaoAnotacao.ts`, `src/api/anotacoes.ts`
   - Integração em `src/pages/collaborator/NewReportPage.tsx`, `src/components/reports/NewReportSpecialConditions.tsx`,
@@ -244,7 +279,11 @@ mesmo modelo. O GPT só **extrai** as pausas das anotações; as contas continua
     `src/utils/standbyText.ts`, `src/utils/standbyTime.ts`, `src/utils/standbyTotals.ts`, `src/utils/standbyReceipt.ts`,
     `src/components/reports/StandbyNotice.tsx`, `src/components/reports/StandbyDialog.tsx`,
     `test/rdo-standby-suggestion.test.mjs`
+  - Contagens de partículas: `src/components/reports/ParticleCountAutomatic.tsx` (+ `particleCount.css`),
+    `src/hooks/useParticleCountReadings.ts`, `src/api/particleCounts.ts`, novidade em
+    `src/components/reports/RdoParticleCountNovelty.tsx` e `src/utils/rdoParticleCountNovelty.ts`
   - `test/adequar-anotacao.test.mjs`, `test/browser/adequar-anotacao.{html,tsx}`
 
-Banco de dados: a adequação e a análise de standby não gravam anotações nem resultados. Só os tetos de uso são contados
+Banco de dados: a adequação e a análise de standby não gravam anotações nem resultados (a leitura das contagens grava o
+texto lido do ticket em `ParticleCountReading`). Só os tetos de uso são contados
 na tabela `UsageCounter` (compartilhada com a detecção de abuso).

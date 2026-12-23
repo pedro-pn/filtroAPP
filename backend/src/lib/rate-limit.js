@@ -104,7 +104,9 @@ export const EXPENSIVE_ROUTE_LIMITS = Object.freeze({
   // Exportações (CSV/XLSX, exportação de dados).
   export: { windowMs: TEN_MINUTES, perUser: 30, perIp: 100, message: 'Muitas exportações em sequência. Aguarde alguns minutos e tente novamente.' },
   // Uploads (fotos e anexos de RDO, documentos).
-  upload: { windowMs: TEN_MINUTES, perUser: 400, perIp: 1200, message: 'Muitos envios de arquivos em sequência. Aguarde alguns minutos e tente novamente.' }
+  upload: { windowMs: TEN_MINUTES, perUser: 400, perIp: 1200, message: 'Muitos envios de arquivos em sequência. Aguarde alguns minutos e tente novamente.' },
+  // Leitura de tickets de contagem de partículas por IA (uma chamada por foto).
+  'particle-count': { windowMs: 60 * 1000, perUser: 30, perIp: 90, message: 'Muitas leituras de contagem em pouco tempo. Aguarde um minuto e tente novamente.' }
 });
 
 function clientIp(req) {

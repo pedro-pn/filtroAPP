@@ -1,0 +1,107 @@
+/* Leitura automática da contagem de partículas (feature 045). Só tokens de variables.css. */
+.particle-photo-status {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  min-width: 0;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+}
+
+.upload-list-status {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.particle-count-photos,
+.particle-count-result,
+.particle-count-mode {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.particle-count-result p,
+.particle-count-result ul {
+  margin: 0;
+}
+
+.particle-count-result .fv-alert__description {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.particle-count-result .fv-alert__description > .fv-button {
+  justify-self: start;
+}
+
+.particle-count-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: var(--space-2) var(--space-4);
+}
+
+.particle-count-summary__item {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.particle-count-summary__label {
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: var(--font-semibold);
+  line-height: var(--leading-xs);
+  text-transform: uppercase;
+}
+
+.particle-count-summary__value {
+  color: var(--ink);
+  font-size: var(--text-lg);
+  line-height: var(--leading-lg);
+  overflow-wrap: anywhere;
+}
+
+.particle-count-summary__meta,
+.particle-count-result__note,
+.particle-count-result__status {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  overflow-wrap: anywhere;
+}
+
+.particle-count-result__status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.particle-count-result__warnings {
+  display: grid;
+  gap: var(--space-1);
+  padding-inline-start: var(--space-4);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  overflow-wrap: anywhere;
+}
+
+.particle-count-result > .particle-count-mode {
+  margin-block-start: var(--space-2);
+}
+
+/* Celular: o selo vai para a linha de baixo do nome, como o "Adicionada anteriormente". */
+@media (max-width: 767.98px) {
+  .rdo-form-stage .upload-list-status {
+    grid-column: 2;
+    grid-row: 3;
+    justify-self: start;
+  }
+
+  .rdo-form-stage .upload-list-item--reorderable .upload-list-status {
+    grid-column: 3;
+  }
+}

@@ -1,5 +1,5 @@
 import { MechanicalMeasurementFields } from './MechanicalMeasurementFields';
-import type { ReactNode } from 'react';
+import { lazy, Suspense, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { listProjectSystems } from '../../api/projectSystems';
 import { scopedMeasurementMode, selectedProjectSystem, type ScopedMeasurementMode } from '../../utils/projectSystemSelection';
@@ -7,7 +7,8 @@ import { CLEANING_CHEMICAL_LABELS, CLEANING_STAGES, STANDARD_MATERIALS, cleaning
 import { inhibitionSystemValue, type InhibitionOptions } from '../../api/inhibitionOptions';
 import type { Manometer, ParticleCounter, Unit } from '../../types/domain';
 import type { UploadedFile } from '../../api/uploads';
-import { UploadField } from '../ui/UploadField';
+import { UploadField, type UploadPreviewFile } from '../ui/UploadField';
+import { Skeleton } from '../ui/ds';
 import { getServiceUploadGroup, updateServiceUploadGroup } from '../../utils/serviceUploadGroups';
 import { RemoveIconButton } from '../ui/RemoveIconButton';
 import { cleaningModePatch, flushingModePatch } from '../../utils/cleaningMeasurement';
@@ -223,7 +224,14 @@ interface ServiceFieldsProps {
   hideNotes?: boolean;
   appearance?: 'legacy' | 'design-system';
   transferServiceId?: string;
+  /** Data do RDO (AAAA-MM-DD): confere a data impressa nos tickets de contagem de partículas. */
+  reportDate?: string | null;
 }
+
+type UploadRenderer = (label: string, renderFileStatus?: (file: UploadPreviewFile) => ReactNode) => ReactNode;
+
+// Leitura automática dos tickets de contagem (feature 045): carregada só quando há contagem de partículas.
+const ParticleCountAutomatic = lazy(() => import('./ParticleCountAutomatic'));
 
 function updateArrayItem<T>(items: T[], index: number, next: T) {
   return items.map((item, itemIndex) => (itemIndex === index ? next : item));
@@ -758,13 +766,59 @@ function VolumeField({ data, onChange, disabled, invalidKey, groupKey }: Pick<Se
   );
 }
 
-function ParticulasBlock({ data, onChange, disabled, groupKey, invalidKey, counters = [], slot, upload }: Pick<ServiceFieldsProps, 'data' | 'onChange' | 'disabled' | 'groupKey' | 'invalidKey' | 'counters'> & { slot?: EquipmentSlotSource; upload: (label: string) => ReactNode }) {
+function ParticleCountManualFields({ data, onChange, disabled, groupKey }: Pick<ServiceFieldsProps, 'data' | 'onChange' | 'disabled' | 'groupKey'>) {
+  // O contador imprime 99 acima da classe 12 (formatParticleClass); o módulo inteiro só carrega com a leitura automática.
+  const above12 = [data.contagemInicialNas, data.contagemFinalNas].some(value => /^0*99$/.test(getString(value).trim()));
+  return (
+    <>
+      <div className="rdo-reading-group" role="group" aria-label="Leituras NAS">
+        <div className="rdo-reading-group__title">Leituras NAS</div>
+        <div className="fg-r2">
+          <div className="field-group">
+            <label htmlFor={fieldId(groupKey, 'contagemInicialNas')}>Inicial</label>
+            <input id={fieldId(groupKey, 'contagemInicialNas')} value={getString(data.contagemInicialNas)} disabled={disabled} onChange={event => onChange({ contagemInicialNas: event.target.value })} />
+          </div>
+          <div className="field-group">
+            <label htmlFor={fieldId(groupKey, 'contagemFinalNas')}>Final</label>
+            <input id={fieldId(groupKey, 'contagemFinalNas')} value={getString(data.contagemFinalNas)} disabled={disabled} onChange={event => onChange({ contagemFinalNas: event.target.value })} />
+          </div>
+        </div>
+        {above12 ? <small className="muted">99 = acima da classe 12: sai no relatório como &gt;12.</small> : null}
+      </div>
+      <div className="rdo-reading-group" role="group" aria-label="Leituras ISO">
+        <div className="rdo-reading-group__title">Leituras ISO</div>
+        <div className="fg-r2">
+          <div className="field-group">
+            <label htmlFor={fieldId(groupKey, 'contagemInicialIso')}>Inicial</label>
+            <input id={fieldId(groupKey, 'contagemInicialIso')} value={getString(data.contagemInicialIso)} disabled={disabled} onChange={event => onChange({ contagemInicialIso: event.target.value })} />
+          </div>
+          <div className="field-group">
+            <label htmlFor={fieldId(groupKey, 'contagemFinalIso')}>Final</label>
+            <input id={fieldId(groupKey, 'contagemFinalIso')} value={getString(data.contagemFinalIso)} disabled={disabled} onChange={event => onChange({ contagemFinalIso: event.target.value })} />
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
+/** Serviço continuado de outro dia: o início é anterior a este RDO. */
+function particleServiceStartDate(data: Record<string, unknown>, files: UploadedFile[], reportDate?: string | null) {
+  const continued = Boolean(data.__ongoingKey || data.__sourceServiceId)
+    || files.some(file => Boolean((file as UploadPreviewFile).__previouslyAdded || (file as UploadPreviewFile).previouslyAdded));
+  return continued ? null : reportDate || null;
+}
+
+function ParticulasBlock({ data, onChange, disabled, groupKey, invalidKey, counters = [], slot, upload, uploadsHidden, reportDate }: Pick<ServiceFieldsProps, 'data' | 'onChange' | 'disabled' | 'groupKey' | 'invalidKey' | 'counters' | 'reportDate'> & { slot?: EquipmentSlotSource; upload: UploadRenderer; uploadsHidden: boolean }) {
   const enabled = getString(data.houveParticulas) === 'Sim';
   const contadorId = fieldId(groupKey, 'contadorUtilizado');
   const selected = [getString(data.contadorUtilizado)];
   const resolved = resolveEquipmentSlot(slot, data, selected);
   const activeCounters: Array<{ id: string; code: string; serialNumber?: string }> = resolved?.options
     ?? counters.filter(counter => counter.isActive !== false);
+  const manualFields = <ParticleCountManualFields data={data} onChange={onChange} disabled={disabled} groupKey={groupKey} />;
+  const laudoFiles = uploadsHidden ? [] : getServiceUploadGroup(data, 'Foto do laudo');
+  const counterSerial = [...activeCounters, ...counters].find(counter => counter.id === getString(data.contadorUtilizado))?.serialNumber || null;
 
   return (
     <div className="field-group service-analysis-block">
@@ -799,33 +853,21 @@ function ParticulasBlock({ data, onChange, disabled, groupKey, invalidKey, count
               <EquipmentCategoryPicker source={slot} categoryIds={resolved?.categoryIds || []} label="Contador utilizado" disabled={disabled}
                 onSelect={ids => slot && onChange({ ...equipmentCategoryPatch(slot, data, ids), contadorUtilizado: retainSlotEquipment(slot, ids, selected)[0] || '' })} />
             </div>
-            <div className="rdo-reading-group" role="group" aria-label="Leituras NAS">
-              <div className="rdo-reading-group__title">Leituras NAS</div>
-              <div className="fg-r2">
-                <div className="field-group">
-                  <label htmlFor={fieldId(groupKey, 'contagemInicialNas')}>Inicial</label>
-                  <input id={fieldId(groupKey, 'contagemInicialNas')} value={getString(data.contagemInicialNas)} disabled={disabled} onChange={event => onChange({ contagemInicialNas: event.target.value })} />
-                </div>
-                <div className="field-group">
-                  <label htmlFor={fieldId(groupKey, 'contagemFinalNas')}>Final</label>
-                  <input id={fieldId(groupKey, 'contagemFinalNas')} value={getString(data.contagemFinalNas)} disabled={disabled} onChange={event => onChange({ contagemFinalNas: event.target.value })} />
-                </div>
-              </div>
-            </div>
-            <div className="rdo-reading-group" role="group" aria-label="Leituras ISO">
-              <div className="rdo-reading-group__title">Leituras ISO</div>
-              <div className="fg-r2">
-                <div className="field-group">
-                  <label htmlFor={fieldId(groupKey, 'contagemInicialIso')}>Inicial</label>
-                  <input id={fieldId(groupKey, 'contagemInicialIso')} value={getString(data.contagemInicialIso)} disabled={disabled} onChange={event => onChange({ contagemInicialIso: event.target.value })} />
-                </div>
-                <div className="field-group">
-                  <label htmlFor={fieldId(groupKey, 'contagemFinalIso')}>Final</label>
-                  <input id={fieldId(groupKey, 'contagemFinalIso')} value={getString(data.contagemFinalIso)} disabled={disabled} onChange={event => onChange({ contagemFinalIso: event.target.value })} />
-                </div>
-              </div>
-            </div>
-            {upload('Foto do laudo')}
+            {uploadsHidden ? manualFields : (
+              <Suspense fallback={<>{upload('Foto do laudo')}<Skeleton className="particle-count-result" variant="text" /></>}>
+                <ParticleCountAutomatic
+                  data={data}
+                  onChange={onChange}
+                  disabled={Boolean(disabled)}
+                  files={laudoFiles}
+                  reportDate={reportDate}
+                  serviceStartDate={particleServiceStartDate(data, laudoFiles, reportDate)}
+                  counterSerial={counterSerial}
+                  renderUpload={renderFileStatus => upload('Foto do laudo', renderFileStatus)}
+                  manualFields={manualFields}
+                />
+              </Suspense>
+            )}
           </div>
         </div>
       ) : null}
@@ -1020,13 +1062,14 @@ function ServiceFieldsContent({
   hideNotes = false,
   appearance = 'legacy',
   transferServiceId,
+  reportDate,
   scopeMode
 }: ServiceFieldsProps & { scopeMode: ScopedMeasurementMode | null }) {
   const normalizedType = normalizeServiceType(serviceType);
   const slotSource = (key: string): EquipmentSlotSource | undefined => equipments && rdoSlotMap && key in rdoSlotMap
     ? { key, primaryIds: rdoSlotMap[key], secondaryIds: rdoSecondarySlotMap?.[key] || [], categories: rdoEquipmentCategories, equipments, suggestedEquipmentIds }
     : undefined;
-  function upload(label: string) {
+  function upload(label: string, renderFileStatus?: (file: UploadPreviewFile) => ReactNode) {
     if (hideUploads) return null;
     return (
       <UploadField
@@ -1037,6 +1080,7 @@ function ServiceFieldsContent({
         disabled={disabled}
         appearance={appearance}
         onChange={files => setGroup(data, onChange, label, files)}
+        renderFileStatus={renderFileStatus}
       />
     );
   }
@@ -1345,7 +1389,7 @@ function ServiceFieldsContent({
           <EtapasSection serviceType={serviceType} data={data} onChange={onChange} disabled={disabled} invalidKey={invalidKey} />
         </ServiceFormSection>
         <ServiceFormSection title="Análises complementares" appearance={appearance} className="rdo-service-section--analysis">
-          <ParticulasBlock data={data} onChange={onChange} disabled={disabled} groupKey={groupKey} invalidKey={invalidKey} counters={counters} slot={slotSource('flushing.particulas')} upload={upload} />
+          <ParticulasBlock data={data} onChange={onChange} disabled={disabled} groupKey={groupKey} invalidKey={invalidKey} counters={counters} slot={slotSource('flushing.particulas')} upload={upload} uploadsHidden={hideUploads} reportDate={reportDate} />
           <DesidratacaoBlock data={data} onChange={onChange} disabled={disabled} groupKey={groupKey} units={units} slot={slotSource('flushing.desidratacao')} invalidKey={invalidKey} upload={upload} />
         </ServiceFormSection>
         <ServiceFormSection title="Observações" appearance={appearance}>
@@ -1375,7 +1419,7 @@ function ServiceFieldsContent({
           <EtapasSection serviceType={serviceType} data={data} onChange={onChange} disabled={disabled} invalidKey={invalidKey} />
         </ServiceFormSection>
         <ServiceFormSection title="Análises complementares" appearance={appearance} className="rdo-service-section--analysis">
-          <ParticulasBlock data={data} onChange={onChange} disabled={disabled} groupKey={groupKey} invalidKey={invalidKey} counters={counters} slot={slotSource('filtragem.particulas')} upload={upload} />
+          <ParticulasBlock data={data} onChange={onChange} disabled={disabled} groupKey={groupKey} invalidKey={invalidKey} counters={counters} slot={slotSource('filtragem.particulas')} upload={upload} uploadsHidden={hideUploads} reportDate={reportDate} />
           <DesidratacaoBlock data={data} onChange={onChange} disabled={disabled} groupKey={groupKey} units={units} slot={slotSource('filtragem.desidratacao')} invalidKey={invalidKey} upload={upload} />
         </ServiceFormSection>
         <ServiceFormSection title="Observações" appearance={appearance}>

@@ -33,6 +33,7 @@ import statisticsRouter from './resources/statistics.js';
 import surveysRouter from './resources/surveys.js';
 import unitsRouter from './resources/units.js';
 import uploadsRouter from './resources/uploads.js';
+import particleCountsRouter from './resources/particle-counts.js';
 import usersRouter from './resources/users.js';
 import allocationReviewRouter from './resources/allocation-review.js';
 import efetivoRouter from './resources/efetivo.js';
@@ -65,6 +66,7 @@ function mountRdoRoutes(targetRouter) {
   targetRouter.use('/particle-counters', countersRouter);
   targetRouter.use('/drafts', draftsRouter);
   targetRouter.use('/uploads', uploadsRouter);
+  targetRouter.use('/contagens-particulas', particleCountsRouter);
   targetRouter.use('/databook', databookRouter);
   targetRouter.use('/anotacoes', anotacoesRouter);
   targetRouter.use('/standby-analise', standbyAnaliseRouter);

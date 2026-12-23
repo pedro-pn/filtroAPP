@@ -15,6 +15,7 @@ import { loadRdoProgressRows, rdoServiceName } from './reports/rdo-progress-tabl
 import { reportWorkLocation } from '../../../shared/modules/rdo-project-context.js';
 import { readSafetyRefusals } from '../../../shared/modules/rdo-safety-refusal.js';
 import { isNightOnlyRdo } from '../../../shared/modules/rdo-night-only.js';
+import { formatParticleClass } from '../../../shared/modules/particle-count.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -165,8 +166,9 @@ function emptyWhenZero(value) {
 }
 
 function particleAnalysisText(fields, stage) {
-  const nas = stringify(getField(fields, [`Contagem ${stage} NAS`]));
-  const iso = stringify(getField(fields, [`Contagem ${stage} ISO`]));
+  // NAS 99 (acima da classe 12) sai como ">12" (feature 045).
+  const nas = formatParticleClass(stringify(getField(fields, [`Contagem ${stage} NAS`])));
+  const iso = formatParticleClass(stringify(getField(fields, [`Contagem ${stage} ISO`])));
   const combined = [
     nas ? `NAS ${nas}` : '',
     iso ? `ISO ${iso}` : ''

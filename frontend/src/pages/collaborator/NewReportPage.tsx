@@ -1491,6 +1491,7 @@ function SiteRdoFormPage() {
                       invalidKey={serviceInvalidKey(service.id)}
                       hideFinalization={effectiveServiceOnly}
                       appearance="design-system"
+                      reportDate={reportDate ? dateInputValue(reportDate) : null}
                     />
                   </div>
                 </Card>

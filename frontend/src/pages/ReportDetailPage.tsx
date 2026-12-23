@@ -1237,6 +1237,7 @@ function ManagerRdoEditor({ report }: { report: ReportSummary }) {
                     invalidKey={invalidServiceIdentification?.serviceId === service.id ? invalidServiceIdentification.field : invalidSystemTypeServiceId === service.id ? 'tipoSistema' : invalidFinalizationServiceId === service.id ? 'finalized' : null}
                     hideFinalization={serviceReportMode}
                     hideUploads={manualReport}
+                    reportDate={form.reportDate || null}
                     hideNotes={manualReport}
                     appearance="design-system"
                   />
@@ -1691,7 +1692,9 @@ function buildDerivedRows(report: ReportSummary) {
   };
 
   for (const label of fieldsByType[report.reportType] || []) {
-    const value = formatDetailValue(serviceData[label]);
+    const raw = formatDetailValue(serviceData[label]);
+    // NAS 99 (acima da classe 12, como o contador imprime) aparece como ">12" (feature 045).
+    const value = /^Contagem (inicial|final) NAS$/.test(label) && /^0?99$/.test(raw.trim()) ? '>12' : raw;
     if (value) rows.push({ label, value });
   }
 

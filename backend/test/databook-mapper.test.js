@@ -62,7 +62,7 @@ const derivados = [
   derivado('c3', 'RCPU', 3, '04', { serviceLinkKey: 'k-l102', resolvedUnits: ['UF 004'], totalMinutes: 1560,
     resolvedCounter: { code: 'CP-03', serialNumber: 'PC-1', certificate: { id: 'cert-cp' } },
     serviceData: { 'Desenhos / TAGs': 'L-102', 'Aprovado pelo cliente?': 'Sim', 'Houve contagem de partículas?': 'Sim',
-      'Contagem inicial ISO': '19/17/14', 'Contagem final ISO': '15/13/10', 'Contagem inicial NAS': '10', 'Contagem final NAS': '6',
+      'Contagem inicial ISO': '19/17/14', 'Contagem final ISO': '15/13/10', 'Contagem inicial NAS': '99', 'Contagem final NAS': '6',
       'Houve análise de umidade?': 'Não', 'Tipo de óleo': 'ISO VG 46' } }),
   // vínculo inferido por data + tipo + tags
   derivado('t2', 'RTP', 2, '04', { resolvedUnits: ['UTH 003'], serviceData: { 'Desenhos / TAGs': 'L-101', 'Aprovado pelo cliente?': 'Sim',
@@ -148,6 +148,8 @@ test('vínculos: explícito (RLQ), por chave de histórico (RCPU) e por data + t
   assert.deepEqual(semRdo.map(r => r.id), ['c4']);
   const rcpu = dados.dias[2].servicos[0].rcpu;
   assert.equal(rcpu.iso_final, '15/13/10');
+  assert.equal(rcpu.nas_inicial, '>12', 'NAS 99 (acima da classe 12) sai como ">12"');
+  assert.equal(rcpu.nas_final, '6');
   assert.equal(rcpu.contador, 'CP-03 – série PC-1');
   assert.equal(rcpu.contador_validade, '20/01/2027');
   assert.equal(rcpu.tempo_total, '26:00:00');

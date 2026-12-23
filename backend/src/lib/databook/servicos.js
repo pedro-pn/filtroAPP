@@ -1,6 +1,7 @@
 import { projectRdoService } from '../api-credentials/rdo-projection.js';
 import { quantidadeDoServico } from './progresso.js';
 import { materialSelection, orderedCleaningStages, selectedChemicalProducts } from '../../../../shared/modules/rdo-material.js';
+import { formatParticleClass } from '../../../../shared/modules/particle-count.js';
 
 // Serviço do RDO → relatório técnico do Data Book (RLF/RLI ficam fora por decisão do projeto).
 export const TIPO_POR_SERVICO = {
@@ -161,7 +162,8 @@ export function montarServico({ service, derivado = null, concluidas = 0, contad
       procedimento: PROCEDIMENTO_RCPU,
       tubulacoes: tubulacoes(sd.tubes),
       ...(particulas ? contadorRcpu(sc.resolvedCounter, contadores) : {}),
-      ...(particulas ? { iso_inicial: sd.initialIso || '', iso_final: sd.finalIso || '', nas_inicial: sd.initialNas || '', nas_final: sd.finalNas || '' } : {}),
+      // NAS 99 (acima da classe 12) sai como ">12" (feature 045); o gerador compara ">12" como acima de 12.
+      ...(particulas ? { iso_inicial: sd.initialIso || '', iso_final: sd.finalIso || '', nas_inicial: formatParticleClass(sd.initialNas), nas_final: formatParticleClass(sd.finalNas) } : {}),
       ...(umidade ? { umidade_inicial_ppm: sd.initialMoisturePpm || '', umidade_final_ppm: sd.finalMoisturePpm || '' } : {})
     };
   }

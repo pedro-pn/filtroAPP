@@ -16,6 +16,13 @@ import { convertDocxToPdf } from './report-pdf-from-docx.js';
 import { buildReportFileName } from './report-filename.js';
 import { readStoredImageAsset } from './stored-image.js';
 import { cleaningSystemQuantity } from './reports/cleaning-measurement.js';
+import {
+  formatParticleClass,
+  formatParticleCode,
+  formatParticleCount,
+  formatTicketDate,
+  particleStandardLabel
+} from '../../../shared/modules/particle-count.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -439,10 +446,11 @@ function buildRcpBaseData(report) {
 
   // Contagem de partículas
   const houvePart = /sim/i.test(stringify(getField(sd, ['Houve contagem de partículas?', 'Houve contagem de particulas?'])));
-  const startnas  = houvePart ? stringify(getField(sd, ['Contagem inicial NAS'])) : '';
-  const endnas    = houvePart ? stringify(getField(sd, ['Contagem final NAS'])) : '';
-  const startiso  = houvePart ? stringify(getField(sd, ['Contagem inicial ISO'])) : '';
-  const endiso    = houvePart ? stringify(getField(sd, ['Contagem final ISO'])) : '';
+  // NAS 99 (acima da classe 12) sai como ">12" (feature 045).
+  const startnas  = houvePart ? formatParticleClass(stringify(getField(sd, ['Contagem inicial NAS']))) : '';
+  const endnas    = houvePart ? formatParticleClass(stringify(getField(sd, ['Contagem final NAS']))) : '';
+  const startiso  = houvePart ? formatParticleClass(stringify(getField(sd, ['Contagem inicial ISO']))) : '';
+  const endiso    = houvePart ? formatParticleClass(stringify(getField(sd, ['Contagem final ISO']))) : '';
 
   // Análise de umidade
   const houveUmid = /sim/i.test(stringify(getField(sd, ['Houve análise de umidade?', 'Houve analise de umidade?'])));
@@ -521,6 +529,83 @@ function expandTubeRows(doc, sd, serviceType) {
   });
   cloneBefore(templateRow, clones);
   removeNode(templateRow);
+}
+
+// ── Tabela "Resultado das contagens de partículas" (feature 045) ──
+
+const NO_VALUE = '—';
+export const PARTICLE_TABLE_LEGEND = 'Contagens por 100 mL. Tamanhos em µm(c). "e": valor estimado pelo contador (baixa contagem).';
+
+function isEmptyParagraph(node) {
+  return node?.nodeType === 1 && node.tagName === 'w:p' && !elementText(node).trim()
+    && !node.getElementsByTagName('w:drawing').length;
+}
+
+function nextElement(node) {
+  let next = node?.nextSibling;
+  while (next && next.nodeType !== 1) next = next.nextSibling;
+  return next;
+}
+
+function ticketHeader(ticket) {
+  if (!ticket) {
+    return { datetime: NO_VALUE, test: NO_VALUE, standard: NO_VALUE, result: NO_VALUE, moisture: '' };
+  }
+  return {
+    datetime: [formatTicketDate(ticket.date), ticket.time].filter(Boolean).join(' ') || NO_VALUE,
+    test: [ticket.testNumber ? `Nº ${ticket.testNumber}` : '', ticket.testId].filter(Boolean).join(' · ') || NO_VALUE,
+    standard: particleStandardLabel(ticket.standard) || NO_VALUE,
+    result: formatParticleClass(ticket.result) || NO_VALUE,
+    moisture: safeText(ticket.moisture).trim()
+  };
+}
+
+function particleRowValues(row) {
+  return row
+    ? { count: formatParticleCount(row.count, row.countEstimated), code: formatParticleCode(row.code, row.codeEstimated, row.codeAbove) }
+    : { count: NO_VALUE, code: NO_VALUE };
+}
+
+/** Preenche a tabela inicial × final; sem leitura automática, a tabela sai do documento sem deixar espaço. */
+export function fillParticleCountTable(doc, summary) {
+  const templateRow = findFirstByText(doc, 'w:tr', '{{countsize}}');
+  const table = templateRow ? findAncestor(templateRow, 'w:tbl') : null;
+  if (!table) return;
+  const initial = summary?.initial || null;
+  if (!initial) {
+    const spacer = nextElement(table);
+    removeNode(table);
+    if (isEmptyParagraph(spacer)) removeNode(spacer);
+    return;
+  }
+  const final = summary.final || null;
+  const start = ticketHeader(initial);
+  const end = ticketHeader(final);
+  if (!start.moisture && !end.moisture) removeNode(findFirstByText(table, 'w:tr', '{{countstartmoisture}}'));
+  replacePlaceholders(table, Object.fromEntries(['datetime', 'test', 'standard', 'result', 'moisture'].flatMap(key => [
+    [`countstart${key}`, start[key] || (key === 'moisture' ? NO_VALUE : '')],
+    [`countend${key}`, end[key] || (key === 'moisture' ? NO_VALUE : '')]
+  ])));
+
+  const initialRows = Array.isArray(initial.rows) ? initial.rows : [];
+  const finalRows = Array.isArray(final?.rows) ? final.rows : [];
+  const sizes = [...new Set([...initialRows, ...finalRows].map(row => row?.size).filter(Boolean))];
+  const clones = sizes.map(size => {
+    const clone = templateRow.cloneNode(true);
+    const startRow = particleRowValues(initialRows.find(row => row?.size === size));
+    const endRow = particleRowValues(final ? finalRows.find(row => row?.size === size) : null);
+    replacePlaceholders(clone, {
+      countsize: size,
+      countstart: startRow.count,
+      countstartcode: startRow.code,
+      countend: endRow.count,
+      countendcode: endRow.code
+    });
+    return clone;
+  });
+  cloneBefore(templateRow, clones);
+  removeNode(templateRow);
+  replacePlaceholders(table, { countlegend: PARTICLE_TABLE_LEGEND });
 }
 
 function expandRcpCollaborators(doc, collaborators) {
@@ -610,6 +695,7 @@ export async function buildRcpDocx(report) {
     addHyperlinkToText(doc, sc.resolvedCounter?.serialNumber, sc.resolvedCounter?.certificate?.publicUrl);
     expandTubeRows(doc, sd, serviceType);
     expandRcpCollaborators(doc, collabs);
+    fillParticleCountTable(doc, sc.particleCountSummary);
     embedPhotos(zip, doc, '{{countphotos}}', countAssets);
     embedPhotos(zip, doc, '{{humidityphotos}}', humidAssets);
     embedSignature(zip, doc, signatureAsset);
