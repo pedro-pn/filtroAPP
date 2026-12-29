@@ -45,6 +45,9 @@ type ReturnDialogState = {
   collaboratorId: string;
   items: { record: EpiRecord; quantity: string }[];
   skipped: EpiRecord[];
+  // Devoluções com link em vigor que será trocado; as "órfãs" estão no mesmo link, mas fora desta seleção.
+  replaced: EpiRecord[];
+  orphaned: EpiRecord[];
   devolutionDate: string;
 };
 type CatalogSizeSettings = { hasSizes: boolean; sizes: string[] };
@@ -65,6 +68,10 @@ function recordLabel(record: EpiRecord) {
 function hasActiveSignatureRequest(record: EpiRecord) {
   return record.signatureRequest?.status === 'PENDING'
     && new Date(record.signatureRequest.expiresAt).getTime() > Date.now();
+}
+
+function pendingReturnOf(collaborator: EpiCollaborator, record: EpiRecord) {
+  return collaborator.epiRecords.find(item => item.pendingReturn && !item.archivedAt && item.returnSourceRecordId === record.id);
 }
 
 function emptyCatalogSizes(): CatalogSizeSettings {
@@ -480,22 +487,29 @@ export function EpiPage() {
   }
 
   function openReturnDialog(collaborator: EpiCollaborator, records: EpiRecord[]) {
-    // Uma assinatura em aberto (da entrega ou de outra devolução) impede devolver o item agora.
-    const isBlocked = (record: EpiRecord) => !canReturn(record) || hasActiveSignatureRequest(record)
-      || collaborator.epiRecords.some(item => item.pendingReturn && !item.archivedAt
-        && item.returnSourceRecordId === record.id && hasActiveSignatureRequest(item));
+    // A entrega com assinatura em aberto precisa ser resolvida antes; a devolução pendente pode ser reemitida.
+    const isBlocked = (record: EpiRecord) => !canReturn(record) || hasActiveSignatureRequest(record);
     const available = records.filter(record => !isBlocked(record));
     if (!available.length) {
       showToast(records.length > 1
-        ? 'Os EPIs selecionados já foram devolvidos ou aguardam assinatura.'
-        : 'Este EPI já foi devolvido ou aguarda assinatura.', 'error');
+        ? 'Os EPIs selecionados já foram devolvidos ou aguardam a assinatura da entrega.'
+        : 'Este EPI já foi devolvido ou aguarda a assinatura da entrega.', 'error');
       return;
     }
+    const pending = available.flatMap(record => pendingReturnOf(collaborator, record) || []);
+    const replaced = pending.filter(hasActiveSignatureRequest);
+    const replacedRequestIds = new Set(replaced.map(item => item.signatureRequestId));
     setReturnDialog({
       collaboratorId: collaborator.id,
-      items: available.map(record => ({ record, quantity: String(availableToReturn(record)) })),
+      items: available.map(record => ({
+        record,
+        quantity: String(pendingReturnOf(collaborator, record)?.quantity ?? availableToReturn(record))
+      })),
       skipped: records.filter(isBlocked),
-      devolutionDate: todayInputDate()
+      replaced,
+      orphaned: collaborator.epiRecords.filter(item => item.pendingReturn && !item.archivedAt
+        && replacedRequestIds.has(item.signatureRequestId) && !replaced.includes(item)),
+      devolutionDate: pending.map(item => dateInput(item.devolutionDate)).sort().at(-1) || todayInputDate()
     });
   }
 
@@ -661,6 +675,9 @@ export function EpiPage() {
               const allVisibleRecordsSelected = visibleRecords.length > 0 && selectedVisibleRecords.length === visibleRecords.length;
               const hasSelectedSigned = selectedActiveRecords.some(record => record.signedAt);
               const hasSelectedActiveRequest = selectedActiveRecords.some(hasActiveSignatureRequest);
+              // Entregas assinadas com devolução pendente: "solicitar" significa reemitir o link da devolução.
+              const isReturnSignature = selectedActiveRecords.length > 0
+                && selectedActiveRecords.every(record => canReturn(record) && !hasActiveSignatureRequest(record) && pendingReturnOf(collaborator, record));
               const unsigned = activeRecords.filter(record => !record.signedAt).length;
               return (
                 <section className="page-card epi-collaborator-card" key={collaborator.id}>
@@ -855,10 +872,10 @@ export function EpiPage() {
                             <Button
                               variant="primary"
                               size="sm"
-                              disabled={!selectedRecordIds.size || hasSelectedSigned || requestSignatureMutation.isPending}
-                              onClick={() => requestSignatureMutation.mutate(collaborator.id)}
+                              disabled={!selectedRecordIds.size || (hasSelectedSigned && !isReturnSignature) || requestSignatureMutation.isPending || returnRecordMutation.isPending}
+                              onClick={() => isReturnSignature ? openReturnDialog(collaborator, selectedActiveRecords) : requestSignatureMutation.mutate(collaborator.id)}
                             >
-                              {hasSelectedActiveRequest ? 'Solicitar novamente' : 'Solicitar assinatura'}
+                              {hasSelectedActiveRequest || isReturnSignature ? 'Solicitar novamente' : 'Solicitar assinatura'}
                             </Button>
                           </>
                         ) : null}
@@ -893,7 +910,7 @@ export function EpiPage() {
                               <strong>{record.epiName}</strong>
                               <small>{caLabel(record.ca)}{record.size ? ` · Tam. ${record.size}` : ''} · Qtd. {record.quantity} · Forn. {formatDate(record.lendDate)} · Dev. {formatDate(record.devolutionDate)}{record.archivedAt ? ` · Arq. ${formatDate(record.archivedAt)}` : ''}</small>
                               {record.returnedQuantity && !record.returnSourceRecordId ? <small>Devolvido: {record.returnedQuantity} · Saldo com o colaborador: {record.remainingQuantity}</small> : null}
-                              {record.pendingReturnQuantity ? <small>Devolução de {record.pendingReturnQuantity} unidade(s) aguardando assinatura.</small> : null}
+                              {record.pendingReturnQuantity ? <small>Devolução de {record.pendingReturnQuantity} unidade(s) {hasActiveSignatureRequest(pendingReturnOf(collaborator, record) || record) ? 'aguardando assinatura.' : 'sem link válido. Solicite novamente.'}</small> : null}
                             </div>
                             <Badge tone={record.signedAt ? 'success' : record.signatureRequest?.status === 'PENDING' ? 'warning' : 'neutral'}>{signedLabel(record)}</Badge>
                             {isTechnician ? (
@@ -1001,6 +1018,7 @@ export function EpiPage() {
             returnRecordMutation.mutate({
               collaboratorId: returnDialog.collaboratorId,
               items,
+              replacePending: returnDialog.replaced.length > 0 || undefined,
               devolutionDate: inputDateToPtBr(returnDialog.devolutionDate) || ''
             });
           }}>
@@ -1030,9 +1048,15 @@ export function EpiPage() {
                 </div>
               );
             })}
+            {returnDialog.replaced.length ? (
+              <Alert tone="warning">
+                Já existe link de devolução para: {returnDialog.replaced.map(recordLabel).join(', ')}. Ele deixará de valer; envie o novo ao colaborador.
+                {returnDialog.orphaned.length ? ` No mesmo link também estão: ${returnDialog.orphaned.map(recordLabel).join(', ')}. Cancele e selecione-os para incluir no novo link.` : ''}
+              </Alert>
+            ) : null}
             {returnDialog.skipped.length ? (
               <Alert tone="warning">
-                Fora desta devolução, por já terem sido devolvidos ou aguardarem assinatura: {returnDialog.skipped.map(recordLabel).join(', ')}.
+                Fora desta devolução, por já terem sido devolvidos ou aguardarem a assinatura da entrega: {returnDialog.skipped.map(recordLabel).join(', ')}.
               </Alert>
             ) : null}
             <div className="field-group">

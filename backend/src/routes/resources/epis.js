@@ -124,6 +124,8 @@ const returnRecordSchema = z.object({
 
 const returnRecordsSchema = z.object({
   devolutionDate: returnRecordSchema.shape.devolutionDate,
+  // Confirmação explícita para trocar uma devolução ainda não assinada; o link anterior é revogado.
+  replacePending: z.boolean().optional(),
   items: z.array(z.object({
     recordId: z.string().trim().min(1),
     quantity: returnRecordSchema.shape.quantity
@@ -734,7 +736,7 @@ async function createPendingReturnSignatureRequest(tx, { current, returnedAt, qu
 }
 
 // Vincula uma devolução a uma solicitação de assinatura, que pode reunir vários EPIs.
-async function attachPendingReturn(tx, { current, returnedAt, quantity, userId, signatureRequestId }) {
+async function attachPendingReturn(tx, { current, returnedAt, quantity, userId, signatureRequestId, replacePending = false, evidence }) {
   if (current.archivedAt || current.devolutionDate || current.pendingReturn || current.returnSourceRecordId) {
     throw epiReturnConflictError();
   }
@@ -760,7 +762,8 @@ async function attachPendingReturn(tx, { current, returnedAt, quantity, userId, 
 
   if (pending) {
     const status = recordSignatureRequestStatus(pending);
-    if (status && status !== 'EXPIRED') {
+    const isReplacing = replacePending && isActivePendingRequest(pending.signatureRequest);
+    if (status && status !== 'EXPIRED' && !isReplacing) {
       assertNoActivePendingEpiSignatureRequest(pending);
       const error = new Error('Já existe uma devolução pendente de assinatura para este EPI.');
       error.status = 409;
@@ -772,6 +775,7 @@ async function attachPendingReturn(tx, { current, returnedAt, quantity, userId, 
         where: { id: pending.signatureRequestId, status: 'PENDING' },
         data: { status: 'EXPIRED' }
       });
+      if (isReplacing) await logEpiSignatureRequestEvent(tx, pending.signatureRequest, 'EXPIRED', evidence);
     }
     return tx.epiRecord.update({
       where: { id: pending.id },
@@ -812,7 +816,7 @@ function epiReturnItemError(error, record, index) {
   return error;
 }
 
-async function createEpiReturnRequest(tx, { collaboratorId, items, returnedAt, userId }) {
+async function createEpiReturnRequest(tx, { collaboratorId, items, returnedAt, userId, replacePending, evidence }) {
   // Mesma ordem de bloqueio da confirmação, para não haver deadlock entre lotes.
   for (const id of items.map(item => item.recordId).sort()) await lockEpiRecord(tx, id);
   const found = await tx.epiRecord.findMany({
@@ -832,7 +836,7 @@ async function createEpiReturnRequest(tx, { collaboratorId, items, returnedAt, u
     const current = byId.get(item.recordId);
     try {
       records.push(await attachPendingReturn(tx, {
-        current, returnedAt, quantity: item.quantity, userId, signatureRequestId: request.id
+        current, returnedAt, quantity: item.quantity, userId, signatureRequestId: request.id, replacePending, evidence
       }));
     } catch (error) {
       throw epiReturnItemError(error, current, index);
@@ -1421,7 +1425,9 @@ defineRoute(router, {
     collaboratorId: req.params.id,
     items: data.items,
     returnedAt,
-    userId: req.auth.user.id
+    userId: req.auth.user.id,
+    replacePending: data.replacePending,
+    evidence: signatureEvidenceFromRequest(req)
   }));
   res.status(201).json(result);
 }));

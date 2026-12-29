@@ -35066,6 +35066,9 @@
                     "type": "string",
                     "minLength": 1
                   },
+                  "replacePending": {
+                    "type": "boolean"
+                  },
                   "items": {
                     "minItems": 1,
                     "maxItems": 100,
