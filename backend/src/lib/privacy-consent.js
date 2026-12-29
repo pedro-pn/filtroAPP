@@ -1,5 +1,7 @@
 export const SIGNATURE_RDO_NOTICE_VERSION = 'signature_rdo_v1';
-export const SIGNATURE_EPI_NOTICE_VERSION = 'signature_epi_v1';
+export const SIGNATURE_EPI_NOTICE_VERSION = 'signature_epi_v2';
+// Páginas abertas antes da v2 (que passou a citar a devolução) ainda exibem e enviam a v1.
+export const SIGNATURE_EPI_LEGACY_NOTICE_VERSIONS = ['signature_epi_v1'];
 export const SIGNATURE_AVULSA_NOTICE_VERSION = 'signature_avulsa_v1';
 export const SURVEY_NOTICE_VERSION = 'survey_notice_v1';
 export const CLIENT_PRIVACY_NOTICE_VERSION = 'client_account_privacy_v1';

@@ -88,7 +88,7 @@ export interface EpiPublicSignaturePayload {
     registrationNumber?: string | null;
     admissionDate?: string | null;
   } | null;
-  records: EpiRecord[];
+  records: (EpiRecord & { isReturn?: boolean })[];
 }
 
 export async function listEpiCollaborators() {

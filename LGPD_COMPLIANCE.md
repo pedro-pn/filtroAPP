@@ -328,14 +328,18 @@ Legenda: `[ ]` pendente, `[x]` concluído. Manter este checklist no repositório
 > **Retenção:** esses dados integram o documento assinado e serão mantidos por 5 anos, conforme o Código Civil (art. 206, §5°, I).
 > **Controlador:** Filtrovali Serviços de Filtragem de Óleos Industriais e Limpeza de Tubulações Ltda — privacidade@filtrovali.com.br
 
-##### `signature_epi_v1` — Aviso de privacidade na assinatura pública de EPI
+##### `signature_epi_v2` — Aviso de privacidade na assinatura pública de EPI
 
-> Ao assinar o recebimento deste EPI, os seguintes dados serão coletados e armazenados como evidência do registro trabalhista:
+A v2 passou a citar também a devolução; a v1 mencionava só o recebimento/entrega. Dados coletados, base legal e retenção não mudaram. O backend ainda aceita a v1 de páginas abertas antes da atualização e grava a versão efetivamente exibida.
+
+Redação da v1, à qual se referem as assinaturas anteriores: "Ao assinar o recebimento deste EPI, […]" e "Finalidade: registro obrigatório de entrega de equipamento de proteção individual."; o restante é idêntico.
+
+> Ao assinar a entrega ou a devolução deste EPI, os seguintes dados serão coletados e armazenados como evidência do registro trabalhista:
 > - Seu nome declarado
 > - Imagem da sua assinatura manuscrita
 > - Endereço IP e informações do seu navegador/dispositivo
 >
-> **Finalidade:** registro obrigatório de entrega de equipamento de proteção individual.
+> **Finalidade:** registro obrigatório de entrega e devolução de equipamento de proteção individual.
 > **Base legal:** execução de contrato de trabalho (Lei 13.709/2018, Art. 7°, V).
 > **Retenção:** 20 anos, conforme NR-1 e entendimento consolidado do TST.
 > **Controlador:** Filtrovali Serviços de Filtragem de Óleos Industriais e Limpeza de Tubulações Ltda — privacidade@filtrovali.com.br

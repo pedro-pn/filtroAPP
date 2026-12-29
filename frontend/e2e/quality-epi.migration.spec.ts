@@ -595,9 +595,32 @@ test('Assinatura pública de EPI: consentimento, confirmação e ficha assinada'
   });
   await expect(dialog.getByAltText('Prévia da assinatura')).toBeVisible();
   await dialog.getByRole('button', { name: 'Confirmar assinatura' }).click();
-  await expect.poll(() => submitted).toMatchObject({ signerName: 'Marina Operações', privacyNoticeAccepted: true });
+  await expect.poll(() => submitted).toMatchObject({ signerName: 'Marina Operações', privacyNoticeAccepted: true, privacyNoticeVersion: 'signature_epi_v2' });
   await expect(page.getByText('Link de assinatura encerrado')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Baixar PDF assinado' })).toBeVisible();
+});
+
+test('Assinatura pública de EPI: a devolução é identificada para quem assina', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await useFixtures(page, 'light');
+  await page.route('**/api/epi/public-sign/test-token', route => route.fulfill({
+    status: 200, contentType: 'application/json', body: JSON.stringify({
+      status: 'ACTIVE', expiresAt: '2026-10-15',
+      collaborator: { id: collaborator.id, name: collaborator.name, role: 'Técnica' },
+      records: ['Capacete', 'Luva'].map(epiName => ({
+        ...collaborator.epiRecords[0], id: epiName, epiName, isReturn: true, devolutionDate: '2026-10-01'
+      }))
+    })
+  }));
+  await page.goto('/epi/assinar/test-token');
+  await expect(page.getByText('Devolução de EPI', { exact: true })).toBeVisible();
+  await expect(page.getByText('Você está assinando uma devolução')).toBeVisible();
+  await expect(page.locator('.epi-public-row').getByText('Devolvido em 01/10/2026')).toHaveCount(2);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+  await page.screenshot({ path: test.info().outputPath('link-devolucao.png'), fullPage: true });
+  await page.getByRole('checkbox').check();
+  await page.getByRole('button', { name: 'Assinar devolução' }).click();
+  await expect(page.getByRole('dialog')).toContainText('Assinar devolução de EPIs');
 });
 
 test('Acesso sem papéis de Qualidade ou EPI é redirecionado', async ({ page }) => {

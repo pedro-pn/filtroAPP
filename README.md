@@ -435,7 +435,7 @@ Cenários de planejamento e contratações previstas existem só na API interna 
 - Fichas por colaborador, com busca, seleção em lote e PDF da ficha (ativos ou arquivados)
 - **Assinatura por link público** (`/epi/assinar/:token`, válido por 7 dias), com aviso de privacidade; o PDF assinado fica no link por 24 horas e a autenticidade é conferida em `/validar-epi/:codigo`
 - Solicitar de novo substitui o link ativo; solicitações têm log de auditoria
-- **Devolução total ou parcial** de EPI assinado: quantidade e data geram novo link de assinatura, sem passar do saldo não devolvido; vários EPIs selecionados saem em um único link, e devoluções ainda não assinadas podem ser reemitidas (o link anterior deixa de valer)
+- **Devolução total ou parcial** de EPI assinado: quantidade e data geram novo link de assinatura, sem passar do saldo não devolvido; vários EPIs selecionados saem em um único link, e devoluções ainda não assinadas podem ser reemitidas (o link anterior deixa de valer); a página do link informa que se trata de devolução
 - EPI não assinado pode ser editado (sem solicitação ativa) ou removido; remover com assinatura pendente cancela a entrega e expira o link
 - **Guarda de 20 anos (NR-6)**: entrega assinada não é editada nem excluída, só arquivada; a regra também vale no banco, por trigger
 - Arquivar e restaurar registros, inclusive assinados; um EPI devolvido só é restaurado sem devolução vinculada ativa
