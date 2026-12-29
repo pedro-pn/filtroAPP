@@ -30,7 +30,7 @@ export const API_SCOPES = Object.freeze([
     exposedFields: ['emailCorporativo', 'userId'], excludedFields: ['e-mail pessoal', 'CPF', 'telefone', 'credenciais', 'dados completos do usuário'] },
   { code: 'efetivo.conferencia.read', domain: 'Planejamento de efetivo', label: 'Ler alocação diária e status de conferência (Conecta)',
     description: 'Alocações conferidas, ajustes e sugestões automáticas, com status de confirmação, colaborador, matrícula, projetos e CNPJ do cliente. Exige acesso a todos os projetos.',
-    sensitivity: 'PERSONAL', status: 'AVAILABLE', dependencies: [], models: ['AllocationReviewDay', 'AllocationReviewRow', 'AllocationReviewWeek', 'AllocationReviewDayProject'],
+    sensitivity: 'PERSONAL', status: 'AVAILABLE', dependencies: [], models: ['AllocationReviewDay', 'AllocationReviewRow', 'AllocationReviewWeek', 'AllocationReviewDayProject', 'AllocationReviewVisit'],
     exposedFields: ['id', 'date', 'kind', 'collaborator.id', 'collaborator.code', 'collaborator.name', 'collaborator.registrationNumber', 'projects.id', 'projects.code', 'projects.name', 'projects.clientName', 'projects.clientCnpj', 'confirmationStatus', 'confirmedAt', 'weekStart', 'weekVersion', 'updatedAt'],
     excludedFields: ['CPF', 'salários', 'observações livres', 'documentos médicos', 'fontes detalhadas da sugestão', 'identidade do conferente'] },
   { code: 'projetos.condicoes.valores.read', domain: 'Projetos, clientes e configurações', label: 'Ler diária de stand-by dos equipamentos',

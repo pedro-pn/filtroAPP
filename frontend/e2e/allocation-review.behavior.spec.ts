@@ -472,3 +472,71 @@ for (const viewport of [{ width: 360, height: 780, name: 'mobile' }, { width: 13
     await expectNoHorizontalOverflow(page);
   });
 }
+
+test.describe('visita técnica', () => {
+  const visit = (extra: Record<string, unknown>) => ({
+    id: 'v1', name: 'Aciaria Modelo Joinville', firstDay: '2026-10-27', lastDay: '2026-10-28', dayCount: 2, collaboratorCount: 1,
+    project: null, linkSource: null, linkedAt: null, suggestions: [], ...extra
+  });
+
+  test('exige o nome do lugar e envia a visita sem projeto', async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 900 });
+    const { writes } = await mockApi(page, ['efetivo:allocation-review']);
+    await page.goto(`/efetivo?section=conferencia&semana=${WEEK}`);
+    await page.getByRole('button', { name: /Caio Menezes, 29\/10: Sem informação/ }).first().click();
+    const dialog = page.getByRole('dialog', { name: 'Caio Menezes' });
+    await dialog.getByRole('radio', { name: /Visita técnica/ }).check();
+    await dialog.getByRole('button', { name: 'Confirmar escolha' }).click();
+    await expect(dialog.getByText('Informe o nome do projeto ou lugar.')).toBeVisible();
+    expect(writes).toEqual([]);
+    await dialog.getByLabel(/Nome do projeto ou lugar/).fill('  Aciaria Modelo Joinville ');
+    await page.screenshot({ path: '../output/playwright/allocation-review/visit-panel.png' });
+    await dialog.getByRole('button', { name: 'Confirmar escolha' }).click();
+    await expect.poll(() => writes.length).toBe(1);
+    expect((writes[0].body as { items: unknown[] }).items).toEqual([
+      { collaboratorId: 'c-caio', date: '2026-10-29', kind: 'VISITA_TECNICA', projectIds: [], visitName: 'Aciaria Modelo Joinville', note: null }
+    ]);
+  });
+
+  test('reabrir o dia mantém a mesma visita e mostra a missão vinculada', async ({ page }) => {
+    const { writes } = await mockApi(page, ['efetivo:allocation-review']);
+    const response = weekResponse();
+    const day = response.rows[2].days[3] as unknown as Record<string, unknown>;
+    Object.assign(day, { pending: false, pendingReason: null, saved: true, edited: true,
+      value: { kind: 'VISITA_TECNICA', projectIds: ['p5812'], visitId: 'v1', visitName: 'Barra Mansa ETA', visitLinkSource: 'AUTO' } });
+    await page.route(`**/api/efetivo/conferencia-alocacao/semanas/${WEEK}`, route => route.fulfill({ json: response }));
+    await page.goto(`/efetivo?section=conferencia&semana=${WEEK}`);
+    await page.getByRole('button', { name: /Caio Menezes, 29\/10: Visita → 5812 Barra Mansa ETA/ }).first().click();
+    const dialog = page.getByRole('dialog', { name: 'Caio Menezes' });
+    await expect(dialog.getByText(/Vinculada à missão 5812/)).toBeVisible();
+    await dialog.getByRole('button', { name: 'Salvar' }).click();
+    await expect.poll(() => writes.length).toBe(1);
+    expect((writes[0].body as { items: unknown[] }).items).toEqual([
+      { collaboratorId: 'c-caio', date: '2026-10-29', kind: 'VISITA_TECNICA', projectIds: [], visitId: 'v1', note: null }
+    ]);
+  });
+
+  for (const [name, width] of [['desktop', 1366], ['celular', 390]] as const) {
+    test(`vincula a sugestão e desfaz o vínculo do app (${name})`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      const suggestion = { id: 'p5812', code: '5812', name: 'Barra Mansa ETA', clientName: 'Barra Mansa' };
+      const { writes } = await mockApi(page, ['efetivo:allocation-review'], { visits: [
+        visit({ suggestions: [suggestion] }),
+        visit({ id: 'v2', name: 'Barra Mansa', project: suggestion, linkSource: 'AUTO', linkedAt: '2026-11-02T12:00:00.000Z' })
+      ] });
+      await page.goto(`/efetivo?section=conferencia&semana=${WEEK}`);
+      const box = page.locator('[data-allocation-review-visits]');
+      await expect(box.getByText('Visitas técnicas: 1 sem missão, 1 vinculada há pouco')).toBeVisible();
+      await expectNoHorizontalOverflow(page);
+      await page.screenshot({ path: `../output/playwright/allocation-review/visits-${name}.png`, fullPage: true });
+      await box.getByRole('button', { name: 'Vincular à 5812 · Barra Mansa' }).click();
+      await page.getByRole('button', { name: 'Vincular', exact: true }).click();
+      await expect.poll(() => writes.length).toBe(1);
+      expect(writes[0]).toMatchObject({ method: 'POST', path: '/api/efetivo/conferencia-alocacao/visitas/v1/vincular', body: { projectId: 'p5812' } });
+      await box.getByRole('button', { name: 'Desfazer vínculo' }).click();
+      await page.getByRole('dialog').getByRole('button', { name: 'Desfazer vínculo' }).click();
+      await expect.poll(() => writes.length).toBe(2);
+      expect(writes[1].path).toBe('/api/efetivo/conferencia-alocacao/visitas/v2/desvincular');
+    });
+  }
+});

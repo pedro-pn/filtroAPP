@@ -112,6 +112,8 @@ INSERT INTO _anon_plan (tbl, col, strategy, expr) VALUES
   ('ConectaRhAggregate', 'data', 'set', '''{}'''),
   ('AllocationReviewWeekEvent', 'note', 'null', NULL),
   ('AllocationReviewDay', 'note', 'null', NULL),
+  ('AllocationReviewVisit', 'name', 'set', '''visita '' || pg_temp.anon_hash({col})'),
+  ('AllocationReviewVisit', 'normalizedName', 'set', '''visita '' || pg_temp.anon_hash({col})'),
 
   -- Ponto: nomes e matrículas viram hash estável (as ligações entre tabelas continuam).
   ('PontoPeriodSummary', 'registrationNumber', 'set', '''STG-'' || pg_temp.anon_hash({col})'),

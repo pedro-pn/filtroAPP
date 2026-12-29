@@ -8,7 +8,7 @@ import { isPontoTravelTag } from '../../pontomais/normalize.js';
 import { SEDE_OMIE_CODES, SEDE_OPERATIONAL_CODES } from '../../acompanhamento/sede-cost-centers.js';
 import { isCollaboratorActiveOn } from '../planning/capacity.js';
 import { isAppAdmin } from '../access.js';
-import { ABSENCE_ALERT_KINDS } from './schemas.js';
+import { ABSENCE_ALERT_KINDS, VISIT_KIND } from './schemas.js';
 import { PENDING_REASON, sameAllocation, sourceFingerprint, suggestDay } from './suggestion.js';
 import { locationEvidence } from './location.js';
 
@@ -27,7 +27,7 @@ const SYNTHETIC_TAGS = new Set(['Dia sem atividade/viagem']);
 const SAO_PAULO_DATE = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit'
 });
-const REVIEW_WEEK_INCLUDE = { rows: { include: { days: { include: { projects: { select: { projectId: true } } } } } } };
+const REVIEW_WEEK_INCLUDE = { rows: { include: { days: { include: { projects: { select: { projectId: true } }, visit: { select: { id: true, name: true, projectId: true, linkSource: true } } } } } } };
 const COLLABORATOR_SELECT = {
   id: true, name: true, isActive: true, admissionDate: true, terminationDate: true,
   workforceClassificationOverride: true, allocationReviewEnabled: true,
@@ -103,14 +103,20 @@ function pontoFromTrail(trail, sedeProjectIds = new Set()) {
 
 function savedValue(day) {
   if (!day) return null;
-  return { kind: day.kind, projectIds: (day.projects || []).map(item => item.projectId).sort() };
+  return {
+    kind: day.kind,
+    projectIds: (day.projects || []).map(item => item.projectId).sort(),
+    ...(day.kind === VISIT_KIND && day.visit
+      ? { visitId: day.visit.id, visitName: day.visit.name, visitLinkSource: day.visit.linkSource || null }
+      : {})
+  };
 }
 
 function mostFrequentProject(days) {
   const counts = new Map();
   for (const day of days) {
     const value = day.value;
-    if (!value || !['PROJECT', 'TRAVEL'].includes(value.kind)) continue;
+    if (!value) continue; // só projeto, viagem e visita já vinculada levam projectIds
     for (const projectId of value.projectIds) counts.set(projectId, (counts.get(projectId) || 0) + 1);
   }
   let best = null;
@@ -413,7 +419,7 @@ function projectEvidence(context, collaboratorId, dateKey) {
   const { reportsByKey, manualByKey, savedByKey } = indexesOf(context);
   const key = `${collaboratorId}|${dateKey}`;
   const saved = savedByKey.get(key);
-  if (saved && ['PROJECT', 'TRAVEL'].includes(saved.kind)) return (saved.projects || []).map(item => item.projectId);
+  if (saved && ['PROJECT', 'TRAVEL', VISIT_KIND].includes(saved.kind)) return (saved.projects || []).map(item => item.projectId);
   if (saved) return [];
   const manual = manualByKey.get(key);
   if (manual?.length) return [...new Set(manual)];
@@ -724,7 +730,7 @@ export async function getReviewMonth({ yearMonth, now = new Date(), user = null,
     });
     for (const day of monthDays) {
       if (!day.eligible || !day.value || day.isFuture) continue;
-      const keys = ['PROJECT', 'TRAVEL'].includes(day.value.kind)
+      const keys = day.value.projectIds.length
         ? day.value.projectIds.map(id => `P:${id}`)
         : [`K:${day.value.kind}`];
       const share = 1 / Math.max(1, keys.length);

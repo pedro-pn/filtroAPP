@@ -15,7 +15,7 @@ import { FAR_FROM_ALLOCATION_M, LOCATION_COLLECTION_START, MAX_RELIABLE_ACCURACY
  */
 
 const EVIDENCE_SOURCES = new Set(['APP', 'APP_OFFLINE']);
-const ALLOCATION_KINDS = new Set(['PROJECT', 'TRAVEL', 'SEDE']);
+const ALLOCATION_KINDS = new Set(['PROJECT', 'TRAVEL', 'SEDE', 'VISITA_TECNICA']);
 const SEDE_KEY = 'sede';
 const REASONS = Object.freeze({
   unavailable: 'Localização não disponível para este dia.',
@@ -24,6 +24,7 @@ const REASONS = Object.freeze({
   confirms: 'Há batida dentro do local da alocação do dia.',
   confirmsRegion: 'Há batida na região (cidade) da alocação do dia; o local cadastrado é só de cidade.',
   ambiguous: 'As batidas caíram numa área com mais de um local (região compartilhada).',
+  visit: 'Visita técnica ainda sem missão: não há local para comparar.',
   travel: 'Dia de viagem: as batidas mostram o trajeto.',
   divergesOther: 'Há batida no local de outra obra ou da Sede, e nenhuma no local da alocação.',
   divergesFar: 'Todas as batidas ficaram a mais de 30 km do local da alocação.',
@@ -231,6 +232,7 @@ export function locationEvidence({ dateKey, punches = [], sites = [], value = nu
     return { ...base, state: 'ambiguous', reason: REASONS.ambiguous, sharedCandidates: sortKeys(sharedOwners).map(candidateOf) };
   }
   if (value?.kind === 'TRAVEL') return { ...base, state: 'inconclusive', reason: REASONS.travel };
+  if (value?.kind === 'VISITA_TECNICA' && !allocationKeys.size) return { ...base, reason: REASONS.visit };
   if (otherOnly) return { ...base, state: 'diverges', reason: REASONS.divergesOther };
   if (allocationSites.length) {
     const located = reliable.filter(punch => isValidCoordinate(punch.latitude, punch.longitude));

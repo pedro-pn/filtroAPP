@@ -16,6 +16,8 @@ import type { ReviewGroupMode, ReviewShowFilter } from './allocationReviewParams
 
 // Apresentação da conferência semanal de alocação (feature 037).
 
+export const ALLOCATION_REVIEW_VISITS_QUERY_KEY = ['allocation-review-visits'];
+
 
 export const KIND_LABELS: Record<AllocationReviewValueKind, string> = {
   PROJECT: 'Projeto',
@@ -26,6 +28,7 @@ export const KIND_LABELS: Record<AllocationReviewValueKind, string> = {
   FERIAS: 'Férias',
   AFASTAMENTO: 'Afastamento',
   TREINAMENTO: 'Treinamento',
+  VISITA_TECNICA: 'Visita técnica',
   NONE: 'Sem informação'
 };
 
@@ -110,11 +113,12 @@ export function monthLabel(yearMonth: string) {
 // Abreviação de um dia na visão do mês.
 export function monthCellLabel(value: AllocationReviewValue | null, projectsById: Map<string, ReviewProject>) {
   if (!value) return '–';
-  if (value.kind === 'PROJECT' || value.kind === 'TRAVEL') {
+  if (value.projectIds.length) {
     if (value.projectIds.length > 1) return `${value.projectIds.length}p`;
     return projectsById.get(value.projectIds[0])?.code || '?';
   }
-  return { SEDE: 'S', FOLGA: 'F', FALTA: 'Fa', FERIAS: 'Fé', AFASTAMENTO: 'Af', TREINAMENTO: 'Tr', NONE: '?' }[value.kind] || '?';
+  const initials: Partial<Record<AllocationReviewValueKind, string>> = { SEDE: 'S', FOLGA: 'F', FALTA: 'Fa', FERIAS: 'Fé', AFASTAMENTO: 'Af', TREINAMENTO: 'Tr', VISITA_TECNICA: 'VT', NONE: '?' };
+  return initials[value.kind] || '?';
 }
 
 export function hasRecordedWork(day: Pick<ReviewDayView, 'sources'>) {
@@ -167,7 +171,7 @@ export interface CellDisplay {
   title: string;
   subtitle?: string | null;
   detail: string | null;
-  tone: 'project' | 'travel' | 'sede' | 'folga' | 'absence' | 'none';
+  tone: 'project' | 'travel' | 'sede' | 'folga' | 'absence' | 'visit' | 'none';
 }
 
 export function cellDisplay(value: AllocationReviewValue | null, projectsById: Map<string, ReviewProject>): CellDisplay {
@@ -185,6 +189,10 @@ export function cellDisplay(value: AllocationReviewValue | null, projectsById: M
       detail: cnpjs.length ? cnpjs.join(' · ') : 'CNPJ não cadastrado',
       tone: value.kind === 'TRAVEL' ? 'travel' : 'project'
     };
+  }
+  if (value.kind === 'VISITA_TECNICA') {
+    const codes = value.projectIds.map(id => projectsById.get(id)?.code || id).join(' + ');
+    return { title: codes ? `Visita → ${codes}` : 'Visita técnica', subtitle: value.visitName || null, detail: null, tone: 'visit' };
   }
   if (value.kind === 'SEDE') return { title: 'Sede', detail: null, tone: 'sede' };
   if (value.kind === 'FOLGA') return { title: 'Folga', detail: null, tone: 'folga' };
@@ -216,6 +224,7 @@ export function rowMatchesSearch(row: SearchableRow, query: string, projectsById
   const haystack = [
     row.collaborator.name,
     row.collaborator.jobRole || '',
+    ...row.days.map(day => day.value?.visitName || ''),
     ...row.days.flatMap(day => (day.value?.projectIds || []).map(id => {
       const project = projectsById.get(id);
       return project ? `${project.code} ${project.name} ${project.clientName || ''}` : id;

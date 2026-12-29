@@ -3,10 +3,12 @@ import prisma from '../../prisma.js';
 import { clearProjectDerivedCaches } from '../../resource-list-cache.js';
 import { invalidateAllocationAudit } from '../../acompanhamento/allocation-audit.js';
 import { isAppAdmin } from '../access.js';
+import { AllocationReviewError } from './errors.js';
 import { cancelAlertsForRows, createAlertsForConfirmedRows } from './absence-alerts.js';
 import { assembleReviewWeek, loadReviewWeekContext, saoPauloToday, utcDate, weekDateKeys } from './read-model.js';
-import { PROJECT_KINDS } from './schemas.js';
+import { PROJECT_KINDS, VISIT_KIND } from './schemas.js';
 import { sameAllocation } from './suggestion.js';
+import { resolveVisitForDay } from './visits.js';
 
 /*
  * Escritas da conferência semanal de alocação (feature 037).
@@ -14,14 +16,7 @@ import { sameAllocation } from './suggestion.js';
  * versão. Só dias de linhas conferidas passam a valer no custo HH e no relatório mensal.
  */
 
-export class AllocationReviewError extends Error {
-  constructor(code, message, status = 400, details = {}) {
-    super(message);
-    this.code = code;
-    this.status = status;
-    this.details = details;
-  }
-}
+export { AllocationReviewError };
 
 function invalidateCaches() {
   invalidateAllocationAudit();
@@ -88,6 +83,7 @@ async function writeDay(tx, { rowId, collaboratorId, date, value, note, suggesti
     differsFromSuggestion: !sameAllocation(value, suggestion),
     suggestionSnapshot: { kind: suggestion.kind, projectIds: suggestion.projectIds },
     sourceFingerprint: fingerprint,
+    visitId: value.kind === VISIT_KIND ? value.visitId || null : null,
     updatedByUserId: userId || null
   };
   const day = await tx.allocationReviewDay.upsert({
@@ -96,7 +92,7 @@ async function writeDay(tx, { rowId, collaboratorId, date, value, note, suggesti
     update: data
   });
   await tx.allocationReviewDayProject.deleteMany({ where: { dayId: day.id } });
-  const projectIds = PROJECT_KINDS.has(value.kind) ? [...new Set(value.projectIds)] : [];
+  const projectIds = PROJECT_KINDS.has(value.kind) || value.kind === VISIT_KIND ? [...new Set(value.projectIds)] : [];
   if (projectIds.length) {
     await tx.allocationReviewDayProject.createMany({ data: projectIds.map(projectId => ({ dayId: day.id, projectId })) });
   }
@@ -180,14 +176,18 @@ export async function saveReviewDays({ weekStart, items, expectedVersion, user, 
 
   const updated = await database.$transaction(async tx => {
     const saved = await bumpWeek(tx, weekStart, week, expectedVersion);
+    const visits = new Map();
     for (const item of items) {
+      const visit = item.kind === VISIT_KIND ? await resolveVisitForDay(tx, item, { userId: user?.id, cache: visits }) : null;
       const row = await ensureRow(tx, saved.id, item.collaboratorId);
       const day = rows.get(item.collaboratorId).days.find(entry => entry.date === item.date);
       await writeDay(tx, {
         rowId: row.id,
         collaboratorId: item.collaboratorId,
         date: item.date,
-        value: { kind: item.kind, projectIds: item.projectIds || [] },
+        value: visit
+          ? { kind: VISIT_KIND, visitId: visit.id, projectIds: visit.projectId ? [visit.projectId] : [] }
+          : { kind: item.kind, projectIds: item.projectIds || [] },
         note: item.note,
         suggestion: day.suggestion,
         userId: user?.id

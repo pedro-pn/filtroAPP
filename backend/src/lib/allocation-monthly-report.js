@@ -260,7 +260,8 @@ export const REVIEW_KIND_LABELS = Object.freeze({
   FERIAS: 'Férias',
   AFASTAMENTO: 'Afastamento',
   TREINAMENTO: 'Treinamento',
-  FALTA: 'Falta'
+  FALTA: 'Falta',
+  VISITA_TECNICA: 'Visita técnica'
 });
 
 /*
@@ -322,7 +323,8 @@ export async function applyReviewedDays({ entries, fromDate, toDate, client, add
       reviewed: day.reviewed
     };
     if (!base.collaboratorName) continue;
-    if (day.kind === 'PROJECT' || day.kind === 'TRAVEL') {
+    // Visita técnica vinculada à missão sai como projeto; sem missão, sai só com o nome digitado.
+    if (day.kind === 'PROJECT' || day.kind === 'TRAVEL' || (day.kind === 'VISITA_TECNICA' && day.projectIds.length)) {
       for (const projectId of day.projectIds) {
         const project = projectById.get(projectId);
         if (!project || project.deletedAt || project.managerOnly) continue;
@@ -334,7 +336,7 @@ export async function applyReviewedDays({ entries, fromDate, toDate, client, add
             shift: shiftEntry.shift,
             projectId,
             projectCode: project.code || '',
-            projectName: `${day.kind === 'TRAVEL' ? 'Viagem · ' : ''}${[project.code, project.name].filter(Boolean).join(' - ')}`,
+            projectName: `${{ TRAVEL: 'Viagem · ', VISITA_TECNICA: 'Visita técnica · ' }[day.kind] || ''}${[project.code, project.name].filter(Boolean).join(' - ')}`,
             workLocation: reportWorkLocation(project, null) || stringValue(project.location),
             clientName: stringValue(project.clientName),
             clientCnpj: formatCnpj(project.clientCnpj),
@@ -349,7 +351,7 @@ export async function applyReviewedDays({ entries, fromDate, toDate, client, add
         shift: '—',
         projectId: null,
         projectCode: '',
-        projectName: REVIEW_KIND_LABELS[day.kind] || day.kind,
+        projectName: [REVIEW_KIND_LABELS[day.kind] || day.kind, day.visitName].filter(Boolean).join(' · '),
         workLocation: '',
         clientName: '',
         clientCnpj: '',

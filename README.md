@@ -1046,7 +1046,7 @@ O schema Prisma (`backend/prisma/schema.prisma`, 211 modelos) cobre todos os mó
 | `EfetivoMissionDemand` / `EfetivoMissionAllocation` / `EfetivoPlannedHire` | Demandas, alocações e contratações planejadas |
 | `EfetivoSetting` / `WorkforceHoliday` / `WorkforceCalendarState` / `EfetivoAuditEvent` | Parâmetros, calendário e trilha de auditoria do planejamento |
 | `ProjectWorkflow*` | Fluxo de gestão do projeto: demandas, checklists, documentação, fatos comerciais, liberação ao cliente, pendências, pós-job e eventos |
-| `AllocationReview*` | Conferência de alocação semanal: semanas, linhas, dias, projetos do dia e alertas de ausência |
+| `AllocationReview*` | Conferência de alocação semanal: semanas, linhas, dias, projetos do dia, visitas técnicas ainda sem missão e alertas de ausência |
 | `CollaboratorAbsence` / `CollaboratorJobRoleHistory` / `WorkforceClassificationEvent` | Ausências, histórico de cargo e trilha da classificação da força de trabalho |
 | `ConectaRh*` | Integração Conecta RH: eventos recebidos, recibos, pessoas e estado da sincronização |
 
@@ -1319,7 +1319,7 @@ As rotas do RDO são servidas tanto em `/api/rdo/*` quanto na raiz (`/api/report
 | `/acompanhamento/custo` | GET POST PUT PATCH | Perfis, cargos, configuração, simulação e categorias Omie |
 | `/acompanhamento/ponto` | GET POST DELETE | Importação e sincronização do ponto, vínculos, pendências e auditoria de alocação |
 | `/efetivo` | GET POST PUT PATCH DELETE | Planejamento, fluxo de gestão do projeto (`project-workflow`), colaboradores, ausências, parâmetros, produtividade, participação na conferência e administração |
-| `/efetivo/conferencia-alocacao` | GET POST PUT PATCH DELETE | Conferência de alocação (semanas, meses, locais das obras) |
+| `/efetivo/conferencia-alocacao` | GET POST PUT PATCH DELETE | Conferência de alocação (semanas, meses, visitas técnicas, locais das obras) |
 | `/workforce` | GET POST PATCH DELETE | Ausências, disponibilidade e calendário |
 | `/assinaturas` | GET POST PUT PATCH DELETE | Documentos avulsos (ciclo de vida, assinantes, campos, convites, compartilhamento, ações em lote) e lotes. `publico/*` via `X-Signature-Token`; `validar/:code` público |
 | `/admin/accounts` (alias `/users`) | GET POST PUT DELETE | Contas, impacto da exclusão, link de redefinição de senha (`POST /:id/password-reset-link`), reenvio de acesso do cliente. Só ADMIN |

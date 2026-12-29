@@ -6,6 +6,7 @@ import { getReviewMonth, getReviewPendingCount, getReviewWeek } from '../../lib/
 import {
   confirmRowsBodySchema,
   discardDaysBodySchema,
+  linkVisitBodySchema,
   parseIfMatchVersion,
   reopenBodySchema,
   saveDaysBodySchema,
@@ -22,6 +23,7 @@ import {
   saveReviewDays,
   unconfirmReviewRows
 } from '../../lib/efetivo/allocation-review/service.js';
+import { linkVisit, listVisits, unlinkVisit } from '../../lib/efetivo/allocation-review/visits.js';
 import { prepareAndRecordWorkSites } from '../../lib/work-sites/preparation.js';
 import { createWorkSiteSchema, listWorkSitesQuerySchema, resolveReconciliationSchema, updateWorkSiteSchema } from '../../lib/work-sites/schemas.js';
 import { createManualSite, listWorkSites, resolveReconciliation, updateSite, WorkSiteError } from '../../lib/work-sites/service.js';
@@ -41,6 +43,9 @@ export const defaultAllocationReviewServices = Object.freeze({
   unconfirmReviewRows,
   closeReviewWeek,
   reopenReviewWeek,
+  listVisits,
+  linkVisit,
+  unlinkVisit,
   // Locais das obras (feature 043, US3).
   listWorkSites,
   createWorkSite: createManualSite,
@@ -148,6 +153,30 @@ export function createAllocationReviewRouter({ authenticate = requireAuth, servi
   defineRoute(router, efetivoRoute('POST /semanas/:weekStart/reabrir', { summary: 'Reabrir a conferência da semana (exige If-Match-Version)', tag: 'efetivo-conferencia', body: reopenBodySchema, validatedBy: 'handler (write(): mesmo schema do contrato)', responses: { 200: jsonResponseSchema }, errors: [400, 401, 403, 404, 409, 428] }), write(reopenBodySchema, ({ weekStart, body, expectedVersion, user }) => (
     services.reopenReviewWeek({ weekStart, expectedVersion, note: body.note || null, user })
   )));
+
+  // --- Visitas técnicas ainda sem missão, vinculadas depois. ---
+
+  defineRoute(router, efetivoRoute('GET /visitas', { summary: 'Visitas técnicas sem missão (com sugestões) e vinculadas há pouco', tag: 'efetivo-conferencia', responses: { 200: jsonResponseSchema }, errors: [401, 403] }), asyncHandler(async (req, res) => {
+    res.json(await services.listVisits({}));
+  }));
+
+  defineRoute(router, efetivoRoute('POST /visitas/:id/vincular', { summary: 'Vincular a visita técnica a uma missão (vale para todos os dias dela)', tag: 'efetivo-conferencia', body: linkVisitBodySchema, validatedBy: 'handler (mesmo schema do contrato)', responses: { 200: jsonResponseSchema }, errors: [400, 401, 403, 404, 409] }), asyncHandler(async (req, res) => {
+    const parsed = linkVisitBodySchema.safeParse(req.body ?? {});
+    if (!parsed.success) return invalid(res, parsed, 'INVALID_VISIT_LINK');
+    try {
+      return res.json(await services.linkVisit({ id: req.params.id, projectId: parsed.data.projectId, userId: req.auth?.user?.id || null }));
+    } catch (error) {
+      return sendError(res, error);
+    }
+  }));
+
+  defineRoute(router, efetivoRoute('POST /visitas/:id/desvincular', { summary: 'Desfazer o vínculo da visita técnica com a missão', tag: 'efetivo-conferencia', noBody: 'Sem corpo: a ação é definida pelo caminho.', responses: { 200: jsonResponseSchema }, errors: [401, 403, 404, 409] }), asyncHandler(async (req, res) => {
+    try {
+      return res.json(await services.unlinkVisit({ id: req.params.id }));
+    } catch (error) {
+      return sendError(res, error);
+    }
+  }));
 
   // --- Locais das obras (feature 043, US3). Mesmo papel exigido pelo router inteiro (FR-008). ---
 

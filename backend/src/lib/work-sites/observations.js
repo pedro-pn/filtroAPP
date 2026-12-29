@@ -194,7 +194,7 @@ export async function computeWorkSiteObservations({ db = prisma, now = new Date(
       select: { projectId: true, reportDate: true, collaborators: { select: { collaboratorId: true } } }
     }),
     db.allocationReviewDay.findMany({
-      where: { workDate: range, kind: { in: ['PROJECT', 'TRAVEL'] } },
+      where: { workDate: range, kind: { in: ['PROJECT', 'TRAVEL', 'VISITA_TECNICA'] } },
       select: { collaboratorId: true, workDate: true, projects: { select: { projectId: true } } }
     }),
     db.workSiteLocation.findMany({ where: { scope: 'PROJECT', status: { in: [...ACTIVE] }, projectId: { in: ids } } }),

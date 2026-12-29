@@ -6,6 +6,7 @@ import {
   closeAllocationReviewWeek,
   confirmAllocationReviewRows,
   discardAllocationReviewDays,
+  getAllocationReviewVisits,
   getAllocationReviewWeek,
   reopenAllocationReviewWeek,
   saveAllocationReviewDays,
@@ -24,9 +25,11 @@ import { useToast } from '../../../components/ui/ToastContext';
 import { AllocationReviewBulkBar } from './AllocationReviewBulkBar';
 import { AllocationReviewDayPanel } from './AllocationReviewDayPanel';
 import { AllocationReviewLegend, AllocationReviewViewToggle } from './AllocationReviewShared';
+import { AllocationReviewVisits } from './AllocationReviewVisits';
 import { gridCellKey, useAllocationReviewGrid } from './useAllocationReviewGrid';
 import { addWeeks, type ReviewGroupMode, type ReviewShowFilter, type ReviewViewMode } from './allocationReviewParams';
 import {
+  ALLOCATION_REVIEW_VISITS_QUERY_KEY,
   cellDisplay,
   dayCellKey,
   filterRows,
@@ -76,6 +79,8 @@ export function AllocationReviewBoard({ weekStart, show, group, search, onWeekCh
   const queryKey = useMemo(() => [ALLOCATION_REVIEW_QUERY_KEY, weekStart], [weekStart]);
   const week = useQuery({ queryKey, queryFn: () => getAllocationReviewWeek(weekStart) });
   useUsefulQueryContent('efetivo:conferencia', 'AllocationReviewBoard', [week]);
+  const visits = useQuery({ queryKey: ALLOCATION_REVIEW_VISITS_QUERY_KEY, queryFn: getAllocationReviewVisits });
+  const visitNames = useMemo(() => [...new Set((visits.data || []).filter(visit => !visit.project).map(visit => visit.name))], [visits.data]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [selectMode, setSelectMode] = useState(false);
   const [panel, setPanel] = useState<{ collaboratorId: string; date: string } | null>(null);
@@ -94,6 +99,7 @@ export function AllocationReviewBoard({ weekStart, show, group, search, onWeekCh
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: [ALLOCATION_REVIEW_QUERY_KEY] }),
       queryClient.invalidateQueries({ queryKey: ['allocation-review-month'] }),
+      queryClient.invalidateQueries({ queryKey: ALLOCATION_REVIEW_VISITS_QUERY_KEY }),
       queryClient.invalidateQueries({ queryKey: ['allocation-review-pending'] })
     ]);
   }, [queryClient]);
@@ -360,6 +366,8 @@ export function AllocationReviewBoard({ weekStart, show, group, search, onWeekCh
         />
       </div>
 
+      <AllocationReviewVisits visits={visits.data || []} failed={visits.isError} projects={data.projects} onChanged={refresh} />
+
       <div className="allocation-review-toolbar">
         <SearchInput size="sm" value={search} onChange={onSearchChange} label="Buscar colaborador ou projeto" placeholder="Buscar colaborador ou projeto" resultCount={{ shown: visibleRows.length, total: data.rows.length }} />
         <div className="efetivo-segmented" role="group" aria-label="Mostrar">
@@ -462,6 +470,7 @@ export function AllocationReviewBoard({ weekStart, show, group, search, onWeekCh
         weekClosed={weekClosed}
         projects={data.projects}
         projectsById={projectsById}
+        visitNames={visitNames}
         saving={save.isPending || discard.isPending}
         onClose={() => setPanel(null)}
         onSave={items => save.mutate(items)}

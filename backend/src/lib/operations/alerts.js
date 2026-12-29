@@ -111,6 +111,7 @@ const JOB_LABELS = {
   'signature-reminders': 'Lembretes de assinatura de RDO',
   'calibration-reminders': 'Lembretes de calibração',
   'monthly-allocation-report': 'Relatório mensal de alocação',
+  'allocation-review-visit-link': 'Vínculo de visitas técnicas às missões',
   'legacy-zapsign-reconciliation': 'Conciliação ZapSign',
   'pontomais-sync': 'Sincronização Pontomais',
   'omie-sync': 'Sincronização Omie',

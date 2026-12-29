@@ -34,6 +34,7 @@ const AllocationReviewMonthView = lazy(() => import('./components/AllocationRevi
 const WorkSitesSection = lazy(() => import('./components/WorkSitesSection').then(module => ({ default: module.WorkSitesSection })));
 // Tutoriais da Conferência: só carregam quando a seção está aberta para quem confere.
 const AllocationReviewNovelty = lazy(() => import('./AllocationReviewNovelty').then(module => ({ default: module.AllocationReviewNovelty })));
+const AllocationReviewVisitNovelty = lazy(() => import('./AllocationReviewVisitNovelty').then(module => ({ default: module.AllocationReviewVisitNovelty })));
 const AllocationReviewLocationNovelty = lazy(() => import('./AllocationReviewLocationNovelty').then(module => ({ default: module.AllocationReviewLocationNovelty })));
 const TransportSimulationBoard = lazy(() => import('./components/TransportSimulationBoard').then(module => ({ default: module.TransportSimulationBoard })));
 const TransportSimulationNovelty = lazy(() => import('./TransportSimulationNovelty').then(module => ({ default: module.TransportSimulationNovelty })));
@@ -307,6 +308,7 @@ export function EfetivoPage() {
       {canReview && section === 'conferencia' ? (
         <Suspense fallback={null}>
           <AllocationReviewNovelty userId={user?.id || ''} enabled />
+          <AllocationReviewVisitNovelty userId={user?.id || ''} enabled={reviewView === 'semana'} />
           <AllocationReviewLocationNovelty userId={user?.id || ''} enabled={reviewView === 'semana'} />
         </Suspense>
       ) : null}

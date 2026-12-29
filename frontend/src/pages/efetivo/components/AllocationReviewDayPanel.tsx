@@ -11,7 +11,7 @@ import type {
   ReviewRowView,
   SaveReviewDayItem
 } from '../../../api/allocationReview';
-import { Alert, Badge, Button, Field, Textarea } from '../../../components/ui/ds';
+import { Alert, Badge, Button, Field, Input, Textarea } from '../../../components/ui/ds';
 import { Modal } from '../../../components/ui/Modal';
 import { AllocationReviewLocationSource } from './AllocationReviewLocationSource';
 import { SearchCombobox } from '../../../components/ui/SearchCombobox';
@@ -37,7 +37,7 @@ interface ChoiceOption {
   label: string;
   detail: string | null;
   tags: string[];
-  special?: 'PROJECT_OTHER' | 'TRAVEL_OTHER';
+  special?: 'PROJECT_OTHER' | 'TRAVEL_OTHER' | 'VISIT';
 }
 
 const formSchema = z.object({
@@ -45,6 +45,7 @@ const formSchema = z.object({
   otherProjectId: z.string(),
   extraProjectId: z.string(),
   travelProjectId: z.string(),
+  visitName: z.string().max(160, 'Use no máximo 160 caracteres.'),
   repeat: z.array(z.string()),
   note: z.string().max(500, 'Use no máximo 500 caracteres.')
 });
@@ -69,7 +70,7 @@ const GPS_TAG = 'GPS aqui';
 function buildChoiceOptions(day: ReviewDayView, projectsById: Map<string, ReviewProject>): ChoiceOption[] {
   const options = new Map<string, ChoiceOption>();
   const push = (value: AllocationReviewValue | null, tag: string) => {
-    if (!value || value.kind === 'NONE') return;
+    if (!value || value.kind === 'NONE' || value.kind === 'VISITA_TECNICA') return;
     if ((value.kind === 'PROJECT' || value.kind === 'TRAVEL') && !value.projectIds.length) return;
     const key = optionKey(value);
     const existing = options.get(key);
@@ -99,6 +100,7 @@ function buildChoiceOptions(day: ReviewDayView, projectsById: Map<string, Review
   if (day.location?.gpsSede) push({ kind: 'SEDE', projectIds: [] }, GPS_TAG);
   for (const kind of IDLE_KINDS) push({ kind, projectIds: [] }, '');
   const list = [...options.values()].map(option => ({ ...option, tags: option.tags.filter(Boolean) }));
+  list.push({ key: 'VISIT', value: null, label: 'Visita técnica (ainda sem missão)…', detail: null, tags: day.value?.kind === 'VISITA_TECNICA' ? ['atual'] : [], special: 'VISIT' });
   list.push({ key: 'TRAVEL_OTHER', value: null, label: 'Viagem para outro projeto…', detail: null, tags: [], special: 'TRAVEL_OTHER' });
   list.push({ key: 'PROJECT_OTHER', value: null, label: 'Outro projeto…', detail: null, tags: [], special: 'PROJECT_OTHER' });
   return list;
@@ -124,17 +126,19 @@ interface Props {
   weekClosed: boolean;
   projects: ReviewProject[];
   projectsById: Map<string, ReviewProject>;
+  visitNames: string[];
   saving: boolean;
   onClose: () => void;
   onSave: (items: SaveReviewDayItem[]) => void;
   onDiscard: (day: ReviewDayView) => void;
 }
 
-export function AllocationReviewDayPanel({ open, row, day, weekClosed, projects, projectsById, saving, onClose, onSave, onDiscard }: Props) {
+export function AllocationReviewDayPanel({ open, row, day, weekClosed, projects, projectsById, visitNames, saving, onClose, onSave, onDiscard }: Props) {
   const options = useMemo(() => (day ? buildChoiceOptions(day, projectsById) : []), [day, projectsById]);
   const readOnly = !row || !day || row.confirmed || weekClosed || day.isFuture || !day.eligible;
   const initialChoice = useMemo(() => {
     if (!day?.value || day.value.kind === 'NONE') return '';
+    if (day.value.kind === 'VISITA_TECNICA') return 'VISIT';
     return options.find(option => option.value && sameValue(option.value, day.value))?.key || '';
   }, [day, options]);
   const followingDays = useMemo(() => {
@@ -144,10 +148,10 @@ export function AllocationReviewDayPanel({ open, row, day, weekClosed, projects,
 
   const { control, register, handleSubmit, reset, setError, formState: { errors } } = useForm<FormValues>({
     resolver: zodResolver(formSchema),
-    defaultValues: { choice: initialChoice, otherProjectId: '', extraProjectId: '', travelProjectId: '', repeat: [], note: day?.note || '' }
+    defaultValues: { choice: initialChoice, otherProjectId: '', extraProjectId: '', travelProjectId: '', visitName: day?.value?.visitName || '', repeat: [], note: day?.note || '' }
   });
   useEffect(() => {
-    if (open) reset({ choice: initialChoice, otherProjectId: '', extraProjectId: '', travelProjectId: '', repeat: [], note: day?.note || '' });
+    if (open) reset({ choice: initialChoice, otherProjectId: '', extraProjectId: '', travelProjectId: '', visitName: day?.value?.visitName || '', repeat: [], note: day?.note || '' });
   }, [day, initialChoice, open, reset]);
   const choice = useWatch({ control, name: 'choice' });
   const repeat = useWatch({ control, name: 'repeat' });
@@ -176,6 +180,7 @@ export function AllocationReviewDayPanel({ open, row, day, weekClosed, projects,
     }
     let kind: AllocationReviewKind;
     let projectIds: string[];
+    let visit: Pick<SaveReviewDayItem, 'visitId' | 'visitName'> = {};
     if (option.special === 'PROJECT_OTHER') {
       if (!values.otherProjectId) {
         setError('otherProjectId', { message: 'Escolha o projeto.' });
@@ -190,13 +195,23 @@ export function AllocationReviewDayPanel({ open, row, day, weekClosed, projects,
       }
       kind = 'TRAVEL';
       projectIds = [values.travelProjectId];
+    } else if (option.special === 'VISIT') {
+      const visitName = values.visitName.trim();
+      if (visitName.length < 2) {
+        setError('visitName', { message: 'Informe o nome do projeto ou lugar.' });
+        return;
+      }
+      kind = 'VISITA_TECNICA';
+      projectIds = [];
+      // Nome igual mantém a mesma visita (e o vínculo, se já houver); nome novo é outra visita.
+      visit = day.value?.visitId && visitName === day.value.visitName ? { visitId: day.value.visitId } : { visitName };
     } else {
       kind = option.value!.kind as AllocationReviewKind;
       projectIds = option.value!.projectIds;
     }
     const note = values.note.trim() || null;
     const dates = [day.date, ...values.repeat];
-    onSave(dates.map(date => ({ collaboratorId: row.collaborator.id, date, kind, projectIds, note })));
+    onSave(dates.map(date => ({ collaboratorId: row.collaborator.id, date, kind, projectIds, ...visit, note })));
   }
 
   if (!row || !day) return null;
@@ -295,6 +310,21 @@ export function AllocationReviewDayPanel({ open, row, day, weekClosed, projects,
               <SearchCombobox id="allocation-review-extra-project" label="Dividir o dia com outro projeto (opcional)" value={field.value} options={activeProjects} onChange={field.onChange} placeholder="Só se trabalhou em dois projetos no dia" emptyText="Nenhum projeto encontrado." variant="select" />
             )} />
             <p className="allocation-review-panel__hint">Com dois projetos no mesmo dia, as horas são divididas entre eles.</p>
+          </>
+        ) : null}
+        {selected?.special === 'VISIT' ? (
+          <>
+            <Field id="allocation-review-visit-name" label="Nome do projeto ou lugar" errorText={errors.visitName?.message} required>
+              <Input id="allocation-review-visit-name-control" list="allocation-review-visit-names" autoComplete="off" maxLength={160} placeholder="Ex.: Aciaria Modelo, Joinville" disabled={readOnly} {...register('visitName')} />
+            </Field>
+            <datalist id="allocation-review-visit-names">
+              {visitNames.map(name => <option key={name} value={name} />)}
+            </datalist>
+            <p className="allocation-review-panel__hint">
+              {day.value?.kind === 'VISITA_TECNICA' && day.value.projectIds.length
+                ? `Vinculada à missão ${projectsLabel(day.value.projectIds, projectsById)}. As horas contam no custo dela.`
+                : 'Informe o cliente e a cidade. Quando a missão for cadastrada, o app vincula a visita ou, na dúvida, sugere a missão. Vinculada, as horas passam para o custo dela.'}
+            </p>
           </>
         ) : null}
         {selected?.special === 'TRAVEL_OTHER' ? (

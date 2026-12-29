@@ -1044,6 +1044,19 @@ Os volumes `filtrovali_certs` e `filtrovali_certbot_www` são da época do Certb
 Compose ainda os monta no nginx (por isso precisam existir), mas o `default.conf`
 atual não os usa; o backup continua arquivando `filtrovali_certs`.
 
+## Visita técnica na Conferência de alocação
+
+- **Antes de publicar:** avisar o Conecta. `GET /efetivo/conferencia/alocacoes` passa a
+  devolver `kind: "VISITA_TECNICA"` e o campo `technicalVisit` assim que alguém registrar a
+  primeira visita, e um consumidor estrito rejeita valor desconhecido
+  (`docs/INTEGRACAO_CONECTA_ALOCACOES.md`).
+- Migration `20261229120000_allocation_review_technical_visit`: só acrescenta tabela, coluna e
+  valor de enum. Reconstruir backend, worker e frontend.
+- Voltar a versão do backend depois de haver visitas registradas quebra a leitura desses dias,
+  porque o Prisma antigo não conhece o valor do enum. Antes, troque-os por outra situação.
+- A rotina `allocation-review-visit-link` roda a cada 15 minutos no worker e vincula as visitas às
+  missões novas. O resultado (`linked`/`pending`) fica no histórico de jobs.
+
 ## Backup
 
 A rotina automática está no **crontab de `root` da VPS**, fora do Compose.

@@ -1344,6 +1344,7 @@ model Project {
   pontoProjectTagAliases     PontoProjectTagAlias[]
   pontoDayProjectOverrides   PontoDayProjectOverride[]
   allocationReviewDayProjects AllocationReviewDayProject[]
+  allocationReviewVisits      AllocationReviewVisit[]
   workSites                  WorkSiteLocation[]
   workSiteObservations       WorkSiteObservation[]
   workSiteReconciliations    WorkSiteReconciliation[]
@@ -5267,6 +5268,7 @@ enum AllocationReviewKind {
   AFASTAMENTO
   TREINAMENTO
   FALTA
+  VISITA_TECNICA
 }
 
 enum AllocationReviewWeekStatus {
@@ -5339,16 +5341,45 @@ model AllocationReviewDay {
   differsFromSuggestion Boolean                      @default(false)
   suggestionSnapshot    Json?
   sourceFingerprint     String?
+  visitId               String?
   updatedByUserId       String?
   createdAt             DateTime                     @default(now())
   updatedAt             DateTime                     @updatedAt
   row                   AllocationReviewRow          @relation(fields: [rowId], references: [id], onDelete: Cascade)
   collaborator          Collaborator                 @relation(fields: [collaboratorId], references: [id], onDelete: Cascade)
+  visit                 AllocationReviewVisit?       @relation(fields: [visitId], references: [id], onDelete: SetNull)
   projects              AllocationReviewDayProject[]
 
   @@unique([collaboratorId, workDate])
   @@index([workDate])
   @@index([rowId])
+  @@index([visitId])
+}
+
+enum AllocationReviewVisitLinkSource {
+  AUTO
+  MANUAL
+}
+
+// Visita técnica feita antes de existir a missão: guarda o nome/lugar digitado e, quando a missão
+// é cadastrada, o projeto. Ao vincular, os dias da visita ganham AllocationReviewDayProject.
+model AllocationReviewVisit {
+  id                  String                           @id @default(cuid())
+  name                String
+  normalizedName      String
+  projectId           String?
+  linkSource          AllocationReviewVisitLinkSource?
+  linkedAt            DateTime?
+  linkedByUserId      String?
+  dismissedProjectIds String[]                         @default([]) // vínculos desfeitos: não voltam sozinhos
+  createdByUserId     String?
+  createdAt           DateTime                         @default(now())
+  updatedAt           DateTime                         @updatedAt
+  project             Project?                         @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  days                AllocationReviewDay[]
+
+  @@index([normalizedName])
+  @@index([projectId])
 }
 
 model AllocationReviewDayProject {

@@ -20,6 +20,14 @@ reiniciar consultas sem cursores antigos e reimportar os períodos desejados.
 Desde 24/11/2026, `kind` também pode ser `FALTA`, sem mudança de `schemaVersion`.
 É uma situação escolhida manualmente na conferência, sem projetos.
 
+Desde 29/12/2026, `kind` também pode ser `VISITA_TECNICA`, sem mudança de
+`schemaVersion`: visita a um lugar que ainda não tinha missão. Só esses dias trazem
+o campo `technicalVisit: { "name": "..." }`, com o nome digitado na conferência.
+`projects` vem vazio até a missão ser cadastrada e vinculada; depois traz a missão,
+inclusive em dias já importados e semanas fechadas. O vínculo muda `updatedAt` e
+`weekVersion`: reimporte o período para atualizar o projeto. O consumidor precisa
+aceitar o novo valor **antes** de o FiltroAPP ser publicado com ele.
+
 ## Consulta
 
 `GET /api/integracoes/v1/efetivo/conferencia/alocacoes`
@@ -113,6 +121,7 @@ projetos; todos os projetos do mesmo dia ficam no mesmo item.
 | `AFASTAMENTO` | Afastamento | Lista vazia; sem motivo clínico. |
 | `TREINAMENTO` | Treinamento | Lista vazia. |
 | `FALTA` | Falta | Lista vazia; escolha manual na conferência. |
+| `VISITA_TECNICA` | Visita técnica + `technicalVisit.name` | Vazia até vincular; depois, a missão. |
 | `NONE` | Sem informação | Lista vazia; manter aviso de confirmação pendente. |
 
 `projects[].code` é o número do projeto e deve ser tratado como texto.

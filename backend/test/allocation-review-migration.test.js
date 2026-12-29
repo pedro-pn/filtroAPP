@@ -76,3 +76,30 @@ test('migração acrescenta Falta sem alterar dias existentes e permite reexecu�
   await db.exec(`UPDATE "AllocationReviewDay" SET "kind" = 'FALTA' WHERE "id" = 'd1';`);
   assert.equal((await db.query('SELECT "kind" FROM "AllocationReviewDay" WHERE "id" = $1', ['d1'])).rows[0].kind, 'FALTA');
 });
+
+test('migração da visita técnica preserva os dias e cria a tabela, o vínculo e o gatilho de cache', async t => {
+  const db = new PGlite();
+  t.after(() => db.close());
+  await prepare(db);
+  await db.exec(`
+    CREATE FUNCTION public.bump_performance_read_revision() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NULL; END $$;
+    INSERT INTO "AllocationReviewWeek" ("id", "weekStart", "updatedAt") VALUES ('w1', '2026-10-26', CURRENT_TIMESTAMP);
+    INSERT INTO "AllocationReviewRow" ("id", "weekId", "collaboratorId", "updatedAt") VALUES ('r1', 'w1', 'col-1', CURRENT_TIMESTAMP);
+    INSERT INTO "AllocationReviewDay" ("id", "rowId", "collaboratorId", "workDate", "kind", "updatedAt")
+      VALUES ('d1', 'r1', 'col-1', '2026-10-27', 'SEDE', CURRENT_TIMESTAMP);
+  `);
+  await db.exec(await readFile(new URL('../prisma/migrations/20261229120000_allocation_review_technical_visit/migration.sql', import.meta.url), 'utf8'));
+  await db.exec(`
+    INSERT INTO "AllocationReviewVisit" ("id", "name", "normalizedName", "updatedAt") VALUES ('v1', 'Lugar', 'lugar', CURRENT_TIMESTAMP);
+    INSERT INTO "AllocationReviewDay" ("id", "rowId", "collaboratorId", "workDate", "kind", "visitId", "updatedAt")
+      VALUES ('d2', 'r1', 'col-1', '2026-10-28', 'VISITA_TECNICA', 'v1', CURRENT_TIMESTAMP);
+    UPDATE "AllocationReviewVisit" SET "projectId" = 'prj-1' WHERE "id" = 'v1';
+  `);
+  const { rows } = await db.query('SELECT "id", "kind"::text, "visitId" FROM "AllocationReviewDay" ORDER BY "id"');
+  assert.deepEqual(rows, [{ id: 'd1', kind: 'SEDE', visitId: null }, { id: 'd2', kind: 'VISITA_TECNICA', visitId: 'v1' }]);
+  const visit = await db.query('SELECT "dismissedProjectIds" FROM "AllocationReviewVisit"');
+  assert.deepEqual(visit.rows[0].dismissedProjectIds, []);
+  await assert.rejects(db.exec(`DELETE FROM "Project" WHERE "id" = 'prj-1'`), /foreign key|violates/i);
+  const trigger = await db.query(`SELECT count(*)::int AS n FROM pg_trigger WHERE tgname = 'performance_read_revision'`);
+  assert.equal(trigger.rows[0].n, 1);
+});
