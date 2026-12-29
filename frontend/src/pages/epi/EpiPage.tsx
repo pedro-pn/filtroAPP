@@ -17,7 +17,7 @@ import {
   removeEpiCatalogItem,
   removeEpiRecord,
   requestEpiSignature,
-  returnEpiRecord,
+  returnEpiRecords,
   updateEpiCatalogItem,
   updateEpiCollaboratorProfile,
   type CreateEpiRecordPayload,
@@ -41,8 +41,31 @@ type Tab = 'collaborators' | 'catalog';
 type RecordTab = 'active' | 'archived';
 const TABS: Tab[] = ['collaborators', 'catalog'];
 const DEFAULT_EPI_SIZES = ['P', 'M', 'G', 'GG', 'XG', 'Especial'];
+type ReturnDialogState = {
+  collaboratorId: string;
+  items: { record: EpiRecord; quantity: string }[];
+  skipped: EpiRecord[];
+  devolutionDate: string;
+};
 type CatalogSizeSettings = { hasSizes: boolean; sizes: string[] };
 type CatalogForm = CatalogSizeSettings & { name: string; ca: string };
+
+function availableToReturn(record: EpiRecord) {
+  return record.remainingQuantity ?? record.quantity;
+}
+
+function canReturn(record: EpiRecord) {
+  return !record.devolutionDate && !record.returnSourceRecordId && availableToReturn(record) > 0;
+}
+
+function recordLabel(record: EpiRecord) {
+  return `${record.epiName}${record.size ? ` · Tam. ${record.size}` : ''}`;
+}
+
+function hasActiveSignatureRequest(record: EpiRecord) {
+  return record.signatureRequest?.status === 'PENDING'
+    && new Date(record.signatureRequest.expiresAt).getTime() > Date.now();
+}
 
 function emptyCatalogSizes(): CatalogSizeSettings {
   return { hasSizes: false, sizes: [...DEFAULT_EPI_SIZES] };
@@ -249,7 +272,7 @@ export function EpiPage() {
   const [editingCatalogId, setEditingCatalogId] = useState<string | null>(null);
   const [editCatalogForm, setEditCatalogForm] = useState<CatalogForm>(emptyCatalogForm);
   const [removeDialog, setRemoveDialog] = useState<RemoveDialogState | null>(null);
-  const [returnDialog, setReturnDialog] = useState<{ record: EpiRecord; quantity: string; devolutionDate: string } | null>(null);
+  const [returnDialog, setReturnDialog] = useState<ReturnDialogState | null>(null);
 
   const collaboratorsQuery = useQuery({ queryKey: ['epi-collaborators'], queryFn: listEpiCollaborators });
   const catalogQuery = useQuery({ queryKey: ['epi-catalog'], queryFn: listEpiCatalog });
@@ -311,8 +334,8 @@ export function EpiPage() {
   });
 
   const returnRecordMutation = useMutation({
-    mutationFn: ({ id, quantity, devolutionDate }: { id: string; quantity: number; devolutionDate: string }) =>
-      returnEpiRecord(id, { quantity, devolutionDate }),
+    mutationFn: ({ collaboratorId, ...payload }: { collaboratorId: string } & Parameters<typeof returnEpiRecords>[1]) =>
+      returnEpiRecords(collaboratorId, payload),
     onSuccess: data => {
       invalidate();
       setReturnDialog(null);
@@ -453,6 +476,26 @@ export function EpiPage() {
       if (next.has(recordId)) next.delete(recordId);
       else next.add(recordId);
       return next;
+    });
+  }
+
+  function openReturnDialog(collaborator: EpiCollaborator, records: EpiRecord[]) {
+    // Uma assinatura em aberto (da entrega ou de outra devolução) impede devolver o item agora.
+    const isBlocked = (record: EpiRecord) => !canReturn(record) || hasActiveSignatureRequest(record)
+      || collaborator.epiRecords.some(item => item.pendingReturn && !item.archivedAt
+        && item.returnSourceRecordId === record.id && hasActiveSignatureRequest(item));
+    const available = records.filter(record => !isBlocked(record));
+    if (!available.length) {
+      showToast(records.length > 1
+        ? 'Os EPIs selecionados já foram devolvidos ou aguardam assinatura.'
+        : 'Este EPI já foi devolvido ou aguarda assinatura.', 'error');
+      return;
+    }
+    setReturnDialog({
+      collaboratorId: collaborator.id,
+      items: available.map(record => ({ record, quantity: String(availableToReturn(record)) })),
+      skipped: records.filter(isBlocked),
+      devolutionDate: todayInputDate()
     });
   }
 
@@ -617,10 +660,7 @@ export function EpiPage() {
               const selectedVisibleRecords = recordTab === 'archived' ? selectedArchivedRecords : selectedActiveRecords;
               const allVisibleRecordsSelected = visibleRecords.length > 0 && selectedVisibleRecords.length === visibleRecords.length;
               const hasSelectedSigned = selectedActiveRecords.some(record => record.signedAt);
-              const hasSelectedActiveRequest = selectedActiveRecords.some(record =>
-                record.signatureRequest?.status === 'PENDING'
-                && new Date(record.signatureRequest.expiresAt).getTime() > Date.now()
-              );
+              const hasSelectedActiveRequest = selectedActiveRecords.some(hasActiveSignatureRequest);
               const unsigned = activeRecords.filter(record => !record.signedAt).length;
               return (
                 <section className="page-card epi-collaborator-card" key={collaborator.id}>
@@ -805,6 +845,14 @@ export function EpiPage() {
                               Arquivar selecionados
                             </Button>
                             <Button
+                              variant="secondary"
+                              size="sm"
+                              disabled={!selectedActiveRecords.some(canReturn) || returnRecordMutation.isPending}
+                              onClick={() => openReturnDialog(collaborator, selectedActiveRecords)}
+                            >
+                              Devolver selecionados
+                            </Button>
+                            <Button
                               variant="primary"
                               size="sm"
                               disabled={!selectedRecordIds.size || hasSelectedSigned || requestSignatureMutation.isPending}
@@ -850,12 +898,12 @@ export function EpiPage() {
                             <Badge tone={record.signedAt ? 'success' : record.signatureRequest?.status === 'PENDING' ? 'warning' : 'neutral'}>{signedLabel(record)}</Badge>
                             {isTechnician ? (
                               <div className="epi-row-buttons">
-                                {recordTab === 'active' && !record.devolutionDate && !record.returnSourceRecordId && (record.remainingQuantity ?? record.quantity) > 0 ? (
+                                {recordTab === 'active' && canReturn(record) ? (
                                   <Button
                                     variant="secondary"
                                     size="sm"
                                     disabled={returnRecordMutation.isPending}
-                                    onClick={() => setReturnDialog({ record, quantity: String(record.remainingQuantity ?? record.quantity), devolutionDate: todayInputDate() })}
+                                    onClick={() => openReturnDialog(collaborator, selectedRecordIds.has(record.id) ? selectedActiveRecords : [record])}
                                   >
                                     Devolver
                                   </Button>
@@ -940,43 +988,60 @@ export function EpiPage() {
         onClose={() => { if (!returnRecordMutation.isPending) setReturnDialog(null); }}
         appearance="design-system"
         size="sm"
-        title="Devolver EPI"
+        title={(returnDialog?.items.length || 0) > 1 ? 'Devolver EPIs' : 'Devolver EPI'}
         ariaDescribedBy="epi-return-description"
       >
         {returnDialog ? (
           <form className="epi-return-form" onSubmit={event => {
             event.preventDefault();
             if (returnRecordMutation.isPending) return;
-            const quantity = Number(returnDialog.quantity);
-            const available = returnDialog.record.remainingQuantity ?? returnDialog.record.quantity;
-            if (!Number.isInteger(quantity) || quantity < 1 || quantity > available) return;
+            const items = returnDialog.items.map(item => ({ recordId: item.record.id, quantity: Number(item.quantity) }));
+            if (items.some(({ quantity }, index) => !Number.isInteger(quantity) || quantity < 1
+              || quantity > availableToReturn(returnDialog.items[index].record))) return;
             returnRecordMutation.mutate({
-              id: returnDialog.record.id,
-              quantity,
+              collaboratorId: returnDialog.collaboratorId,
+              items,
               devolutionDate: inputDateToPtBr(returnDialog.devolutionDate) || ''
             });
           }}>
             <p id="epi-return-description" className="placeholder-copy">
-              <strong>{returnDialog.record.epiName}{returnDialog.record.size ? ` · Tam. ${returnDialog.record.size}` : ''}</strong>
-              <br />Saldo com o colaborador: {returnDialog.record.remainingQuantity ?? returnDialog.record.quantity} unidade(s).
+              {returnDialog.items.length > 1
+                ? `${returnDialog.items.length} EPIs em um único link. A devolução será concluída após a assinatura.`
+                : 'A devolução será concluída após a assinatura.'}
             </p>
-            <div className="field-group">
-              <label htmlFor="epi-return-quantity">Quantidade a devolver</label>
-              <Input id="epi-return-quantity" type="number" min="1" max={returnDialog.record.remainingQuantity ?? returnDialog.record.quantity} step="1" required
-                value={returnDialog.quantity} disabled={returnRecordMutation.isPending}
-                onChange={event => setReturnDialog(current => current && ({ ...current, quantity: event.target.value }))} />
-            </div>
+            {returnDialog.items.map(({ record, quantity }) => {
+              const available = availableToReturn(record);
+              const returning = Number(quantity);
+              const isValid = Number.isInteger(returning) && returning > 0 && returning <= available;
+              return (
+                <div className="field-group" key={record.id}>
+                  <strong>{recordLabel(record)}</strong>
+                  <label htmlFor={`epi-return-quantity-${record.id}`}>Quantidade a devolver</label>
+                  <Input id={`epi-return-quantity-${record.id}`} type="number" min="1" max={available} step="1" required
+                    aria-label={`Quantidade a devolver de ${recordLabel(record)}`}
+                    value={quantity} disabled={returnRecordMutation.isPending}
+                    onChange={event => setReturnDialog(current => current && ({
+                      ...current,
+                      items: current.items.map(item => item.record.id === record.id ? { ...item, quantity: event.target.value } : item)
+                    }))} />
+                  <small className="placeholder-copy">
+                    Saldo com o colaborador: {available} unidade(s).{isValid ? ` Após esta devolução: ${available - returning}.` : ''}
+                  </small>
+                </div>
+              );
+            })}
+            {returnDialog.skipped.length ? (
+              <Alert tone="warning">
+                Fora desta devolução, por já terem sido devolvidos ou aguardarem assinatura: {returnDialog.skipped.map(recordLabel).join(', ')}.
+              </Alert>
+            ) : null}
             <div className="field-group">
               <label htmlFor="epi-return-date">Data da devolução</label>
-              <Input id="epi-return-date" type="date" min={dateInput(returnDialog.record.lendDate)} required
+              <Input id="epi-return-date" type="date" required
+                min={returnDialog.items.map(item => dateInput(item.record.lendDate)).sort().at(-1)}
                 value={returnDialog.devolutionDate} disabled={returnRecordMutation.isPending}
                 onChange={event => setReturnDialog(current => current && ({ ...current, devolutionDate: event.target.value }))} />
             </div>
-            <p className="placeholder-copy">
-              A devolução será concluída após a assinatura.
-              {Number.isInteger(Number(returnDialog.quantity)) && Number(returnDialog.quantity) > 0 && Number(returnDialog.quantity) <= (returnDialog.record.remainingQuantity ?? returnDialog.record.quantity)
-                ? ` Saldo após esta devolução: ${(returnDialog.record.remainingQuantity ?? returnDialog.record.quantity) - Number(returnDialog.quantity)} unidade(s).` : ''}
-            </p>
             <div className="admin-form-actions">
               <Button variant="secondary" disabled={returnRecordMutation.isPending} onClick={() => setReturnDialog(null)}>Cancelar</Button>
               <Button variant="primary" type="submit" loading={returnRecordMutation.isPending}>Registrar devolução</Button>
