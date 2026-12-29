@@ -2,7 +2,7 @@ import { apiClient } from './client';
 
 // Conferência semanal de alocação (feature 037). Contrato em specs/037-conferencia-alocacao/contracts.
 
-export type AllocationReviewKind = 'PROJECT' | 'TRAVEL' | 'SEDE' | 'FOLGA' | 'FERIAS' | 'AFASTAMENTO' | 'TREINAMENTO' | 'FALTA';
+export type AllocationReviewKind = 'PROJECT' | 'TRAVEL' | 'SEDE' | 'FOLGA' | 'FERIAS' | 'AFASTAMENTO' | 'TREINAMENTO' | 'FALTA' | 'VISITA_TECNICA';
 export type AllocationReviewValueKind = AllocationReviewKind | 'NONE';
 export type SourceState = 'confirms' | 'diverges' | 'none';
 export type PendingReason = 'DIVERGENCE' | 'NO_INFORMATION' | 'PLAN_ONLY';
@@ -42,6 +42,10 @@ export interface ReviewLocation {
 export interface AllocationReviewValue {
   kind: AllocationReviewValueKind;
   projectIds: string[];
+  // Só na visita técnica; `projectIds` fica vazio até ela ser vinculada a uma missão.
+  visitId?: string;
+  visitName?: string;
+  visitLinkSource?: 'AUTO' | 'MANUAL' | null;
 }
 
 export interface ReviewDayView {
@@ -124,6 +128,8 @@ export interface SaveReviewDayItem {
   date: string;
   kind: AllocationReviewKind;
   projectIds: string[];
+  visitId?: string;
+  visitName?: string;
   note?: string | null;
 }
 
@@ -176,6 +182,39 @@ export async function reopenAllocationReviewWeek(weekStart: string, version: num
 export async function getAllocationReviewPendingCount() {
   const { data } = await apiClient.get<{ openWeeks: Array<{ weekStart: string }>; absenceAlertsOpen: number; workSiteReconciliationsOpen?: number }>(`${base}/pendencias/contagem`);
   return data;
+}
+
+export interface ReviewVisitProject {
+  id: string;
+  code: string;
+  name: string;
+  clientName: string | null;
+}
+
+export interface ReviewVisit {
+  id: string;
+  name: string;
+  firstDay: string;
+  lastDay: string;
+  dayCount: number;
+  collaboratorCount: number;
+  project: ReviewVisitProject | null;
+  linkSource: 'AUTO' | 'MANUAL' | null;
+  linkedAt: string | null;
+  suggestions: ReviewVisitProject[];
+}
+
+export async function getAllocationReviewVisits() {
+  const { data } = await apiClient.get<{ items: ReviewVisit[] }>(`${base}/visitas`);
+  return data.items;
+}
+
+export async function linkAllocationReviewVisit(id: string, projectId: string) {
+  await apiClient.post(`${base}/visitas/${encodeURIComponent(id)}/vincular`, { projectId });
+}
+
+export async function unlinkAllocationReviewVisit(id: string) {
+  await apiClient.post(`${base}/visitas/${encodeURIComponent(id)}/desvincular`);
 }
 
 export interface ReviewMonthDay {

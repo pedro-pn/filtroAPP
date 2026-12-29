@@ -922,7 +922,9 @@ export function reviewedDayEntry(projectIds = [], reviewKind = 'PROJECT') {
   return entry;
 }
 
-export function reviewKindOf(kind) {
+// Visita técnica só custa num projeto depois de vinculada à missão; antes, fica sem projeto.
+export function reviewKindOf(kind, projectIds = []) {
+  if (kind === 'VISITA_TECNICA') return projectIds?.length ? 'PROJECT' : 'IDLE';
   return kind === 'PROJECT' || kind === 'TRAVEL' ? 'PROJECT' : 'IDLE';
 }
 
@@ -941,7 +943,7 @@ export function manualProjectsByCollaborator(overrides = [], reviewDays = []) {
   // A conferência semanal vence o ajuste manual: é a verificação humana mais recente do dia.
   for (const day of reviewDays || []) {
     if (!day?.collaboratorId || !day?.date || !day?.kind) continue;
-    const reviewKind = reviewKindOf(day.kind);
+    const reviewKind = reviewKindOf(day.kind, day.projectIds);
     if (reviewKind === 'PROJECT' && !(day.projectIds || []).length) continue;
     if (!result.has(day.collaboratorId)) result.set(day.collaboratorId, new Map());
     result.get(day.collaboratorId).set(day.date, reviewedDayEntry(reviewKind === 'PROJECT' ? day.projectIds : [], reviewKind));
@@ -953,7 +955,7 @@ export function manualProjectsByCollaborator(overrides = [], reviewDays = []) {
 export function reviewedProjectDatesByCollaborator(reviewDays = []) {
   const result = new Map();
   for (const day of reviewDays || []) {
-    if (reviewKindOf(day.kind) !== 'PROJECT' || !isWeekday(day.date)) continue;
+    if (reviewKindOf(day.kind, day.projectIds) !== 'PROJECT' || !isWeekday(day.date)) continue;
     if (!result.has(day.collaboratorId)) result.set(day.collaboratorId, []);
     result.get(day.collaboratorId).push(day.date);
   }

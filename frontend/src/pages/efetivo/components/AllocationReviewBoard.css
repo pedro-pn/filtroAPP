@@ -319,6 +319,12 @@ td.allocation-review-table__end > * {
   border-color: var(--info-line);
 }
 
+.is-visit:is(.allocation-review-cell, .allocation-review-swatch, .allocation-review-mcell) {
+  --review-bar: var(--info);
+  background: var(--surface);
+  border: 1px dashed var(--info);
+}
+
 .is-sede:is(.allocation-review-cell, .allocation-review-swatch, .allocation-review-mcell) {
   --review-bar: var(--muted);
   background: var(--surface-2);
@@ -688,3 +694,36 @@ td.allocation-review-table__end > * {
 
 .allocation-review-month-calendar > * { min-width: 0; }
 .allocation-review-month-calendar__head { color: var(--muted); font-size: 10px; text-align: center; }
+
+/* Visitas técnicas ainda sem missão, ou vinculadas há pouco. */
+.allocation-review-visits {
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.allocation-review-visits summary { cursor: pointer; font-size: var(--text-sm); font-weight: var(--font-semibold); }
+
+.allocation-review-visits ul {
+  display: grid;
+  gap: var(--space-3);
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.allocation-review-visits li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+}
+
+.allocation-review-visits__info { min-width: 0; flex: 1 1 240px; overflow-wrap: anywhere; }
+.allocation-review-visits__info p { margin: 0; color: var(--muted); font-size: var(--text-xs); }
+.allocation-review-visits__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); max-width: 100%; }
+.allocation-review-visits__actions select { max-width: 260px; }

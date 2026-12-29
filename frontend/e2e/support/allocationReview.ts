@@ -115,7 +115,7 @@ export function monthResponse() {
   };
 }
 
-export async function mockApi(page: Page, moduleRoles: string[], { weekCopies = 1 }: { weekCopies?: number } = {}) {
+export async function mockApi(page: Page, moduleRoles: string[], { weekCopies = 1, visits = [] }: { weekCopies?: number; visits?: unknown[] } = {}) {
   const unexpected: string[] = [];
   const writes: Array<{ method: string; path: string; version: string | undefined; body: unknown }> = [];
   const user = {
@@ -128,6 +128,7 @@ export async function mockApi(page: Page, moduleRoles: string[], { weekCopies = 
     // O tutorial de novidade é validado à parte; aqui ele já foi visto para não cobrir a tela.
     localStorage.setItem('filtrovali:allocation-review-novelty:v1:u-review', '1');
     localStorage.setItem('filtrovali:allocation-review-location-novelty:v1:u-review', '1');
+    localStorage.setItem('filtrovali:allocation-review-visit-novelty:v1:u-review', '1');
   });
   await page.route('**/api/**', async route => {
     const request = route.request();
@@ -140,6 +141,7 @@ export async function mockApi(page: Page, moduleRoles: string[], { weekCopies = 
     }
     if (path === '/api/auth/me') return json({ user });
     if (path === `/api/efetivo/conferencia-alocacao/semanas/${WEEK}`) return json(weekResponse(weekCopies));
+    if (path === '/api/efetivo/conferencia-alocacao/visitas') return json({ items: visits });
     if (path === '/api/efetivo/conferencia-alocacao/meses/2026-10') return json(monthResponse());
     if (path.startsWith('/api/efetivo/conferencia-alocacao/semanas/')) {
       const other = weekResponse();

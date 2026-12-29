@@ -2,7 +2,9 @@ import { z } from 'zod';
 
 // Schemas Zod da API de conferência de alocação (contracts/allocation-review-api.md).
 
-export const REVIEW_KINDS = ['PROJECT', 'TRAVEL', 'SEDE', 'FOLGA', 'FERIAS', 'AFASTAMENTO', 'TREINAMENTO', 'FALTA'];
+export const REVIEW_KINDS = ['PROJECT', 'TRAVEL', 'SEDE', 'FOLGA', 'FERIAS', 'AFASTAMENTO', 'TREINAMENTO', 'FALTA', 'VISITA_TECNICA'];
+export const VISIT_KIND = 'VISITA_TECNICA';
+export const MAX_VISIT_NAME = 160;
 export const PROJECT_KINDS = new Set(['PROJECT', 'TRAVEL']);
 export const ABSENCE_ALERT_KINDS = new Set(['FOLGA', 'FERIAS', 'AFASTAMENTO']);
 export const MAX_ITEMS = 200;
@@ -32,6 +34,9 @@ export function validateKindProjects(item, context, path = []) {
   } else if (!PROJECT_KINDS.has(item.kind) && count > 0) {
     context.addIssue({ code: 'custom', path: [...path, 'projectIds'], message: 'Esta situação não leva projeto.' });
   }
+  if (item.kind === VISIT_KIND && !item.visitId && !item.visitName) {
+    context.addIssue({ code: 'custom', path: [...path, 'visitName'], message: 'Informe o nome do projeto ou lugar da visita técnica.' });
+  }
 }
 
 const dayItemSchema = z.object({
@@ -39,6 +44,9 @@ const dayItemSchema = z.object({
   date: dateKey,
   kind: z.enum(REVIEW_KINDS),
   projectIds: z.array(id).max(10).default([]).transform(list => [...new Set(list)]),
+  // Visita técnica: `visitName` é o nome digitado; `visitId` mantém a visita que o dia já tem.
+  visitId: id.optional(),
+  visitName: z.string().trim().min(2, 'Informe o nome do projeto ou lugar da visita técnica.').max(MAX_VISIT_NAME).optional(),
   note: z.string().trim().max(MAX_NOTE).nullable().optional()
 }).superRefine((item, context) => validateKindProjects(item, context));
 
@@ -62,6 +70,8 @@ export const unconfirmRowsBodySchema = z.object({
 export const reopenBodySchema = z.object({
   note: z.string().trim().max(MAX_NOTE).nullable().optional()
 }).strict();
+
+export const linkVisitBodySchema = z.object({ projectId: id }).strict();
 
 // Versão 0 = semana ainda sem registro (nenhuma escrita feita).
 export const ifMatchVersionSchema = z.coerce.number().int().min(0);

@@ -21,7 +21,8 @@ export async function loadConfirmedReviewDays({ from, to }, client = prisma) {
       id: true,
       collaboratorId: true,
       workDate: true,
-      kind: true
+      kind: true,
+      visit: { select: { name: true } }
     }
   });
   if (!rows.length) return [];
@@ -38,7 +39,8 @@ export async function loadConfirmedReviewDays({ from, to }, client = prisma) {
     collaboratorId: row.collaboratorId,
     date: new Date(row.workDate).toISOString().slice(0, 10),
     kind: row.kind,
-    projectIds: (byDay.get(row.id) || []).sort()
+    projectIds: (byDay.get(row.id) || []).sort(),
+    ...(row.visit ? { visitName: row.visit.name } : {})
   }));
 }
 

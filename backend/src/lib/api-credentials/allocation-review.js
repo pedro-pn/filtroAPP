@@ -62,6 +62,7 @@ function serializeDay(day, collaborator, projects) {
         clientCnpj: digits.length === 14 ? digits : null
       };
     }),
+    ...(day.kind === 'VISITA_TECNICA' ? { technicalVisit: { name: day.visitName || null } } : {}),
     confirmationStatus: confirmedAt ? 'CONFIRMED' : 'PENDING',
     confirmedAt,
     weekStart: day.weekStart,
@@ -98,7 +99,8 @@ export async function listReviewAllocations(client, input, context, deps = {}) {
         select: {
           id: true, workDate: true, kind: true, updatedAt: true, collaboratorId: true,
           row: { select: { confirmedAt: true, week: { select: { weekStart: true, version: true } } } },
-          projects: { select: { projectId: true } }
+          projects: { select: { projectId: true } },
+          visit: { select: { name: true } }
         }
       })
     ]));
@@ -106,7 +108,7 @@ export async function listReviewAllocations(client, input, context, deps = {}) {
     // Preserva o histórico persistido mesmo quando o vínculo hoje está inativo.
     for (const day of savedDays) days.set(`${day.collaboratorId}|${dateKey(day.workDate)}`, {
       id: day.id, collaboratorId: day.collaboratorId, date: dateKey(day.workDate), kind: day.kind,
-      projectIds: day.projects.map(item => item.projectId).sort(), confirmedAt: day.row.confirmedAt,
+      projectIds: day.projects.map(item => item.projectId).sort(), visitName: day.visit?.name || null, confirmedAt: day.row.confirmedAt,
       weekStart: dateKey(day.row.week.weekStart), weekVersion: day.row.week.version, updatedAt: day.updatedAt
     });
     const now = new Date(context.snapshotAt || new Date());

@@ -139,7 +139,7 @@ export interface AllocationReportRecipientPayload {
   isActive?: boolean;
 }
 
-export type AllocationReportKind = 'PROJECT' | 'TRAVEL' | 'SEDE' | 'FOLGA' | 'FERIAS' | 'AFASTAMENTO' | 'TREINAMENTO' | 'FALTA';
+export type AllocationReportKind = 'PROJECT' | 'TRAVEL' | 'SEDE' | 'FOLGA' | 'FERIAS' | 'AFASTAMENTO' | 'TREINAMENTO' | 'FALTA' | 'VISITA_TECNICA';
 
 export interface AllocationReportDay {
   date: string;

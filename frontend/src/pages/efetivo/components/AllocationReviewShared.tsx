@@ -15,6 +15,7 @@ export function AllocationReviewViewToggle({ view, onChange }: { view: ReviewVie
 const LEGEND: Array<[string, string]> = [
   ['project', 'Projeto'],
   ['travel', 'Viagem'],
+  ['visit', 'Visita técnica'],
   ['sede', 'Sede'],
   ['folga', 'Folga'],
   ['absence', 'Falta / férias / afastamento'],
