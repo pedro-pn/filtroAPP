@@ -143,9 +143,9 @@ export async function updateEpiRecord(id: string, payload: Partial<EpiRecordPayl
   return data;
 }
 
-export async function returnEpiRecord(id: string, payload: { quantity: number; devolutionDate: string }) {
-  const { data } = await apiClient.post<{ record: EpiRecord; token: string; signUrl: string }>(
-    epiApiPath(`/records/${id}/returns`), payload
+export async function returnEpiRecords(collaboratorId: string, payload: { items: { recordId: string; quantity: number }[]; devolutionDate: string }) {
+  const { data } = await apiClient.post<{ records: EpiRecord[]; token: string; signUrl: string }>(
+    epiApiPath(`/collaborators/${collaboratorId}/returns`), payload
   );
   return data;
 }

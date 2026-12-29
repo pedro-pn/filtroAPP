@@ -122,6 +122,17 @@ const returnRecordSchema = z.object({
   devolutionDate: z.string().trim().min(1, 'Informe a data de devolução.')
 }).strict();
 
+const returnRecordsSchema = z.object({
+  devolutionDate: returnRecordSchema.shape.devolutionDate,
+  items: z.array(z.object({
+    recordId: z.string().trim().min(1),
+    quantity: returnRecordSchema.shape.quantity
+  }).strict()).min(1, 'Selecione ao menos um EPI.').max(100)
+}).strict().refine(data => new Set(data.items.map(item => item.recordId)).size === data.items.length, {
+  message: 'O mesmo EPI foi informado mais de uma vez.',
+  path: ['items']
+});
+
 const archiveRecordsSchema = z.object({
   recordIds: commonSchemas.stringIdList({ min: 1, max: 100 }),
   archived: z.boolean().default(true)
@@ -701,7 +712,29 @@ async function assertNoEpiReturnHistory(tx, recordId) {
   if (linked) throw epiReturnConflictError();
 }
 
+async function createReturnSignatureRequest(tx, { userId, collaboratorId }) {
+  const token = createToken();
+  const roleSnapshot = await loadEpiRoleSnapshot(tx, collaboratorId);
+  const request = await tx.epiSignatureRequest.create({
+    data: {
+      collaboratorId,
+      requestedByUserId: userId,
+      tokenHash: tokenHash(token),
+      expiresAt: signatureTokenExpiresAt(EPI_SIGNATURE_TOKEN_DAYS),
+      ...roleSnapshot
+    }
+  });
+  return { request, token };
+}
+
 async function createPendingReturnSignatureRequest(tx, { current, returnedAt, quantity, userId, collaboratorId }) {
+  const { request, token } = await createReturnSignatureRequest(tx, { userId, collaboratorId });
+  const record = await attachPendingReturn(tx, { current, returnedAt, quantity, userId, signatureRequestId: request.id });
+  return publicSignatureResult(record, token);
+}
+
+// Vincula uma devolução a uma solicitação de assinatura, que pode reunir vários EPIs.
+async function attachPendingReturn(tx, { current, returnedAt, quantity, userId, signatureRequestId }) {
   if (current.archivedAt || current.devolutionDate || current.pendingReturn || current.returnSourceRecordId) {
     throw epiReturnConflictError();
   }
@@ -724,7 +757,6 @@ async function createPendingReturnSignatureRequest(tx, { current, returnedAt, qu
     },
     include: { signatureRequest: true, catalogItem: true }
   });
-  const token = createToken();
 
   if (pending) {
     const status = recordSignatureRequestStatus(pending);
@@ -741,44 +773,22 @@ async function createPendingReturnSignatureRequest(tx, { current, returnedAt, qu
         data: { status: 'EXPIRED' }
       });
     }
-    const roleSnapshot = await loadEpiRoleSnapshot(tx, collaboratorId);
-    const created = await tx.epiSignatureRequest.create({
-      data: {
-        collaboratorId,
-        requestedByUserId: userId,
-        tokenHash: tokenHash(token),
-        expiresAt: signatureTokenExpiresAt(EPI_SIGNATURE_TOKEN_DAYS),
-        ...roleSnapshot
-      }
-    });
-    const record = await tx.epiRecord.update({
+    return tx.epiRecord.update({
       where: { id: pending.id },
       data: {
         devolutionDate: returnedAt,
         quantity: returnQuantity,
-        signatureRequestId: created.id
+        signatureRequestId
       },
       include: { catalogItem: true, signatureRequest: true }
     });
-    return publicSignatureResult(record, token);
   }
 
-  const roleSnapshot = await loadEpiRoleSnapshot(tx, collaboratorId);
-  const created = await tx.epiSignatureRequest.create({
-    data: {
-      collaboratorId,
-      requestedByUserId: userId,
-      tokenHash: tokenHash(token),
-      expiresAt: signatureTokenExpiresAt(EPI_SIGNATURE_TOKEN_DAYS),
-      ...roleSnapshot
-    }
-  });
-  let record;
   try {
-    record = await tx.epiRecord.create({
+    return await tx.epiRecord.create({
       data: {
         ...signedEpiReturnRevisionData(current, returnedAt, userId, returnQuantity),
-        signatureRequestId: created.id
+        signatureRequestId
       },
       include: { catalogItem: true, signatureRequest: true }
     });
@@ -786,7 +796,49 @@ async function createPendingReturnSignatureRequest(tx, { current, returnedAt, qu
     if (isUniqueConstraintError(error)) throw epiReturnConflictError();
     throw error;
   }
-  return publicSignatureResult(record, token);
+}
+
+// Em lote, a mensagem precisa dizer qual EPI impediu a devolução.
+function epiReturnItemError(error, record, index) {
+  const label = record.size ? `${record.epiName} (tam. ${record.size})` : record.epiName;
+  if (error instanceof z.ZodError) {
+    return new z.ZodError(error.issues.map(issue => ({
+      ...issue,
+      path: issue.path[0] === 'quantity' ? ['items', index, 'quantity'] : issue.path,
+      message: `${label}: ${issue.message}`
+    })));
+  }
+  if (error?.statusCode === 409) error.message = `${label}: ${error.message}`;
+  return error;
+}
+
+async function createEpiReturnRequest(tx, { collaboratorId, items, returnedAt, userId }) {
+  // Mesma ordem de bloqueio da confirmação, para não haver deadlock entre lotes.
+  for (const id of items.map(item => item.recordId).sort()) await lockEpiRecord(tx, id);
+  const found = await tx.epiRecord.findMany({
+    where: { id: { in: items.map(item => item.recordId) }, collaboratorId },
+    include: { signatureRequest: true, catalogItem: true }
+  });
+  if (found.length !== items.length) {
+    const error = new Error('Um dos EPIs selecionados não foi encontrado na ficha do colaborador.');
+    error.status = 404;
+    error.statusCode = 404;
+    throw error;
+  }
+  const byId = new Map(found.map(record => [record.id, record]));
+  const { request, token } = await createReturnSignatureRequest(tx, { userId, collaboratorId });
+  const records = [];
+  for (const [index, item] of items.entries()) {
+    const current = byId.get(item.recordId);
+    try {
+      records.push(await attachPendingReturn(tx, {
+        current, returnedAt, quantity: item.quantity, userId, signatureRequestId: request.id
+      }));
+    } catch (error) {
+      throw epiReturnItemError(error, current, index);
+    }
+  }
+  return { records, token, signUrl: publicSignUrl(token) };
 }
 
 async function ensureCatalogForRecord(data, tx = prisma) {
@@ -1333,6 +1385,47 @@ defineRoute(router, opsRoute('PUT /records/:id', { tag: 'epi', summary: 'EPI: At
   res.json(item);
 }));
 
+const pendingReturnResponseSchema = z.looseObject({
+  id: z.string(),
+  collaboratorId: z.string(),
+  epiName: z.string(),
+  ca: z.string(),
+  size: z.string().nullable(),
+  quantity: z.number().int().positive(),
+  lendDate: z.string(),
+  devolutionDate: z.string(),
+  pendingReturn: z.literal(true),
+  returnSourceRecordId: z.string()
+});
+
+defineRoute(router, {
+  method: 'post',
+  path: '/collaborators/:id/returns',
+  summary: 'Solicitar uma única assinatura para a devolução de um ou mais EPIs (técnico)',
+  tags: ['epi'],
+  auth: 'session',
+  params: z.object({ id: z.string().trim().min(1) }),
+  body: returnRecordsSchema,
+  responses: {
+    201: z.object({
+      records: z.array(pendingReturnResponseSchema),
+      token: z.string(),
+      signUrl: z.string()
+    })
+  },
+  errors: [400, 401, 403, 404, 409]
+}, requireEpiTechnician, asyncHandler(async (req, res) => {
+  const data = returnRecordsSchema.parse(req.body || {});
+  const returnedAt = parseDateOnly(data.devolutionDate, 'devolutionDate');
+  const result = await prisma.$transaction(tx => createEpiReturnRequest(tx, {
+    collaboratorId: req.params.id,
+    items: data.items,
+    returnedAt,
+    userId: req.auth.user.id
+  }));
+  res.status(201).json(result);
+}));
+
 defineRoute(router, {
   method: 'post',
   path: '/records/:id/returns',
@@ -1343,18 +1436,7 @@ defineRoute(router, {
   body: returnRecordSchema,
   responses: {
     201: z.object({
-      record: z.looseObject({
-        id: z.string(),
-        collaboratorId: z.string(),
-        epiName: z.string(),
-        ca: z.string(),
-        size: z.string().nullable(),
-        quantity: z.number().int().positive(),
-        lendDate: z.string(),
-        devolutionDate: z.string(),
-        pendingReturn: z.literal(true),
-        returnSourceRecordId: z.string()
-      }),
+      record: pendingReturnResponseSchema,
       token: z.string(),
       signUrl: z.string()
     })

@@ -413,7 +413,14 @@ test('EPI: assinatura, arquivo e restauração preservam o EPI assinado', async 
 test('EPI: perfil, devolução e PDF permanecem operacionais', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await useFixtures(page, 'light');
-  let current = { ...collaborator };
+  let current = {
+    ...collaborator,
+    epiRecords: [
+      ...collaborator.epiRecords,
+      { ...collaborator.epiRecords[0], id: 'epi-record-2', epiName: 'Luva', quantity: 3 },
+      { ...collaborator.epiRecords[0], id: 'epi-record-3', epiName: 'Botina' }
+    ]
+  };
   let profilePayload: Record<string, unknown> | null = null;
   let returnPayload: Record<string, unknown> | null = null;
   await page.route('**/api/epi/collaborators', route => route.fulfill({
@@ -424,13 +431,10 @@ test('EPI: perfil, devolução e PDF permanecem operacionais', async ({ page }) 
     current = { ...current, registrationNumber: String(profilePayload.registrationNumber || '') };
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(current) });
   });
-  await page.route('**/api/epi/records/epi-record-1', async route => {
+  await page.route('**/api/epi/collaborators/collaborator-1/returns', async route => {
     returnPayload = route.request().postDataJSON() as Record<string, unknown>;
-    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...collaborator.epiRecords[0], devolutionDate: returnPayload.devolutionDate }) });
+    await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ records: [], signUrl: 'https://example.com/assinar/devolucao', token: 'devolucao' }) });
   });
-  await page.route('**/api/epi/collaborators/collaborator-1/signature-requests', route => route.fulfill({
-    status: 201, contentType: 'application/json', body: JSON.stringify({ signUrl: 'https://example.com/assinar/devolucao', token: 'devolucao' })
-  }));
   await page.route('**/api/epi/collaborators/collaborator-1/pdf', route => route.fulfill({
     status: 200, contentType: 'application/pdf', body: '%PDF-1.4\n%%EOF'
   }));
@@ -444,8 +448,25 @@ test('EPI: perfil, devolução e PDF permanecem operacionais', async ({ page }) 
   await expect.poll(() => profilePayload).toMatchObject({ registrationNumber: 'MAT-041' });
   await expect(page.getByText('MAT-041')).toBeVisible();
 
-  await page.getByRole('button', { name: 'Devolver' }).click();
-  await expect.poll(() => returnPayload).toHaveProperty('devolutionDate');
+  await page.getByRole('checkbox', { name: 'Selecionar Capacete', exact: true }).check();
+  await page.getByRole('checkbox', { name: 'Selecionar Luva', exact: true }).check();
+  // Fora da seleção, a linha devolve só o próprio item.
+  await page.locator('.epi-record-row', { hasText: 'Botina' }).getByRole('button', { name: 'Devolver' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('spinbutton')).toHaveCount(1);
+  await dialog.getByRole('button', { name: 'Cancelar' }).click();
+  // Em uma linha marcada, ou pelo botão do topo, vão todos os selecionados.
+  await page.locator('.epi-record-row', { hasText: 'Luva' }).getByRole('button', { name: 'Devolver' }).click();
+  await expect(dialog.getByRole('spinbutton')).toHaveCount(2);
+  await dialog.getByRole('button', { name: 'Cancelar' }).click();
+  await page.getByRole('button', { name: 'Devolver selecionados' }).click();
+  await dialog.getByLabel('Quantidade a devolver de Luva').fill('2');
+  await page.screenshot({ path: test.info().outputPath('devolucao.png') });
+  await dialog.getByRole('button', { name: 'Registrar devolução' }).click();
+  await expect.poll(() => returnPayload).toMatchObject({
+    items: [{ recordId: 'epi-record-1', quantity: 1 }, { recordId: 'epi-record-2', quantity: 2 }]
+  });
+  expect(returnPayload).toHaveProperty('devolutionDate');
   await expect(page.getByText('https://example.com/assinar/devolucao')).toBeVisible();
   const downloadPromise = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Baixar PDF', exact: true }).click();

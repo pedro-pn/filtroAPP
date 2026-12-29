@@ -184,4 +184,43 @@ test('EPI HTTP + PostgreSQL: devoluções parciais preservam a entrega, assinatu
     assert.ok((await record(source.id)).archivedAt);
     assert.equal((await listed(source.id)).remainingQuantity, 0);
   });
+
+  await t.test('devolução de vários EPIs gera um único link com todos os itens', async () => {
+    const returnMany = (items, collaboratorId = collaborator.id) =>
+      request(`/collaborators/${collaboratorId}/returns`, { items, devolutionDate: '19/11/2026' });
+    const glove = await delivery({ signedAt: new Date('2026-11-02T12:00:00Z'), signatureImageDataUrl });
+    const helmet = await delivery({ epiName: 'Capacete', size: null, quantity: 1 });
+    const boots = await delivery({ epiName: 'Botina', size: '42', quantity: 1 });
+    const requests = await client.epiSignatureRequest.count();
+    const records = await client.epiRecord.count();
+
+    // Um item inválido impede o lote inteiro e é citado na mensagem.
+    const excess = await returnMany([{ recordId: glove.id, quantity: 2 }, { recordId: helmet.id, quantity: 2 }]);
+    assert.equal(excess.status, 400);
+    assert.match(excess.data.error, /Capacete/);
+    assert.equal((await returnMany([])).status, 400);
+    assert.equal((await returnMany([{ recordId: glove.id, quantity: 1 }, { recordId: glove.id, quantity: 1 }])).status, 400);
+    assert.equal((await returnMany([{ recordId: glove.id, quantity: 1 }, { recordId: 'inexistente', quantity: 1 }])).status, 404);
+    assert.equal((await returnMany([{ recordId: glove.id, quantity: 1 }], 'outro-colaborador')).status, 404);
+    assert.equal(await client.epiSignatureRequest.count(), requests);
+    assert.equal(await client.epiRecord.count(), records);
+
+    const returned = await returnMany([
+      { recordId: glove.id, quantity: 2 }, { recordId: helmet.id, quantity: 1 }, { recordId: boots.id, quantity: 1 }
+    ]);
+    assert.equal(returned.status, 201, JSON.stringify(returned.data));
+    assert.equal(await client.epiSignatureRequest.count(), requests + 1);
+    const opened = await request(`/public-sign/${returned.data.token}`);
+    assert.deepEqual(opened.data.records.map(item => [item.epiName, item.quantity]).sort(), [['Botina', 1], ['Capacete', 1], ['Luva', 2]]);
+
+    const repeated = await returnMany([{ recordId: helmet.id, quantity: 1 }]);
+    assert.equal(repeated.status, 409);
+    assert.match(repeated.data.error, /^Capacete: /);
+
+    await confirm(returned.data.token);
+    assert.equal((await listed(glove.id)).remainingQuantity, 3);
+    assert.equal((await record(glove.id)).archivedAt, null);
+    assert.ok((await record(helmet.id)).archivedAt);
+    assert.ok((await record(boots.id)).archivedAt);
+  });
 });
