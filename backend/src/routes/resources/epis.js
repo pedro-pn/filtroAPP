@@ -24,7 +24,7 @@ import {
 } from '../../lib/signatures/common.js';
 import { hasModuleRole } from '../../lib/module-roles.js';
 import prisma from '../../lib/prisma.js';
-import { SIGNATURE_EPI_NOTICE_VERSION, validatePrivacyNoticeAcknowledgement } from '../../lib/privacy-consent.js';
+import { SIGNATURE_EPI_LEGACY_NOTICE_VERSIONS, SIGNATURE_EPI_NOTICE_VERSION, validatePrivacyNoticeAcknowledgement } from '../../lib/privacy-consent.js';
 import { createMemoryRateLimit, expensiveRouteLimit } from '../../lib/rate-limit.js';
 import { requireAuth } from '../../middleware/auth.js';
 import env from '../../config/env.js';
@@ -146,7 +146,9 @@ export const publicSignatureConfirmSchema = z.object({
   privacyNoticeAccepted: z.boolean().optional(),
   privacyNoticeVersion: z.string().trim().optional().nullable()
 }).superRefine((data, ctx) => {
-  const error = validatePrivacyNoticeAcknowledgement(data, SIGNATURE_EPI_NOTICE_VERSION);
+  const error = validatePrivacyNoticeAcknowledgement(data, SIGNATURE_EPI_NOTICE_VERSION, {
+    legacyVersions: SIGNATURE_EPI_LEGACY_NOTICE_VERSIONS
+  });
   if (error) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['privacyNoticeVersion'], message: error });
 });
 
@@ -513,6 +515,8 @@ export function publicEpiSignaturePayload(request, status = requestStatus(reques
       quantity: record.quantity,
       lendDate: record.lendDate,
       devolutionDate: record.devolutionDate,
+      // Quem assina precisa saber se confirma uma entrega ou uma devolução.
+      isReturn: !!record.returnSourceRecordId,
       signatureRequestId: record.signatureRequestId,
       signedAt: record.signedAt,
       archivedAt: record.archivedAt,

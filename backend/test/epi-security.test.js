@@ -65,6 +65,8 @@ test('public EPI signature schema rejects missing or stale privacy notice versio
     () => publicSignatureConfirmSchema.parse({ ...base, privacyNoticeAccepted: true, privacyNoticeVersion: 'signature_epi_v0' }),
     /Versão do aviso de privacidade inválida/
   );
+  assert.equal(publicSignatureConfirmSchema.parse({ ...base, privacyNoticeAccepted: true, privacyNoticeVersion: 'signature_epi_v2' }).privacyNoticeVersion, 'signature_epi_v2');
+  // Página aberta antes da atualização: grava a versão que a pessoa de fato leu.
   assert.equal(publicSignatureConfirmSchema.parse({ ...base, privacyNoticeAccepted: true, privacyNoticeVersion: 'signature_epi_v1' }).privacyNoticeVersion, 'signature_epi_v1');
 });
 
@@ -182,6 +184,13 @@ test('public EPI signature payload omits CPF and signature image data', () => {
   assert.equal('admissionDate' in payload.collaborator, false);
   assert.equal('signatureImageDataUrl' in payload.records[0], false);
   assert.equal('signatureSignerName' in payload.records[0], false);
+});
+
+test('public EPI signature payload tells returns apart from deliveries', () => {
+  const request = signatureRequest();
+  assert.equal(publicEpiSignaturePayload(request).records[0].isReturn, false);
+  request.records = [{ ...request.records[0], pendingReturn: true, returnSourceRecordId: 'source-1' }];
+  assert.equal(publicEpiSignaturePayload(request).records[0].isReturn, true);
 });
 
 test('EPI role override is limited to the EPI representation and falls back to the official role', () => {

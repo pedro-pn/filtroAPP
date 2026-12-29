@@ -22,8 +22,8 @@ const noticeCopy: Record<PrivacyNoticeVariant, { title: string; details: string[
   signatureEpi: {
     title: 'Aviso de privacidade da assinatura de EPI',
     details: [
-      'Ao assinar o recebimento deste EPI, serão coletados e armazenados como evidência do registro trabalhista: seu nome declarado, imagem da sua assinatura manuscrita, endereço IP e informações do seu navegador/dispositivo.',
-      'Finalidade: registro obrigatório de entrega de equipamento de proteção individual.',
+      'Ao assinar a entrega ou a devolução deste EPI, serão coletados e armazenados como evidência do registro trabalhista: seu nome declarado, imagem da sua assinatura manuscrita, endereço IP e informações do seu navegador/dispositivo.',
+      'Finalidade: registro obrigatório de entrega e devolução de equipamento de proteção individual.',
       'Base legal: execução de contrato de trabalho (Lei 13.709/2018, Art. 7°, V). Retenção: 20 anos, conforme NR-1 e entendimento consolidado do TST.'
     ],
     checkbox: 'Li e estou ciente do tratamento dos meus dados para assinatura de EPI.'
