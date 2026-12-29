@@ -474,6 +474,45 @@ test('EPI: perfil, devolução e PDF permanecem operacionais', async ({ page }) 
   expect(download.suggestedFilename().replaceAll('_', ' ')).toContain('Marina Operações.pdf');
 });
 
+test('EPI: devoluções presas em links individuais são reunidas em um novo link', async ({ page }) => {
+  await useFixtures(page, 'light');
+  const signed = { ...collaborator.epiRecords[0], signedAt: '2026-09-02' };
+  const pending = { ...collaborator.epiRecords[0], pendingReturn: true, devolutionDate: '2026-09-10' };
+  const link = (id: string) => ({ signatureRequestId: id, signatureRequest: { id, status: 'PENDING', expiresAt: '2999-01-01' } });
+  const current = { ...collaborator, epiRecords: [
+    { ...signed, id: 'shirt', epiName: 'Camiseta', pendingReturnQuantity: 1 },
+    { ...signed, id: 'pants', epiName: 'Calça', pendingReturnQuantity: 1 },
+    { ...signed, id: 'glasses', epiName: 'Óculos' },
+    { ...pending, id: 'shirt-return', epiName: 'Camiseta', returnSourceRecordId: 'shirt', ...link('request-1') },
+    { ...pending, id: 'pants-return', epiName: 'Calça', returnSourceRecordId: 'pants', ...link('request-2') }
+  ] };
+  let payload: Record<string, unknown> | null = null;
+  await page.route('**/api/epi/collaborators', route => route.fulfill({
+    status: 200, contentType: 'application/json', body: JSON.stringify([current])
+  }));
+  await page.route('**/api/epi/collaborators/collaborator-1/returns', async route => {
+    payload = route.request().postDataJSON() as Record<string, unknown>;
+    await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ records: [], signUrl: 'https://example.com/assinar/unico', token: 'unico' }) });
+  });
+  await page.goto('/epi');
+  await page.getByRole('button', { name: /Marina Operações/ }).click();
+  await page.getByRole('checkbox', { name: 'Selecionar Óculos', exact: true }).check();
+  await expect(page.getByRole('button', { name: 'Solicitar assinatura' })).toBeDisabled();
+  await page.getByRole('checkbox', { name: 'Selecionar Óculos', exact: true }).uncheck();
+  await page.getByRole('checkbox', { name: 'Selecionar Camiseta', exact: true }).check();
+  await page.getByRole('checkbox', { name: 'Selecionar Calça', exact: true }).check();
+  await page.getByRole('button', { name: 'Solicitar novamente' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByText('Ele deixará de valer', { exact: false })).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('reemissao.png') });
+  await dialog.getByRole('button', { name: 'Registrar devolução' }).click();
+  await expect.poll(() => payload).toMatchObject({
+    replacePending: true, devolutionDate: '10/09/2026',
+    items: [{ recordId: 'shirt', quantity: 1 }, { recordId: 'pants', quantity: 1 }]
+  });
+  await expect(page.getByText('https://example.com/assinar/unico')).toBeVisible();
+});
+
 test('Qualidade: evidências e exportação permanecem disponíveis no celular', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await useFixtures(page, 'light');

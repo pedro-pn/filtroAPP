@@ -223,4 +223,37 @@ test('EPI HTTP + PostgreSQL: devoluções parciais preservam a entrega, assinatu
     assert.ok((await record(helmet.id)).archivedAt);
     assert.ok((await record(boots.id)).archivedAt);
   });
+
+  await t.test('reúne em um link novo devoluções pendentes de links individuais e revoga os anteriores', async () => {
+    const shirt = await delivery({ epiName: 'Camiseta', quantity: 1, signedAt: new Date('2026-11-02T12:00:00Z'), signatureImageDataUrl });
+    const pants = await delivery({ epiName: 'Calça', quantity: 3, signedAt: new Date('2026-11-02T12:00:00Z'), signatureImageDataUrl });
+    const first = await returnUnits(shirt.id, 1);
+    const second = await returnUnits(pants.id, 3);
+    const body = { devolutionDate: '20/11/2026', items: [{ recordId: shirt.id, quantity: 1 }, { recordId: pants.id, quantity: 2 }] };
+    const path = `/collaborators/${collaborator.id}/returns`;
+
+    // Sem confirmação explícita, os links em vigor não são trocados.
+    assert.equal((await request(path, body)).status, 409);
+    assert.equal((await request(`/public-sign/${first.data.token}`)).data.status, 'ACTIVE');
+
+    const joined = await request(path, { ...body, replacePending: true });
+    assert.equal(joined.status, 201, JSON.stringify(joined.data));
+    assert.deepEqual(joined.data.records.map(item => item.id), [first.data.record.id, second.data.record.id]);
+    for (const old of [first, second]) {
+      await assert.rejects(confirm(old.data.token));
+      assert.notEqual((await request(`/public-sign/${old.data.token}`)).data.status, 'ACTIVE');
+    }
+    assert.equal((await request(`/public-sign/${joined.data.token}`)).data.records.length, 2);
+
+    // Trocar de novo também funciona quando os dois itens estão no mesmo link.
+    const again = await request(path, { ...body, replacePending: true });
+    assert.equal(again.status, 201, JSON.stringify(again.data));
+    await assert.rejects(confirm(joined.data.token));
+    await confirm(again.data.token);
+    assert.ok((await record(shirt.id)).archivedAt);
+    assert.equal((await listed(pants.id)).remainingQuantity, 1);
+    // Depois de assinada, a devolução não é substituída.
+    assert.equal((await request(path, { ...body, replacePending: true })).status, 409);
+    assert.ok((await record(first.data.record.id)).signedAt);
+  });
 });
