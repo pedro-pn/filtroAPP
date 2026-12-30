@@ -43,16 +43,36 @@ test('metas de projetos mesclados mantêm origem, medições, histórico e permi
 
     await t.test('resumo identifica cada projeto e não perde as metas do Efetivo quando o grupo não tem meta atual', () => {
       const html = render('summary');
-      for (const label of ['Agrupamento', 'Projeto 5812 · Ventura', 'Projeto 5815 · SS Victória', 'Semana fechada']) assert.ok(html.includes(label), label);
-      assert.equal((html.match(/Meta não atingida/g) ?? []).length, 2);
+      for (const label of ['Agrupamento', 'Projeto 5812 · Ventura', 'Projeto 5815 · SS Victória', 'Metas das últimas semanas']) assert.ok(html.includes(label), label);
+      // Só o placar: a meta e o resultado da semana ficam na faixa.
+      assert.equal((html.match(/0 de 1 atingidas/g) ?? []).length, 2);
+      assert.doesNotMatch(html, /Meta não atingida|Semana fechada/);
       assert.doesNotMatch(html, /Projeto oculto|9999|Carregando/);
       // O resumo fica dentro de um botão: nenhum elemento de bloco ou botão aninhado.
       assert.doesNotMatch(html, /<(div|section|button|h[1-6])\b/);
     });
+    await t.test('faixa mostra a meta e o realizado da semana fechada de cada projeto', () => {
+      const html = render('banner', { onToggleDetail() {} });
+      for (const value of ['Projeto 5812 · Ventura', 'Projeto 5815 · SS Victória', '30 un', '20 un', 'Limpeza química']) assert.ok(html.includes(value), value);
+      assert.match(html, /Feito <strong>25 un<\/strong>/);
+      assert.match(html, /Faltaram <strong>5 un<\/strong>/);
+      assert.match(html, /Faltaram <strong>13 un<\/strong>/);
+      assert.equal((html.match(/Semana fechada/g) ?? []).length, 2);
+      // O card inteiro abre o detalhe, com a seta dos indicadores; sem meta e sem permissão, não é clicável.
+      assert.equal((html.match(/class="acp-meeting-kpi__toggle"/g) ?? []).length, 2);
+      assert.equal((html.match(/Detalhe da meta/g) ?? []).length, 2);
+      assert.equal((html.match(/aria-expanded="false" aria-controls="acp-meeting-detail-weekly"/g) ?? []).length, 2);
+      assert.match(render('banner', { detailOpen: true, onToggleDetail() {} }), /aria-expanded="true"/);
+      const manager = render('banner', { canManage: true, onToggleDetail() {} });
+      assert.equal((manager.match(/class="acp-meeting-kpi__toggle"/g) ?? []).length, 3);
+      assert.match(manager, /Definir meta/);
+      assert.equal((html.match(/is-empty/g) ?? []).length, 1);
+      assert.doesNotMatch(html, /Projeto oculto|999|Definir meta/);
+    });
     await t.test('detalhe usa somente o realizado do projeto e preserva metas diferentes sem somá-las', () => {
-      const html = render('spotlight');
-      assert.match(html, /Projeto 5812 · Ventura · Meta da semana/);
-      assert.match(html, /Projeto 5815 · SS Victória · Meta da semana/);
+      const html = render('detail');
+      assert.match(html, /<h3>Projeto 5812 · Ventura<\/h3>/);
+      assert.match(html, /<h3>Projeto 5815 · SS Victória<\/h3>/);
       assert.match(html, /<strong>25<\/strong><span>de 30 un<\/span>/);
       assert.match(html, /<strong>7<\/strong><span>de 20 un<\/span>/);
       assert.doesNotMatch(html, /de 50 un|<strong>999<\/strong>|Projeto oculto|Editar meta|Definir meta/);
@@ -68,8 +88,8 @@ test('metas de projetos mesclados mantêm origem, medições, histórico e permi
     });
     await t.test('meta própria do agrupamento continua aparecendo junto com as individuais', () => {
       client.setQueryData(weeklyTargetsQueryKey(owner, false), { ...groupData, targets: [target('group-current', 60)] });
-      const html = render('spotlight', { canManage: true });
-      assert.match(html, /Agrupamento · Meta da semana/);
+      const html = render('detail', { canManage: true });
+      assert.match(html, /<h3>Agrupamento<\/h3>/);
       assert.match(html, /de 60 un/);
       assert.match(html, /de 30 un/);
       assert.match(html, /de 20 un/);
@@ -79,14 +99,13 @@ test('metas de projetos mesclados mantêm origem, medições, histórico e permi
       client.setQueryData(weeklyTargetsQueryKey(owner, false), groupData);
       client.setQueryData(weeklyTargetsQueryKey(projectOwner('p5815'), true), { ...data5815,
         targets: [{ ...target('percentual', 10), definition: undefined, plannedPctPoints: 10 }] });
-      const html = render('spotlight', { members: [members[1]] });
+      const html = render('detail', { members: [members[1]] });
       assert.match(html, /<strong>5<\/strong><span>de 10 p\.p\.<\/span>/);
       assert.doesNotMatch(html, /99<\/strong>/);
     });
     await t.test('projeto individual mantém o mesmo componente e a consulta sem histórico extra', () => {
       client.setQueryData(weeklyTargetsQueryKey(projectOwner('p5812'), false), data5812);
-      const html = render('spotlight', { owner: projectOwner('p5812'), members: [] });
-      assert.match(html, /Meta da semana/);
+      const html = render('detail', { owner: projectOwner('p5812'), members: [] });
       assert.match(html, /de 30 un/);
       assert.doesNotMatch(html, /Agrupamento|Projeto 5812|project-weekly-targets/);
     });

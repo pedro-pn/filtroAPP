@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Target } from 'lucide-react';
+import { ChevronRight, Target } from 'lucide-react';
 
 import { corporateToday, currentWeeklyProgressComparison, type WeeklyProgressComparison, type WeeklyServiceHistoryPoint } from '../../../../shared/modules/mission-weekly-progress.js';
 import type { ProgressHistoryPoint } from '../../api/acompanhamentoComercial';
@@ -145,49 +145,117 @@ function HistoryBars({ rows, selected }: { rows: WeeklyProgressComparison[]; sel
   </ol>;
 }
 
-/**
- * Uma linha da meta semanal para o card de avanço do resumo de reunião: a última
- * semana fechada (ou a atual, se ainda não houver) e o placar das anteriores.
- */
+/** Semanas encerradas e avaliadas, da mais recente para a mais antiga. */
+const evaluatedWeeks = (closed: WeeklyProgressComparison[]) =>
+  closed.filter(row => row.target && ['ON_TARGET', 'ABOVE', 'BELOW', 'PARTIAL'].includes(row.status));
+
+/** Placar das últimas semanas para o card de avanço; a meta em si fica na faixa (WeeklyTargetBanner). */
 export function WeeklyTargetSummaryLine({ owner, progressHistory }: { owner: WeeklyTargetOwner; progressHistory?: ProgressHistoryPoint[] }) {
-  const { query, rows, serviceHistory } = useWeeklyTargets(owner, progressHistory);
+  const { query, rows } = useWeeklyTargets(owner, progressHistory);
   if (query.isPending) return <span className="wts-line"><span>Meta semanal</span><span>Carregando…</span></span>;
   if (query.isError) return null;
   const today = corporateToday();
+  const evaluated = evaluatedWeeks(rows.filter(row => row.periodEndDate < today)).slice(0, 5);
+  return <span className="wts-line"><span>Metas das últimas semanas</span>
+    <strong>{evaluated.length ? `${evaluated.filter(reached).length} de ${evaluated.length} atingidas` : 'Nenhuma avaliada'}</strong></span>;
+}
+
+type ComparedGoal = WeeklyProgressComparison['goals'][number];
+
+function BannerGoal({ goal, row }: { goal: ComparedGoal; row: WeeklyProgressComparison }) {
+  const basis = goal.basis ?? row.basis;
+  const attendance = goal.metric === 'COLLABORATORS';
+  // A unidade de presença já é "colab./dia"; na faixa, a quantidade aparece por extenso.
+  const label = (value: number) => attendance ? `${fmt.format(value)} ${value === 1 ? 'colaborador' : 'colaboradores'}` : weeklyValueLabel(value, goal.metric);
+  const { plannedValue, actualValue } = goal;
+  const compared = plannedValue != null && actualValue != null;
+  const difference = compared ? Math.round((actualValue - plannedValue) * 100) / 100 : null;
+  const tone = difference == null ? 'neutral' : difference >= 0 ? 'success' : row.inProgress ? 'info' : 'danger';
+  const pct = !compared ? 0 : plannedValue > 0 ? actualValue / plannedValue * 100 : 100;
+  let result: React.ReactNode = row.status === 'PLANNED' ? 'Aguardando início' : row.inProgress ? 'Aguardando RDOs' : 'Sem dados suficientes';
+  // Sem RDO do serviço, a meta por colaborador/dia não tem total calculado, mas não foi cumprida.
+  if (goal.outcome === 'BELOW' && goal.executed === false) result = 'Sem RDO deste serviço';
+  else if (difference != null) result = difference === 0 ? 'Meta atingida'
+    : difference > 0 ? <>Acima em <strong>{label(difference)}</strong></>
+      : <>{row.inProgress ? 'Faltam' : 'Faltaram'} <strong>{label(-difference)}</strong></>;
+  return <li className="wtb-goal">
+    <span className="wtb-goal__name">{weeklyGoalLabel(goal)}</span>
+    <span className="wtb-goal__value">{label(goal.value)}
+      <small> {basis === 'PER_PRODUCTIVE_DAY' ? 'por colaborador/dia' : attendance ? 'por dia' : 'na semana'}</small></span>
+    <span className="wts-track" aria-hidden="true"><i className={`wts-fill tone-${tone}`} style={{ width: `${Math.min(100, Math.max(0, pct))}%` }} /></span>
+    <span className="wtb-goal__result">
+      {actualValue != null ? <span>{attendance ? 'Menor equipe no dia' : 'Feito'} <strong>{label(actualValue)}</strong>
+        {compared ? <>{basis === 'PER_PRODUCTIVE_DAY' ? ` de ${label(plannedValue)}` : ''} ({fmt.format(pct)}%)</> : null}</span> : null}
+      <span>{result}</span>
+    </span>
+  </li>;
+}
+
+/**
+ * Faixa com a meta da semana, logo abaixo dos indicadores. Segue o detalhe: mostra a
+ * última semana fechada (a da reunião de sexta); sem meta nela, mostra a semana atual.
+ */
+export function WeeklyTargetBanner({ owner, progressHistory, canManage = false, contextLabel, detailOpen = false, onToggleDetail }: {
+  owner: WeeklyTargetOwner; progressHistory?: ProgressHistoryPoint[]; canManage?: boolean; contextLabel?: string; detailOpen?: boolean; onToggleDetail?: () => void;
+}) {
+  const { query, rows, serviceHistory } = useWeeklyTargets(owner, progressHistory);
+  const heading = <>Meta da semana{contextLabel ? <span> · {contextLabel}</span> : null}</>;
+  // Como nos indicadores, o botão do título cobre o card inteiro e a seta indica o detalhe.
+  const title = (clickable: boolean) => <h2>{clickable && onToggleDetail
+    ? <button type="button" className="acp-meeting-kpi__toggle" aria-expanded={detailOpen} aria-controls="acp-meeting-detail-weekly" onClick={onToggleDetail}>{heading}</button> : heading}</h2>;
+  const more = (label: string) => onToggleDetail ? <span className="wtb-more">{label}<AppIcon icon={ChevronRight} size="sm" /></span> : null;
+  const cardClass = (clickable: boolean) => clickable && onToggleDetail ? ` is-clickable${detailOpen ? ' is-open' : ''}` : '';
+  const icon = <span className="wts-icon" aria-hidden="true"><AppIcon icon={Target} size="sm" /></span>;
+  const message = (text: string, action?: React.ReactNode, { empty = false, clickable = false } = {}) => <Card padding="sm" className={`wtb wtb--message${empty ? ' is-empty' : ''}${cardClass(clickable)}`} data-acp-weekly-banner>
+    <div className="wtb-head">{icon}<div>{title(clickable)}<p role="status">{text}</p></div></div>{action}
+  </Card>;
+  if (query.isPending) return message('Carregando a meta semanal…');
+  if (query.isError) return message('Não foi possível carregar a meta semanal.',
+    <Button size="sm" variant="secondary" onClick={() => void query.refetch()}>Tentar novamente</Button>);
+  const today = corporateToday();
   const current = currentWeeklyProgressComparison(rows, today);
-  const closed = rows.filter(row => row.periodEndDate < today);
-  const previous = closed[0];
-  if (!current || (!previous?.target && !current.target)) return <span className="wts-line"><span>Meta semanal</span><strong>Sem meta cadastrada</strong></span>;
+  if (!current) return null;
+  const previous = rows.find(row => row.periodEndDate < today);
   const shown = previous?.target ? previous : current;
+  if (!shown.target) return message('Nenhuma meta cadastrada.', canManage ? more('Definir meta') : null, { empty: true, clickable: canManage });
   const status = spotlightStatus(shown);
-  const evaluated = closed.filter(row => row.target && ['ON_TARGET', 'ABOVE', 'BELOW', 'PARTIAL'].includes(row.status)).slice(0, 5);
   // Meta por colaborador/dia: um bloco por dia com RDO, como o "Feito / meta por dia" do detalhe.
   const goal = shown.goals[0];
   const days = perDay(shown) && goal ? dailyBreakdown(serviceHistory, shown, today) : [];
   const hits = days.filter(day => day.actualValue >= day.plannedValue).length;
-  return <span className="wts-line-group">
-    <span className="wts-line"><span>{shown === previous ? 'Semana fechada' : 'Semana atual'} · {period(shown)}</span><Badge tone={status.tone}>{status.label}</Badge></span>
-    {days.length ? <span className="wts-line wts-line--days">
-      <span>Por dia</span>
-      <span className="wts-day-strip" role="img" aria-label={`Feito e meta por dia: ${hits} de ${days.length} dias na meta. ${days.map(day =>
-        `${short(day.date)}: ${weeklyValueLabel(day.actualValue, goal.metric)} de ${weeklyValueLabel(day.plannedValue, goal.metric)}`).join('; ')}`}>
-        {days.map(day => <span key={day.date} className={day.actualValue >= day.plannedValue ? 'is-hit' : 'is-miss'}
-          title={`${short(day.date)}: ${weeklyValueLabel(day.actualValue, goal.metric)} / ${weeklyValueLabel(day.plannedValue, goal.metric)}`}>
-          <i aria-hidden="true" /><small aria-hidden="true">{short(day.date)}</small>
-        </span>)}
-      </span>
-      <strong>{hits} de {days.length} dias</strong>
-    </span> : null}
-    {evaluated.length ? <span className="wts-line"><span>Últimas semanas</span><strong>{evaluated.filter(reached).length} de {evaluated.length} atingidas</strong></span> : null}
-  </span>;
+  return <Card padding="sm" className={`wtb${cardClass(true)}`} data-acp-weekly-banner>
+    <div className="wtb-head">{icon}<div>
+      {title(true)}
+      <p>{shown === previous ? 'Semana fechada' : 'Semana atual'} · {period(shown)}</p>
+      <Badge tone={status.tone}>{status.label}</Badge>
+    </div></div>
+    <div className="wtb-main">
+      {shown.goals.length ? <ul className={`wtb-goals${shown.goals.length === 1 ? ' is-single' : ''}`} aria-label="Metas da semana">
+        {shown.goals.map((item, index) => <BannerGoal key={index} goal={item} row={shown} />)}
+      </ul> : <p className="wts-caption">Nenhum cenário da meta se aplica aos serviços desta semana.</p>}
+      {shown.goals.length > 1 && shown.logic === 'ANY' ? <p className="wts-caption">Basta uma ser cumprida (OU).</p> : null}
+      {days.length ? <div className="wts-line wts-line--days">
+        <span>Por dia</span>
+        <span className="wts-day-strip" role="img" aria-label={`Feito e meta por dia: ${hits} de ${days.length} dias na meta. ${days.map(day =>
+          `${short(day.date)}: ${weeklyValueLabel(day.actualValue, goal.metric)} de ${weeklyValueLabel(day.plannedValue, goal.metric)}`).join('; ')}`}>
+          {days.map(day => <span key={day.date} className={day.actualValue >= day.plannedValue ? 'is-hit' : 'is-miss'}
+            title={`${short(day.date)}: ${weeklyValueLabel(day.actualValue, goal.metric)} / ${weeklyValueLabel(day.plannedValue, goal.metric)}`}>
+            <i aria-hidden="true" /><small aria-hidden="true">{short(day.date)}</small>
+          </span>)}
+        </span>
+        <strong>{hits} de {days.length} dias</strong>
+      </div> : null}
+    </div>
+    {more('Detalhe da meta')}
+  </Card>;
 }
 
 /**
- * Meta semanal completa (no detalhe do avanço e no Efetivo). Abre na última semana
+ * Meta semanal completa (no detalhe do card da meta, `embedded`, e no Efetivo). Abre na última semana
  * fechada (a da reunião de sexta) e alterna para a semana em andamento.
  */
-export function WeeklyTargetSpotlight({ owner, progressHistory, canManage = false, onOpenHistory, contextLabel }: {
-  owner: WeeklyTargetOwner; progressHistory?: ProgressHistoryPoint[]; canManage?: boolean; onOpenHistory: () => void; contextLabel?: string;
+export function WeeklyTargetSpotlight({ owner, progressHistory, canManage = false, onOpenHistory, contextLabel, embedded = false }: {
+  owner: WeeklyTargetOwner; progressHistory?: ProgressHistoryPoint[]; canManage?: boolean; onOpenHistory: () => void; contextLabel?: string; embedded?: boolean;
 }) {
   const [view, setView] = useState<'closed' | 'current'>('closed');
   const [request, setRequest] = useState<WeeklyTargetRequest | null>(null);
@@ -197,20 +265,25 @@ export function WeeklyTargetSpotlight({ owner, progressHistory, canManage = fals
   const closed = rows.filter(row => row.periodEndDate < today);
   const previous = closed[0];
   const dialog = canManage ? <WeeklyTargetDialog owner={owner} request={request} targets={targets} workdays={workdays} onClose={() => setRequest(null)} /> : null;
-  const head = (subtitle: React.ReactNode, actions?: React.ReactNode, status?: React.ReactNode) => <header className="wts-head">
+  // No detalhe do dashboard, o painel já traz título, moldura e o botão de fechar.
+  const cardClass = `wts${embedded ? ' wts--embedded' : ''}`;
+  const head = (subtitle: React.ReactNode, actions?: React.ReactNode, status?: React.ReactNode) => embedded ? <header className="wts-head">
+    <div>{contextLabel ? <h3>{contextLabel}</h3> : null}<p>{subtitle}</p></div>
+    {actions ? <div className="wts-actions">{actions}</div> : null}
+  </header> : <header className="wts-head">
     <span className="wts-icon" aria-hidden="true"><AppIcon icon={Target} size="sm" /></span>
     <div><h2>{contextLabel ? `${contextLabel} · ` : ''}Meta da semana{status}</h2><p>{subtitle}</p></div>
     {actions ? <div className="wts-actions">{actions}</div> : null}
   </header>;
 
-  if (query.isPending) return <Card padding="sm" className="wts" data-acp-weekly-spotlight>{head('Carregando a meta semanal…')}<Skeleton variant="text" lines={2} label="Carregando meta semanal" /></Card>;
-  if (query.isError) return <Card padding="sm" className="wts" data-acp-weekly-spotlight>{head('Meta semanal')}
+  if (query.isPending) return <Card padding="sm" className={cardClass} data-acp-weekly-spotlight>{head('Carregando a meta semanal…')}<Skeleton variant="text" lines={2} label="Carregando meta semanal" /></Card>;
+  if (query.isError) return <Card padding="sm" className={cardClass} data-acp-weekly-spotlight>{head('Meta semanal')}
     <Alert tone="warning" title="Não foi possível carregar a meta semanal." action={<Button size="sm" variant="secondary" onClick={() => void query.refetch()}>Tentar novamente</Button>} /></Card>;
   if (!current) return null;
   // Sem meta na semana fechada nem na atual: só quem pode cadastrar vê o convite.
   if (!previous?.target && !current.target) {
     if (!canManage) return null;
-    return <Card padding="sm" className="wts wts--empty" data-acp-weekly-spotlight>
+    return <Card padding="sm" className={`${cardClass} wts--empty`} data-acp-weekly-spotlight>
       {head(`Nenhuma meta cadastrada para ${period(current)}.`, <>
         <Button size="sm" variant="secondary" onClick={() => setRequest({ weekStartDate: current.weekStartDate, referenceDate: today })}>Definir meta</Button>
         <Button size="sm" variant="ghost" onClick={onOpenHistory}>Histórico</Button>
@@ -219,14 +292,13 @@ export function WeeklyTargetSpotlight({ owner, progressHistory, canManage = fals
     </Card>;
   }
   const shown = view === 'closed' && previous ? previous : current;
-  const evaluated = closed.filter(row => row.target && ['ON_TARGET', 'ABOVE', 'BELOW', 'PARTIAL'].includes(row.status));
+  const evaluated = evaluatedWeeks(closed);
   const history = [...evaluated.slice(0, 5).reverse(), current];
   const definition = shown.target?.definition;
 
   // Recolhível como as demais seções; fechado, o status continua no título.
   const status = spotlightStatus(shown);
-  return <Card padding="sm" className="wts" data-acp-weekly-spotlight>
-    <ProjectDetailSection label="Meta da semana" header={head(<>{formatDateOnly(shown.periodStartDate)} a {formatDateOnly(shown.periodEndDate)}
+  const header = head(<>{formatDateOnly(shown.periodStartDate)} a {formatDateOnly(shown.periodEndDate)}
       {shown.goals.length === 1 ? ` · ${weeklyGoalLabel(shown.goals[0])}` : shown.goals.length > 1 ? ` · ${shown.goals.length} metas` : ''}
       {definition?.repeatWeekly || shown.target?.repeatedFromWeekStartDate ? ' · repete toda semana' : ''}</>, <>
       {previous ? <div className="wts-switch" role="group" aria-label="Semana exibida">
@@ -235,17 +307,18 @@ export function WeeklyTargetSpotlight({ owner, progressHistory, canManage = fals
       </div> : null}
       {canManage ? <Button size="sm" variant="secondary" onClick={() => setRequest({ weekStartDate: current.weekStartDate, referenceDate: today })}>{current.target ? 'Editar meta' : 'Definir meta'}</Button> : null}
       <Button size="sm" variant="ghost" onClick={onOpenHistory}>Histórico</Button>
-    </>, <Badge tone={status.tone} className="wts-head-status">{status.label}</Badge>)}>
-      <div className="wts-body">
-        {shown.target ? shown.goals.length > 1 ? <MultiResult row={shown} /> : <SingleResult row={shown} history={serviceHistory} today={today} />
-          : <div className="wts-now wts-now--empty"><p>Nenhuma meta valia para {period(shown)}.</p></div>}
-        <div className="wts-history">
-          <div className="wts-history-head"><span>Últimas semanas <em className="wts-legend"><i />meta</em></span>
-            <strong>{evaluated.filter(reached).length} de {evaluated.length} atingidas</strong></div>
-          <HistoryBars rows={history} selected={shown.weekStartDate} />
-        </div>
-      </div>
-    </ProjectDetailSection>
+    </>, <Badge tone={status.tone} className="wts-head-status">{status.label}</Badge>);
+  const body = <div className="wts-body">
+    {shown.target ? shown.goals.length > 1 ? <MultiResult row={shown} /> : <SingleResult row={shown} history={serviceHistory} today={today} />
+      : <div className="wts-now wts-now--empty"><p>Nenhuma meta valia para {period(shown)}.</p></div>}
+    <div className="wts-history">
+      <div className="wts-history-head"><span>Últimas semanas <em className="wts-legend"><i />meta</em></span>
+        <strong>{evaluated.filter(reached).length} de {evaluated.length} atingidas</strong></div>
+      <HistoryBars rows={history} selected={shown.weekStartDate} />
+    </div>
+  </div>;
+  return <Card padding="sm" className={cardClass} data-acp-weekly-spotlight>
+    {embedded ? <>{header}{body}</> : <ProjectDetailSection label="Meta da semana" header={header}>{body}</ProjectDetailSection>}
     {dialog}
   </Card>;
 }

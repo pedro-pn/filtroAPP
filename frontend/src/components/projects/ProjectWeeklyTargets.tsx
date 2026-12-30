@@ -1,17 +1,19 @@
 import type { MissionGroupMemberSummary, ProgressHistoryPoint } from '../../api/acompanhamentoComercial';
 import type { WeeklyTargetOwner } from '../../api/weeklyProgressTargets';
 import { MissionWeeklyProgressPanel } from './MissionWeeklyProgressPanel';
-import { WeeklyTargetSpotlight, WeeklyTargetSummaryLine } from './WeeklyTargetSpotlight';
+import { WeeklyTargetBanner, WeeklyTargetSpotlight, WeeklyTargetSummaryLine } from './WeeklyTargetSpotlight';
 import './project-weekly-targets.css';
 
 /** Cada projeto usa suas próprias metas e medições, inclusive dentro de uma mesclagem. */
-export function ProjectWeeklyTargets({ owner, members = [], progressHistory, view, canManage = false, onOpenHistory = () => {} }: {
+export function ProjectWeeklyTargets({ owner, members = [], progressHistory, view, canManage = false, onOpenHistory = () => {}, detailOpen, onToggleDetail }: {
   owner: WeeklyTargetOwner;
   members?: MissionGroupMemberSummary[];
   progressHistory?: ProgressHistoryPoint[];
-  view: 'summary' | 'spotlight' | 'history';
+  view: 'summary' | 'banner' | 'detail' | 'history';
   canManage?: boolean;
   onOpenHistory?: () => void;
+  detailOpen?: boolean;
+  onToggleDetail?: () => void;
 }) {
   const contexts: { owner: WeeklyTargetOwner; label?: string; progressHistory?: ProgressHistoryPoint[] }[] = [
     { owner, progressHistory, label: owner.groupId ? 'Agrupamento' : undefined }
@@ -30,9 +32,11 @@ export function ProjectWeeklyTargets({ owner, members = [], progressHistory, vie
       {context.label ? <strong className="project-weekly-targets__label">{context.label}</strong> : null}
       <WeeklyTargetSummaryLine owner={context.owner} progressHistory={context.progressHistory} />
     </>;
+    if (view === 'banner') return <WeeklyTargetBanner owner={context.owner} progressHistory={context.progressHistory}
+      canManage={canManage} contextLabel={context.label} detailOpen={detailOpen} onToggleDetail={onToggleDetail} />;
     if (view === 'history') return <MissionWeeklyProgressPanel owner={context.owner} progressHistory={context.progressHistory}
       canManage={canManage} contextLabel={context.label} />;
-    return <WeeklyTargetSpotlight owner={context.owner} progressHistory={context.progressHistory}
+    return <WeeklyTargetSpotlight embedded owner={context.owner} progressHistory={context.progressHistory}
       canManage={canManage} contextLabel={context.label} onOpenHistory={onOpenHistory} />;
   };
   if (!owner.groupId) return content(contexts[0]);
@@ -42,7 +46,7 @@ export function ProjectWeeklyTargets({ owner, members = [], progressHistory, vie
       {content(context)}
     </span>)}
   </span>;
-  return <div className="project-weekly-targets">
+  return <div className={`project-weekly-targets${view === 'banner' ? ' project-weekly-targets--banner' : ''}`}>
     {contexts.map(context => <div key={context.owner.projectId ?? context.owner.groupId}>{content(context)}</div>)}
   </div>;
 }

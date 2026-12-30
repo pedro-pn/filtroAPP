@@ -19,7 +19,7 @@ test('dashboard integrado preserva indicadores, consultas e permissões', async 
     const { ProjectDetailDashboard } = await server.ssrLoadModule('/src/components/projects/ProjectDetailDashboard.tsx');
     const { ProjectOverviewMetrics } = await server.ssrLoadModule('/src/components/projects/ProjectOverviewMetrics.tsx');
     const { MissionWeeklyProgressPanel } = await server.ssrLoadModule('/src/components/projects/MissionWeeklyProgressPanel.tsx');
-    const { WeeklyTargetSpotlight, WeeklyTargetSummaryLine } = await server.ssrLoadModule('/src/components/projects/WeeklyTargetSpotlight.tsx');
+    const { WeeklyTargetBanner, WeeklyTargetSpotlight, WeeklyTargetSummaryLine } = await server.ssrLoadModule('/src/components/projects/WeeklyTargetSpotlight.tsx');
     const { ProjectInvoicesSection } = await server.ssrLoadModule('/src/components/projects/ProjectInvoicesSection.tsx');
     const auth = { user: { id: 'u', moduleRoles: ['rdo:manager'] }, isAuthenticated: true };
     const render = (Component, props) => renderToStaticMarkup(createElement(QueryClientProvider, { client },
@@ -41,8 +41,10 @@ test('dashboard integrado preserva indicadores, consultas e permissões', async 
     }
     assert.equal((manager.match(/data-acp-meeting-kpi=/g) ?? []).length, 4);
     assert.match(manager, /aria-expanded="false" aria-controls="acp-meeting-detail-cost"/);
-    assert.doesNotMatch(manager, /data-acp-meeting-detail=|Consumo de gastos|Histórico do avanço|Ver relatórios|Adicionar custo|Meta da semana/);
-    assert.ok(manager.indexOf('data-acp-meeting-kpi') < manager.indexOf('Leitura para a reunião'));
+    assert.doesNotMatch(manager, /data-acp-meeting-detail=|Consumo de gastos|Histórico do avanço|Ver relatórios|Adicionar custo/);
+    // A faixa da meta fica entre os indicadores e a leitura.
+    assert.ok(manager.lastIndexOf('data-acp-meeting-kpi') < manager.indexOf('data-acp-weekly-banner'));
+    assert.ok(manager.indexOf('data-acp-weekly-banner') < manager.indexOf('Leitura para a reunião'));
     // Painel do projeto em abas; sem aba escolhida, nada operacional é renderizado.
     assert.deepEqual([...manager.matchAll(/data-acp-detail-tab="([a-z]+)"/g)].map(match => match[1]), ['team', 'financial', 'quality', 'resources', 'daily']);
     assert.match(manager, /Escolha uma aba para abrir/);
@@ -140,7 +142,7 @@ test('dashboard integrado preserva indicadores, consultas e permissões', async 
     assert.match(render(WeeklyTargetSpotlight, { owner: spotlightOwner, progressHistory, canManage: true, onOpenHistory() {} }), /Nenhuma meta cadastrada[\s\S]*Definir meta/);
     client.setQueryData(['mission-weekly-targets', '/acompanhamento/comercial/projetos/p/metas-semanais', false], { targets });
 
-    // Resumo do card de avanço: meta por colaborador/dia mostra um bloco por dia com RDO da semana fechada.
+    // Faixa da meta: meta por colaborador/dia mostra um bloco por dia com RDO da semana fechada.
     const perDayOwner = { area: 'acompanhamento', projectId: 'per-day' };
     const closedDays = [-7, -6, -5].map(shift);
     client.setQueryData(['mission-weekly-targets', '/acompanhamento/comercial/projetos/per-day/metas-semanais', false], {
@@ -153,8 +155,11 @@ test('dashboard integrado preserva indicadores, consultas e permissões', async 
       ]),
       attendanceHistory: []
     });
-    const perDay = render(WeeklyTargetSummaryLine, { owner: perDayOwner, progressHistory: [] });
+    assert.match(render(WeeklyTargetSummaryLine, { owner: perDayOwner, progressHistory: [] }), /1 de 1 atingidas/);
+    const perDay = render(WeeklyTargetBanner, { owner: perDayOwner, progressHistory: [] });
     assert.match(perDay, /Semana fechada/);
+    assert.match(perDay, /20 m<small> por colaborador\/dia/);
+    assert.match(perDay, /Feito <strong>180 m<\/strong> de 180 m \(100%\)/);
     assert.match(perDay, /Por dia/);
     assert.equal((perDay.match(/class="is-hit"/g) ?? []).length, 2);
     assert.equal((perDay.match(/class="is-miss"/g) ?? []).length, 1);
@@ -172,6 +177,28 @@ test('dashboard integrado preserva indicadores, consultas e permissões', async 
       attendanceHistory: [-7, 0].map((days, index) => ({ date: shift(days),
         collaboratorIds: Array.from({ length: index ? 4 : 8 }, (_, person) => `person-${person}`) }))
     });
+    const attendanceBanner = render(WeeklyTargetBanner, { owner: spotlightOwner, progressHistory });
+    assert.match(attendanceBanner, /6 colaboradores<small> por dia<\/small>/);
+    assert.match(attendanceBanner, /Menor equipe no dia <strong>8 colaboradores/);
+
+    // A contagem de sexta a quinta segue a meta cadastrada; sem meta na semana fechada, vale a atual.
+    const countingOwner = projectId => ({ area: 'acompanhamento', projectId });
+    const counting = (projectId, days) => {
+      client.setQueryData(['mission-weekly-targets', `/acompanhamento/comercial/projetos/${projectId}/metas-semanais`, false], {
+        targets: days.map(day => ({ id: `${projectId}${day}`, weekStartDate: shift(day), plannedPctPoints: null, revision: 1, author: { name: 'Gestora' }, createdAt: `${shift(day)}T12:00:00Z`,
+          definition: { version: 2, logic: 'ALL', countingStartDay: 5, countingEndDay: 4,
+            goals: [{ kind: 'SERVICE', serviceType: 'FLUSHING', metric: 'M', basis: 'WEEK_TOTAL', value: 500 }] } })), serviceHistory: [] });
+      return render(WeeklyTargetBanner, { owner: countingOwner(projectId), progressHistory: [] });
+    };
+    const dayMonth = days => shift(days).slice(5).split('-').reverse().join('/');
+    const fridayToThursday = counting('friday', [-14, -7, 0, 7]);
+    assert.match(fridayToThursday, /Semana fechada/);
+    // A semana termina na quinta: até ela passar, a última fechada é a anterior.
+    const closedWeek = shift(3) < corporateToday() ? -7 : -14;
+    assert.ok(fridayToThursday.includes(`Semana fechada · ${dayMonth(closedWeek + 4)} a ${dayMonth(closedWeek + 10)}`));
+    const firstWeek = counting('first-week', [-7, 0]);
+    assert.match(firstWeek, closedWeek === -7 ? /Semana fechada/ : /Semana atual/);
+    assert.match(fridayToThursday, /500 m<small> na semana/);
     for (const compact of [true, false]) {
       const attendance = render(MissionWeeklyProgressPanel, { owner: { area: 'acompanhamento', projectId: 'p' }, progressHistory, compact });
       for (const value of ['Metas da semana', 'Previsto por dia', 'Menor efetivo diário', 'Presença acumulada', 'Presença por dia', 'Superávit de 2 presenças', 'Saldo zero']) {
