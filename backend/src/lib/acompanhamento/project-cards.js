@@ -20,6 +20,8 @@ import prisma from '../prisma.js';
 import { measureRequestStage } from '../operations/request-performance.js';
 import { projectCardsCache } from '../resource-list-cache.js';
 import { crmCommercialStatusAlertsByProject } from '../projects/crm-commercial-status.js';
+import { PROJECT_WORKFLOW_STAGES } from '../../../../shared/schemas/project-workflow.js';
+import { legacyMissionKanbanStage } from '../../../../shared/schemas/project-workflow-stage-notifications.js';
 
 function toNum(value) {
   if (value === null || value === undefined || value === '') return null;
@@ -112,8 +114,20 @@ export function deriveProjectTrackingState({
   };
 }
 
-export function deriveProjectCardCategory({ archived = false, workedDays = 0, workedHours = null, progressPct = null } = {}) {
+// Coluna do projeto na Evolução do Efetivo: etapa da gestão ou, em projeto antigo sem gestão iniciada,
+// a etapa da missão oficial.
+export function projectEvolutionStage(project) {
+  return project?.workflow?.stage ?? legacyMissionKanbanStage(project?.efetivoMissionPlans?.[0]?.stage);
+}
+
+function hasStartedExecution(stage) {
+  return PROJECT_WORKFLOW_STAGES.indexOf(stage) >= PROJECT_WORKFLOW_STAGES.indexOf('EXECUTION');
+}
+
+// A Evolução em Execução (ou etapa posterior) já tira o projeto de Futuros, mesmo antes do primeiro RDO.
+export function deriveProjectCardCategory({ archived = false, stage = null, workedDays = 0, workedHours = null, progressPct = null } = {}) {
   if (archived) return PROJECT_CARD_CATEGORIES.ARCHIVED;
+  if (hasStartedExecution(stage)) return PROJECT_CARD_CATEGORIES.IN_PROGRESS;
 
   const days = toNum(workedDays) ?? 0;
   const hours = toNum(workedHours?.totalWorkedHours) ?? 0;
@@ -152,7 +166,12 @@ async function listProjectCardsUncached({ includeAdminOnlyCategories = true } = 
   const [projects, queriedReports, queriedCollaborators, hoursByProject, crmAlerts] = await measureRequestStage('cards.sources.metadata', () => Promise.all([
     prisma.project.findMany({
       where: { id: { in: projectIds } },
-      select: { id: true, serviceCategory: true, startDate: true, endDate: true, workdayHours: true, weekendWorkdayHours: true, acompanhamentoCardName: true }
+      select: { id: true, serviceCategory: true, startDate: true, endDate: true, workdayHours: true, weekendWorkdayHours: true, acompanhamentoCardName: true,
+        workflow: { select: { stage: true } },
+        efetivoMissionPlans: {
+          where: { deletedAt: null, scheduleStatus: { not: 'CANCELLED' }, plan: { kind: 'OFFICIAL', status: 'ACTIVE' } },
+          orderBy: { updatedAt: 'desc' }, take: 1, select: { stage: true }
+        } }
     }),
     prisma.report.findMany({
       where: { projectId: { in: projectIds }, deletedAt: null },
@@ -315,6 +334,7 @@ async function listProjectCardsUncached({ includeAdminOnlyCategories = true } = 
       reportArchivedAt: trackingState.archivedInReports ? row.acompanhamentoReportArchivedAt ?? null : null,
       category: deriveProjectCardCategory({
         archived,
+        stage: projectEvolutionStage(projById.get(row.projectId)),
         workedDays: rental?.elapsedDays ?? workedDays,
         workedHours,
         progressPct: row.progressPct ?? null

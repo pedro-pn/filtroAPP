@@ -5,7 +5,8 @@ import {
   buildWorkedHoursProgress,
   deriveProjectCardCategory,
   deriveProjectTrackingState,
-  lastDayStatus
+  lastDayStatus,
+  projectEvolutionStage
 } from '../src/lib/acompanhamento/project-cards.js';
 
 test('arquivamento do acompanhamento é independente do status de relatórios', () => {
@@ -101,6 +102,25 @@ test('deriveProjectCardCategory: ativo sem dias, horas e avanço fica em futuros
     workedHours: { totalWorkedHours: 0 },
     progressPct: null
   }), 'FUTURO');
+});
+
+test('deriveProjectCardCategory: Execução ou etapa posterior na Evolução tira de futuros sem RDO', () => {
+  for (const stage of ['EXECUTION', 'DEMOBILIZATION', 'POST_JOB', 'FINAL_MEASUREMENT', 'FINISHED']) {
+    assert.equal(deriveProjectCardCategory({ stage }), 'ANDAMENTO', stage);
+  }
+  for (const stage of ['HANDOVER', 'PREPARATION', 'MOBILIZATION', null]) {
+    assert.equal(deriveProjectCardCategory({ stage }), 'FUTURO', String(stage));
+  }
+  assert.equal(deriveProjectCardCategory({ archived: true, stage: 'EXECUTION' }), 'ARQUIVADO');
+  assert.equal(deriveProjectCardCategory({ stage: 'PREPARATION', workedDays: 1 }), 'ANDAMENTO');
+});
+
+test('projectEvolutionStage: gestão prevalece; projeto antigo usa a missão oficial', () => {
+  assert.equal(projectEvolutionStage({ workflow: { stage: 'PREPARATION' }, efetivoMissionPlans: [{ stage: 'EXECUTION' }] }), 'PREPARATION');
+  assert.equal(projectEvolutionStage({ workflow: null, efetivoMissionPlans: [{ stage: 'EXECUTION' }] }), 'EXECUTION');
+  assert.equal(projectEvolutionStage({ workflow: null, efetivoMissionPlans: [{ stage: 'STANDBY' }] }), 'HANDOVER');
+  assert.equal(projectEvolutionStage({ efetivoMissionPlans: [] }), 'HANDOVER');
+  assert.equal(projectEvolutionStage(undefined), 'HANDOVER');
 });
 
 test('deriveProjectCardCategory: dias, horas ou avanço tiram de futuros', () => {
