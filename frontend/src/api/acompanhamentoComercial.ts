@@ -76,6 +76,8 @@ export interface ProjectRevisions {
   startDate?: string | null;
   mobilizationDate?: string | null;
   demobilizationDate?: string | null;
+  /** Fim da contagem do prazo: conclusão de campo (Efetivo) ou último RDO, se posterior. Nulo = em aberto. */
+  deadlineEndDate?: string | null;
   manualProgressPct?: string | number | null;
   forceManualProgress?: boolean;
   progressModel?: 'QUANTITIES' | 'WORKED_DAYS';

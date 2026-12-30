@@ -23,6 +23,24 @@ export function projectElapsedDays(startDate, referenceDate) {
   return { elapsedDays, businessDays };
 }
 
+// A conclusão de campo informada no Efetivo (Evolução) encerra a contagem do prazo. RDO posterior a ela
+// prova que a obra seguiu: vale a data mais recente entre as duas.
+export function deadlineEndDate(fieldCompletionDate, lastRdoDate = null) {
+  const completion = calendarDate(fieldCompletionDate);
+  if (!completion) return null;
+  const lastRdo = calendarDate(lastRdoDate);
+  return lastRdo && lastRdo > completion ? lastRdo : completion;
+}
+
+// O meio-dia UTC mantém o total igual ao exibido no próprio dia, mesmo com o início gravado à meia-noite
+// de Brasília (03:00Z).
+export function deadlineReferenceDate(referenceDate, fieldCompletionDate, lastRdoDate = null) {
+  const end = deadlineEndDate(fieldCompletionDate, lastRdoDate);
+  if (!end) return referenceDate;
+  end.setUTCHours(12);
+  return end < referenceDate ? end : referenceDate;
+}
+
 export function reportDayStatus(standbyMinutes, journeyMinutes) {
   if (standbyMinutes > 0 && journeyMinutes > 0 && standbyMinutes >= journeyMinutes) return 'PARADO';
   if (standbyMinutes > 0) return 'STANDBY';

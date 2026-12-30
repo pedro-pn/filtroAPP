@@ -14,6 +14,7 @@ import { applyAdditionalMetricInclusion, normalizeAdditionalMetricInclusion } fr
 
 import prisma from '../prisma.js';
 import { commercialDashboardCache } from '../resource-list-cache.js';
+import { deadlineEndDate } from './project-time-summary.js';
 import { commercialProposalSyncData } from '../projects/commercial-proposal-sync-state.js';
 import { computeProgressForProjects } from './avanco.js';
 import { validateProgressConfiguration } from './worked-days-progress.js';
@@ -537,6 +538,7 @@ export async function listProjectRevisions(projectId) {
       startDate: true,
       mobilizationDate: true,
       demobilizationDate: true,
+      workflow: { select: { fieldCompletionDate: true } },
       manualProgressPct: true,
       forceManualProgress: true,
       progressModel: true,
@@ -549,6 +551,11 @@ export async function listProjectRevisions(projectId) {
     }
   });
   if (!project) throw new Error('Projeto não encontrado.');
+  const fieldCompletionDate = project.workflow?.fieldCompletionDate ?? null;
+  const latestRdo = fieldCompletionDate ? await prisma.report.aggregate({
+    where: { projectId, reportType: 'RDO', deletedAt: null }, _max: { reportDate: true }
+  }) : null;
+  const deadlineEnd = deadlineEndDate(fieldCompletionDate, latestRdo?._max.reportDate);
   const codProp = projectProposalCode(project);
   const laborSleepModeByCollaborator = normalizeSleepModeMap(project.laborSleepModeByCollaborator);
   const labor = await listProjectLaborCollaborators(project, laborSleepModeByCollaborator);
@@ -560,6 +567,7 @@ export async function listProjectRevisions(projectId) {
       startDate: project.startDate ?? null,
       mobilizationDate: project.mobilizationDate ?? null,
       demobilizationDate: project.demobilizationDate ?? null,
+      deadlineEndDate: deadlineEnd,
       manualProgressPct: project.manualProgressPct ?? null,
       forceManualProgress: project.forceManualProgress ?? false,
       progressModel: project.progressModel ?? 'QUANTITIES',
@@ -618,6 +626,7 @@ export async function listProjectRevisions(projectId) {
     startDate: project.startDate ?? null,
     mobilizationDate: project.mobilizationDate ?? null,
     demobilizationDate: project.demobilizationDate ?? null,
+    deadlineEndDate: deadlineEnd,
     manualProgressPct: project.manualProgressPct ?? null,
     forceManualProgress: project.forceManualProgress ?? false,
     progressModel: project.progressModel ?? 'QUANTITIES',
@@ -963,6 +972,7 @@ async function listCommercialDashboardUncached({
         commercialProposalCode: true,
         serviceCategory: true, endDate: true,
         startDate: true,
+        workflow: { select: { fieldCompletionDate: true } },
         crmOpportunities: { select: { id: true, externalId: true, externalUrl: true, scopeKind: true, proposalSystem: true }, orderBy: { createdAt: 'asc' } },
         proposalPercentage: true,
         isActive: true,
@@ -1077,6 +1087,7 @@ async function listCommercialDashboardUncached({
       acompanhamentoReviewedAt: project.acompanhamentoReviewedAt ?? null,
       acompanhamentoReportArchivedAt: project.acompanhamentoReportArchivedAt ?? null,
       startDate: project.startDate ?? null,
+      fieldCompletionDate: project.workflow?.fieldCompletionDate ?? null,
       approvedAt: budget?.approvedAt ?? null,
       mobilizationLeadDays: scaleProposalValue(budget?.mobilizationLeadDays ?? source?.mobilizationLeadDays ?? null, project.proposalPercentage),
       salePrice,

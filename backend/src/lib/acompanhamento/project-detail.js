@@ -690,7 +690,7 @@ export async function getProjectDetail(projectId, {
     : division ? 'DIVISION' : proposalWorkedDays != null ? 'PROPOSAL' : 'CALENDAR_DAYS';
 
   // --- Equipamentos em obra, no mesmo período usado pelo avanço ---
-  const equipmentEndDate = projectReferenceDate;
+  const equipmentEndDate = calendar.siteReferenceDate;
   const equipamentos = (equipmentByProject.get(projectId) || [])
     .filter(e => !division || new Date(e.sinceDate) <= equipmentEndDate)
     .map(e => {
