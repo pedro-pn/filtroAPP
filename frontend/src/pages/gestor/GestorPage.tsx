@@ -17,7 +17,7 @@ import { canRegenerateReport, reportRegenerationMessage } from '../../utils/repo
 import { SITE_RDO_DRAFT_FORM_PATH } from '../../utils/reportDraft';
 import { readStandbyReviewReceipt } from '../../utils/standbyReceipt';
 import { matchesSearch, reportSearchParts } from '../../utils/search';
-import { isReportManuallyReleased, toggleReportClientRelease } from '../../utils/reportClientRelease';
+import { canToggleReportClientRelease, isReportManuallyReleased, toggleReportClientRelease } from '../../utils/reportClientRelease';
 import { handleHorizontalTabListKeyDown } from '../../utils/tabKeyboard';
 import { createPointerDragGhost, movePointerDragGhost, reorderIdFromPoint, reorderRowsById, scrollReorderContainerEdge, setReorderDragImage, type PointerDragState } from '../../utils/reorderDrag';
 
@@ -1552,9 +1552,7 @@ export function GestorPage() {
   function renderManagerReportActions(report: ReportSummary, forceDesignSystem = false) {
     const canReview = tab === 'pendentes' && report.status !== 'SIGNED';
     const manualReport = isManualUploadedReport(report);
-    const linkedServiceReport = report.reportType !== 'RDO'
-      && report.specialConditions?.serviceOnly !== true
-      && typeof report.specialConditions?.parentRdoId === 'string';
+    const canToggleRelease = canToggleReportClientRelease(report);
 
     if (reportListingTab || forceDesignSystem) {
       return (
@@ -1570,7 +1568,7 @@ export function GestorPage() {
           {user?.accountType === 'ADMIN' && canRegenerateReport(report) ? (
             <Button variant="secondary" size="sm" disabled={reportMutations.regenerateReports.isPending} onClick={() => setReissueTargetIds([report.id])}>Reemitir</Button>
           ) : null}
-          {linkedServiceReport && (report.status === 'APPROVED' || report.status === 'SIGNED') && report.project.clientCnpj && !report.project.managerOnly ? (
+          {canToggleRelease ? (
             <Button
               variant="secondary"
               size="sm"
@@ -1624,7 +1622,7 @@ export function GestorPage() {
         {user?.accountType === 'ADMIN' && canRegenerateReport(report) ? (
           <button className="mini-btn alt" type="button" disabled={reportMutations.regenerateReports.isPending} onClick={() => setReissueTargetIds([report.id])}>Reemitir</button>
         ) : null}
-        {linkedServiceReport && (report.status === 'APPROVED' || report.status === 'SIGNED') && report.project.clientCnpj && !report.project.managerOnly ? (
+        {canToggleRelease ? (
           <button
             className="mini-btn alt"
             type="button"

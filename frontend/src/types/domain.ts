@@ -225,6 +225,8 @@ export interface ReportSummary {
   status: ReportStatus;
   clientReleasedAt?: string | null;
   clientReleasedByUserId?: string | null;
+  /** Só na lista paginada do gestor: o cliente já recebeu pela assinatura dos RDOs. */
+  releasedBySignature?: boolean;
   physicalSignedAt?: string | null;
   physicalSignedByUserId?: string | null;
   reportSignatures?: Array<{
