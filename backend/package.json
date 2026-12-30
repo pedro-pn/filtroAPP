@@ -65,7 +65,7 @@
     "ipaddr.js": "^2.5.0",
     "mdb-reader": "^4.0.0",
     "morgan": "^1.12.1",
-    "nodemailer": "^10.6.8",
+    "nodemailer": "^11.4.1",
     "openai": "^7.80.0",
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^6.5.438",
