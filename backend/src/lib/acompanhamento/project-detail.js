@@ -690,7 +690,7 @@ export async function getProjectDetail(projectId, {
     : division ? 'DIVISION' : proposalWorkedDays != null ? 'PROPOSAL' : 'CALENDAR_DAYS';
 
   // --- Equipamentos em obra, no mesmo período usado pelo avanço ---
-  const equipmentEndDate = projectReferenceDate;
+  const equipmentEndDate = calendar.siteReferenceDate;
   const equipamentos = (equipmentByProject.get(projectId) || [])
     .filter(e => !division || new Date(e.sinceDate) <= equipmentEndDate)
     .map(e => {
@@ -745,7 +745,9 @@ export async function getProjectDetail(projectId, {
     lastRdoDate,
     lastDayStatus: ultimosDias.length ? ultimosDias[ultimosDias.length - 1].status : null,
     progressPct: avancoPct,
-    now: projectReferenceDate
+    now: projectReferenceDate,
+    deadlineClosed: Boolean(calendar.closedDate),
+    inactivityDate: calendar.closedDate ?? projectReferenceDate
   })];
   const divisionInvoices = division ? (await getProjectInvoices(projectId))?.invoices
     .filter(invoice => dateInDivision(invoice.issuedAt, division)) ?? [] : null;

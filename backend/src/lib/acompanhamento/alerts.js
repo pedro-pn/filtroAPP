@@ -31,11 +31,14 @@ function daysBetween(from, to) {
  * @param {'TRABALHADO'|'STANDBY'|'PARADO'|'SEM_RDO'|null} input.lastDayStatus
  * @param {number|null} input.progressPct           avanço (p/ suprimir alertas quando ~concluído)
  * @param {Date} [input.now]
+ * @param {boolean} [input.deadlineClosed]         prazo encerrado: não há mais risco, só estouro
+ * @param {Date} [input.inactivityDate]            até quando medir os dias sem RDO (padrão: now)
  * @returns {Array<{code:string, level:'danger'|'warn', label:string}>}
  */
 export function computeAlerts({
   startDate = null, plannedDays = null, gasto = null, plannedCost = null,
-  lastRdoDate = null, lastDayStatus = null, progressPct = null, now = new Date()
+  lastRdoDate = null, lastDayStatus = null, progressPct = null, now = new Date(), inactivityDate = now,
+  deadlineClosed = false
 } = {}) {
   const alerts = [];
   const started = Boolean(startDate);
@@ -47,7 +50,7 @@ export function computeAlerts({
     const elapsed = Math.max(0, daysBetween(startDate, now) ?? 0);
     const pct = (elapsed / planned) * 100;
     if (pct > 100) alerts.push({ code: 'PRAZO', level: 'danger', label: 'Prazo estourado' });
-    else if (pct >= WARN_PCT) alerts.push({ code: 'PRAZO', level: 'warn', label: 'Prazo em risco' });
+    else if (pct >= WARN_PCT && !deadlineClosed) alerts.push({ code: 'PRAZO', level: 'warn', label: 'Prazo em risco' });
   }
 
   // Custo realizado vs previsto (ambos sem salário do lado do realizado).
@@ -61,7 +64,7 @@ export function computeAlerts({
 
   // Projeto parado: sem RDO há muitos dias, ou último dia em standby de jornada cheia.
   if (started && !done) {
-    const sinceLast = lastRdoDate ? daysBetween(lastRdoDate, now) : null;
+    const sinceLast = lastRdoDate ? daysBetween(lastRdoDate, inactivityDate) : null;
     if (sinceLast != null && sinceLast >= STALE_DAYS) {
       alerts.push({ code: 'PARADO', level: 'danger', label: `Parado há ${sinceLast} dia(s)` });
     } else if (lastDayStatus === 'PARADO') {

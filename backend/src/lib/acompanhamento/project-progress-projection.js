@@ -1,5 +1,6 @@
 import { buildRequiredWeeklyProgress } from './avanco.js';
 import { progressSourceRevision } from './progress-projection.js';
+import { closedDeadlineDate, closedDeadlineReferenceDate } from './project-time-summary.js';
 
 export function addCalendarDays(startDate, days) {
   const date = new Date(startDate);
@@ -17,14 +18,19 @@ export function buildProjectCalendarPeriod({ division = null, startDate = null, 
 export function projectProgressCalendar(row, division, lastRdoDate, today = new Date()) {
   const rawDays = row.plannedDays == null || row.plannedDays === '' ? null : Number(row.plannedDays);
   const plannedDays = division ? division.plannedDays : Number.isFinite(rawDays) ? rawDays : null;
-  const referenceDate = division
+  // Equipamentos seguem na obra até o retorno, mesmo depois da conclusão de campo.
+  const siteReferenceDate = division
     ? division.endDate && division.endDate < today.toISOString().slice(0, 10)
       ? new Date(`${division.endDate}T00:00:00.000Z`) : today
     : row.archived && lastRdoDate ? new Date(lastRdoDate) : today;
+  // Com conclusão informada, o arquivado segue a mesma regra: a data mais recente entre ela e o último RDO.
+  const closedDate = closedDeadlineDate(today, row.fieldCompletionDate, lastRdoDate, division?.endDate);
+  const referenceDate = closedDate ? closedDeadlineReferenceDate(closedDate)
+    : row.fieldCompletionDate && !division ? today : siteReferenceDate;
   const period = buildProjectCalendarPeriod({ division, startDate: row.startDate, referenceDate });
   const expectedEndDate = division ? division.endDate ?? null
     : period.startDate && plannedDays ? addCalendarDays(period.startDate, plannedDays) : null;
-  return { ...period, plannedDays, referenceDate, expectedEndDate };
+  return { ...period, plannedDays, referenceDate, siteReferenceDate, closedDate, expectedEndDate };
 }
 
 export function projectProgressProjection(details, mode, calendar) {

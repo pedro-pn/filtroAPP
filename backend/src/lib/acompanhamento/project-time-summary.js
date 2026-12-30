@@ -1,4 +1,5 @@
 const DAY_MS = 86400000;
+const BRASILIA_OFFSET_MS = 3 * 3600000;
 
 function calendarDate(value) {
   if (value == null || value === '') return null;
@@ -21,6 +22,31 @@ export function projectElapsedDays(startDate, referenceDate) {
     if (weekday !== 0 && weekday !== 6) businessDays += 1;
   }
   return { elapsedDays, businessDays };
+}
+
+// A conclusão de campo informada no Efetivo (Evolução) encerra a contagem do prazo. RDO posterior a ela
+// prova que a obra seguiu: vale a data mais recente entre as duas.
+export function deadlineEndDate(fieldCompletionDate, lastRdoDate = null) {
+  const completion = calendarDate(fieldCompletionDate);
+  if (!completion) return null;
+  const lastRdo = calendarDate(lastRdoDate);
+  return lastRdo && lastRdo > completion ? lastRdo : completion;
+}
+
+// Dia em que o prazo já encerrou, ou null se segue em aberto (sem conclusão ou com data futura em Brasília).
+// `limit` é o fim da divisão de escopo, que o prazo dela nunca ultrapassa.
+export function closedDeadlineDate(now, fieldCompletionDate, lastRdoDate = null, limit = null) {
+  let end = deadlineEndDate(fieldCompletionDate, lastRdoDate);
+  if (!end) return null;
+  const limitDate = calendarDate(limit);
+  if (limitDate && limitDate < end) end = limitDate;
+  return end.getTime() + BRASILIA_OFFSET_MS <= new Date(now).getTime() ? end : null;
+}
+
+// O dia do término também foi trabalhado: como a contagem exclui a data de referência, ela passa a ser o dia
+// seguinte. O meio-dia UTC cobre inícios gravados à meia-noite de Brasília (03:00Z).
+export function closedDeadlineReferenceDate(closedDate) {
+  return new Date(closedDate.getTime() + 1.5 * DAY_MS);
 }
 
 export function reportDayStatus(standbyMinutes, journeyMinutes) {
