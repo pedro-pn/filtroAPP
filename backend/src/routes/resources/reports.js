@@ -25,6 +25,7 @@ import { hasRdoProgressSourcesChanged, plannedServiceCountForRdo } from '../../l
 import { isPressureHoseUnits } from '../../lib/reports/pressure-hose-measurement.js';
 import {
   canClientSeeReportWithRules,
+  markReportsReleasedBySignature,
   releasedServiceReportsForSignedRdo
 } from '../../lib/reports/client-visibility.js';
 import { createClientReportTabsHandler } from '../../lib/reports/client-tabs.js';
@@ -5476,6 +5477,7 @@ defineRoute(router, rdoRoute('GET /', { summary: 'Listar relatórios (paginado q
   }
   grantReportsUploadAccess(req.auth, items);
   if (pagination) {
+    if (req.auth.user.role === 'MANAGER') items = await markReportsReleasedBySignature(items, prisma, { previousRdosSignedForServiceReport });
     return res.json(paginatedReportResponse(items.map(internalReportView), total ?? items.length, pagination, groups, { projectTotal: projectTotal ?? reportProjectTotalFromItems(items) }));
   }
   res.json(items.map(internalReportView));

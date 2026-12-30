@@ -13,6 +13,7 @@ import {
   sendReleasedServiceReportsEmail
 } from '../src/routes/resources/reports.js';
 import { processManualReleasedServiceReportEmail } from '../src/routes/resources/report-release-routes.js';
+import { markReportsReleasedBySignature } from '../src/lib/reports/client-visibility.js';
 
 function report(overrides = {}) {
   return {
@@ -461,4 +462,44 @@ test('manual release delivery skips reports revoked before background processing
   service.clientReleasedAt = null;
   await processManualReleasedServiceReportEmail(service.id, releasedAt, { client, sendEmail });
   assert.equal(calls.length, 1);
+});
+
+test('lista do gestor marca só o relatório de serviço já liberado pela assinatura dos RDOs', async () => {
+  const rdo = (id, day, status) => report({ id, status, reportDate: `2026-05-${day}` });
+  const service = (id, parentRdoId, overrides = {}) => report({
+    id, reportType: ReportType.RCPU, specialConditions: { parentRdoId }, ...overrides
+  });
+  const rdos = [
+    rdo('rdo-1', '20', ReportStatus.SIGNED),
+    rdo('rdo-2', '21', ReportStatus.APPROVED),
+    rdo('rdo-3', '22', ReportStatus.SIGNED)
+  ];
+  const queries = [];
+  const client = { report: { findMany: async args => {
+    queries.push(args);
+    const [{ id: { in: parentIds } }] = args.where.OR;
+    return rdos.filter(item => parentIds.includes(item.id) || item.status !== ReportStatus.SIGNED);
+  } } };
+  const items = [
+    rdos[0],
+    service('assinado', 'rdo-1'),
+    service('rdo-pendente', 'rdo-2'),
+    service('anterior-pendente', 'rdo-3'),
+    service('em-revisao', 'rdo-1', { status: ReportStatus.PENDING }),
+    service('sem-pai', 'rdo-excluido'),
+    service('somente-servico', undefined, { specialConditions: { serviceOnly: true } })
+  ];
+
+  const marked = await markReportsReleasedBySignature(items, client, { previousRdosSignedForServiceReport });
+  assert.deepEqual(marked.map(item => item.id), items.map(item => item.id));
+  assert.deepEqual(marked.filter(item => item.releasedBySignature).map(item => item.id), ['assinado']);
+  assert.equal(queries.length, 1);
+
+  rdos[1].status = ReportStatus.SIGNED;
+  const afterSignature = await markReportsReleasedBySignature(items, client, { previousRdosSignedForServiceReport });
+  assert.deepEqual(afterSignature.filter(item => item.releasedBySignature).map(item => item.id), ['assinado', 'rdo-pendente', 'anterior-pendente']);
+
+  queries.length = 0;
+  await markReportsReleasedBySignature([rdos[0]], client, { previousRdosSignedForServiceReport });
+  assert.equal(queries.length, 0);
 });
