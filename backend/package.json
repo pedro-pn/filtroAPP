@@ -66,7 +66,7 @@
     "mdb-reader": "^4.0.0",
     "morgan": "^1.12.1",
     "nodemailer": "^11.4.1",
-    "openai": "^7.80.0",
+    "openai": "^7.82.1",
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^6.5.438",
     "pg": "^8.23.1",
