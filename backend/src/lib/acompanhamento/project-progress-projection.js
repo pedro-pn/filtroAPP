@@ -1,6 +1,6 @@
 import { buildRequiredWeeklyProgress } from './avanco.js';
 import { progressSourceRevision } from './progress-projection.js';
-import { deadlineReferenceDate } from './project-time-summary.js';
+import { closedDeadlineDate, closedDeadlineReferenceDate } from './project-time-summary.js';
 
 export function addCalendarDays(startDate, days) {
   const date = new Date(startDate);
@@ -24,13 +24,13 @@ export function projectProgressCalendar(row, division, lastRdoDate, today = new 
       ? new Date(`${division.endDate}T00:00:00.000Z`) : today
     : row.archived && lastRdoDate ? new Date(lastRdoDate) : today;
   // Com conclusão informada, o arquivado segue a mesma regra: a data mais recente entre ela e o último RDO.
-  const referenceDate = deadlineReferenceDate(
-    !division && row.fieldCompletionDate ? today : siteReferenceDate, row.fieldCompletionDate, lastRdoDate
-  );
+  const closedDate = closedDeadlineDate(today, row.fieldCompletionDate, lastRdoDate, division?.endDate);
+  const referenceDate = closedDate ? closedDeadlineReferenceDate(closedDate)
+    : row.fieldCompletionDate && !division ? today : siteReferenceDate;
   const period = buildProjectCalendarPeriod({ division, startDate: row.startDate, referenceDate });
   const expectedEndDate = division ? division.endDate ?? null
     : period.startDate && plannedDays ? addCalendarDays(period.startDate, plannedDays) : null;
-  return { ...period, plannedDays, referenceDate, siteReferenceDate, expectedEndDate };
+  return { ...period, plannedDays, referenceDate, siteReferenceDate, closedDate, expectedEndDate };
 }
 
 export function projectProgressProjection(details, mode, calendar) {

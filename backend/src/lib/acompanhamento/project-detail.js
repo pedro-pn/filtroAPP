@@ -745,7 +745,9 @@ export async function getProjectDetail(projectId, {
     lastRdoDate,
     lastDayStatus: ultimosDias.length ? ultimosDias[ultimosDias.length - 1].status : null,
     progressPct: avancoPct,
-    now: projectReferenceDate
+    now: projectReferenceDate,
+    deadlineClosed: Boolean(calendar.closedDate),
+    inactivityDate: calendar.closedDate ?? projectReferenceDate
   })];
   const divisionInvoices = division ? (await getProjectInvoices(projectId))?.invoices
     .filter(invoice => dateInDivision(invoice.issuedAt, division)) ?? [] : null;

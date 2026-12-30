@@ -352,11 +352,12 @@ export const ProjectScheduleEditor = forwardRef<ScheduleEditorHandle, {
   const commercialRevisions = [currentRevision, ...additionalRevisions];
   const plannedDays = consideredProposalValue(sumRevisionValue(commercialRevisions, revision => revision.plannedDays, 0), proposalPercentage ?? 100);
   const plannedWorkedDays = consideredProposalValue(sumRevisionValue(commercialRevisions, revision => revision.workedDays, 0), proposalPercentage ?? 100);
-  // Conclusão de campo (Efetivo) ou RDO posterior a ela encerra a contagem do prazo.
+  // Conclusão de campo (Efetivo) ou RDO posterior a ela encerra a contagem do prazo, incluindo o próprio dia.
   const today = new Date();
-  const deadlineEnd = data?.deadlineEndDate ? new Date(`${data.deadlineEndDate.slice(0, 10)}T12:00:00`) : null;
-  const consumed = startValue && plannedDays
-    ? daysBetween(startValue, deadlineEnd && deadlineEnd < today ? deadlineEnd : today) : null;
+  const deadlineEnd = data?.deadlineEndDate ? new Date(`${data.deadlineEndDate.slice(0, 10)}T00:00:00`) : null;
+  const closed = deadlineEnd != null && deadlineEnd <= today;
+  const elapsed = startValue && plannedDays ? daysBetween(startValue, closed ? deadlineEnd : today) : null;
+  const consumed = elapsed != null && closed ? Math.max(0, elapsed + 1) : elapsed;
   const consumedPct = consumed != null && plannedDays ? Math.round((consumed / plannedDays) * 100) : null;
   const activeCollaborators = activeCollaboratorsQuery.data ?? [];
   const activeById = new Map(activeCollaborators.map(collaborator => [collaborator.id, collaborator]));

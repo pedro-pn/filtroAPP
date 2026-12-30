@@ -8,7 +8,7 @@ import { rentalTracking } from '../projects/rental-tracking.js';
  * distintos e status do último dia (trabalhado / parado por standby de jornada cheia).
  */
 
-import { countStoppedReportDays, deadlineReferenceDate, projectElapsedDays } from './project-time-summary.js';
+import { countStoppedReportDays, closedDeadlineDate, closedDeadlineReferenceDate, projectElapsedDays } from './project-time-summary.js';
 import { listCommercialDashboard } from './access-import.js';
 import { computeAlerts } from './alerts.js';
 import { loadPlannedHours, plannedHoursAlerts } from './planned-hours.js';
@@ -249,8 +249,9 @@ async function listProjectCardsUncached({ includeAdminOnlyCategories = true } = 
     const lastDay = lastDayStatus(a.lastReport, projById.get(row.projectId));
     const stoppedDays = countStoppedReportDays(a.reportDays, date => journeyMinutes(projById.get(row.projectId), date));
     const siteReferenceDate = row.archived && lastDay.date ? new Date(lastDay.date) : now;
-    const projectReferenceDate = row.fieldCompletionDate
-      ? deadlineReferenceDate(now, row.fieldCompletionDate, a.lastRdoDate) : siteReferenceDate;
+    const closedDate = closedDeadlineDate(now, row.fieldCompletionDate, a.lastRdoDate);
+    const projectReferenceDate = closedDate ? closedDeadlineReferenceDate(closedDate)
+      : row.fieldCompletionDate ? now : siteReferenceDate;
 
     // Tempo de cada equipamento na obra: da saída até o "final do projeto"
     // (arquivado → último RDO; em andamento → hoje). Só equipamentos do módulo Equipamentos.
@@ -280,7 +281,9 @@ async function listProjectCardsUncached({ includeAdminOnlyCategories = true } = 
       lastRdoDate: lastDay.date,
       lastDayStatus: lastDay.status,
       progressPct: row.progressPct ?? null,
-      now: projectReferenceDate
+      now: projectReferenceDate,
+      deadlineClosed: Boolean(closedDate),
+      inactivityDate: closedDate ?? projectReferenceDate
     })];
     const workedHours = buildWorkedHoursProgress({
       normalWorkedMinutes: a.normalWorkedMinutes,
