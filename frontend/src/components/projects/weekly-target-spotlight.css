@@ -72,6 +72,7 @@
   .wts > .fv-card__body { padding: var(--space-3); }
   .wts-body { grid-template-columns: 1fr; }
   .wts-head { grid-template-columns: auto minmax(0, 1fr); }
+  .wts--embedded .wts-head { grid-template-columns: minmax(0, 1fr); }
   .wts-actions { grid-column: 1 / -1; justify-content: flex-start; }
   .wts-actions .fv-button { flex: 1 1 auto; }
   .wts-switch { flex: 1 1 100%; }
@@ -85,4 +86,52 @@
   .wts-bars { gap: 2px; }
   .wts-bar-value, .wts-bars small { font-size: 9px; }
   .wts-bars li:first-child:not(:only-child):nth-last-child(n + 6) { display: none; }
+}
+
+/* Dentro do painel de detalhe do dashboard, sem moldura nem título próprios. */
+.wts--embedded.fv-card { padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.wts--embedded.fv-card > .fv-card__body { padding: 0; }
+.wts--embedded .wts-head { grid-template-columns: minmax(0, 1fr) auto; }
+.wts--embedded .wts-head h3 { margin: 0; font-size: var(--text-md); overflow-wrap: anywhere; }
+.wts--embedded .wts-head p { font-size: var(--text-sm); }
+
+/* Faixa da meta da semana, abaixo dos indicadores do dashboard do projeto. */
+.wtb.fv-card { container: wtb / inline-size; padding: 0; }
+.wtb > .fv-card__body { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-3) var(--space-6); padding: var(--space-4) var(--space-5); }
+.wtb--message > .fv-card__body { grid-template-columns: minmax(0, 1fr) auto; padding-block: var(--space-3); }
+.wtb-head { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
+.wtb-head > div { display: grid; justify-items: start; gap: 2px; min-width: 0; }
+.wtb-head h2 { margin: 0; font-size: var(--text-md); line-height: 1.25; overflow-wrap: anywhere; }
+.wtb-head h2 > span { color: var(--muted); font-weight: var(--font-semibold); }
+.wtb-head p { margin: 0; color: var(--muted); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+.wtb:not(.wtb--message) .wtb-head { max-width: 18rem; }
+.wtb-main { display: grid; gap: var(--space-2); min-width: 0; }
+.wtb-goals { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: var(--space-3) var(--space-6); margin: 0; padding: 0; list-style: none; }
+.wtb-goal { display: grid; gap: var(--space-1); min-width: 0; }
+.wtb-goal__name { color: var(--muted); font-size: var(--text-sm); font-weight: var(--font-semibold); }
+.wtb-goal__value { font-size: var(--text-lg); font-weight: var(--font-semibold); line-height: 1.1; font-variant-numeric: tabular-nums; }
+.wtb-goals.is-single .wtb-goal__value { font-size: var(--text-2xl); }
+.wtb-goal__value small { color: var(--muted); font-size: var(--text-sm); }
+.wtb-goal .wts-track { display: block; height: var(--space-2); margin-top: 0; }
+.wtb-goal__result { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--space-3); color: var(--muted); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+.wtb-goal__result strong { color: var(--ink); }
+/* Mesmo comportamento dos indicadores: card inteiro clicável, com seta. */
+.wtb.is-clickable { position: relative; isolation: isolate; cursor: pointer; transition: border-color .15s ease; }
+.wtb.is-clickable:hover { border-color: var(--line-strong); }
+.wtb.is-clickable:has(.acp-meeting-kpi__toggle:focus-visible) { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: var(--focus-ring-offset); }
+/* Sem contorno colorido: a seta e o painel logo abaixo já mostram que está aberto. */
+.acp-meeting-detail[data-acp-meeting-detail="weekly"] { border-color: var(--line); }
+.wtb-more .fv-icon { transition: transform .2s ease; }
+.wtb.is-open .wtb-more .fv-icon { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .wtb.is-clickable, .wtb-more .fv-icon { transition: none; } }
+.wtb-more { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); color: var(--brand-text); font-size: var(--text-xs); font-weight: var(--font-semibold); }
+/* No agrupamento, projetos sem meta só aparecem quando ninguém tem meta — e uma vez só. */
+.project-weekly-targets--banner { gap: var(--space-3); }
+.project-weekly-targets--banner:has(.wtb:not(.is-empty)) > div:has(> .is-empty),
+.project-weekly-targets--banner > div:has(> .is-empty) ~ div:has(> .is-empty) { display: none; }
+@container wtb (max-width: 720px) {
+  .wtb > .fv-card__body { grid-template-columns: minmax(0, 1fr); padding: var(--space-4); }
+  .wtb .wtb-head { max-width: none; }
+  .wtb > .fv-card__body > .fv-button { justify-self: start; }
+  .wtb-more { padding-top: var(--space-2); border-top: var(--border-width) solid var(--line-soft); }
 }

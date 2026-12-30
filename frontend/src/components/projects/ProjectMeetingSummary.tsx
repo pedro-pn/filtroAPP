@@ -11,9 +11,12 @@ import './ProjectMeetingSummary.css';
 const KPI_LABELS: Record<MeetingKpiKey, string> = { cost: 'Gastos', scope: 'Avanço do escopo', rdo: 'Relatórios assinados', time: 'Prazo' };
 const KPI_LINKS: Record<MeetingKpiKey, string> = { cost: 'Ver custo', scope: 'Ver avanço', rdo: 'Ver RDOs', time: 'Ver prazo' };
 const DETAIL_HINTS: Record<MeetingKpiKey, string> = {
-  cost: 'Origem, propostas e maiores gastos', scope: 'Histórico, serviços e metas',
+  cost: 'Origem, propostas e maiores gastos', scope: 'Histórico e serviços',
   rdo: 'Assinaturas e últimos dias', time: 'Linha do tempo, horas e standby'
 };
+
+/** A meta da semana abre o próprio detalhe, abaixo da faixa; os demais abrem abaixo da fileira. */
+type MeetingDetailKey = MeetingKpiKey | 'weekly';
 
 const number = (value: number) => value.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
 const signedPoints = (value: number) => `${value > 0 ? '+' : value < 0 ? '−' : ''}${number(Math.abs(value))} p.p.`;
@@ -97,17 +100,20 @@ function EndSimulationEditor({ initial, startDate, active, onSimulate, onClose }
  * Resumo de reunião do dashboard do projeto: quatro indicadores, leitura e pontos de
  * atenção. Cada card abre o seu detalhe logo abaixo da fileira, um por vez.
  */
-export function ProjectMeetingSummary({ meeting, scopeLabel, weekly, details, defaultOpen = null, onOpenChange, endSimulation }: {
+export function ProjectMeetingSummary({ meeting, scopeLabel, weekly, weeklyBanner, weeklyDetail, details, defaultOpen = null, onOpenChange, endSimulation }: {
   meeting: ProjectMeeting;
   /** Habilita o ícone de simulação ao lado da projeção, no card Prazo. */
   endSimulation?: EndSimulationControl;
   scopeLabel?: string;
   weekly?: ReactNode;
+  /** Meta da semana, abaixo dos indicadores: o card expande `weeklyDetail` logo abaixo dele. */
+  weeklyBanner?: (detail: { open: boolean; onToggle: () => void }) => ReactNode;
+  weeklyDetail?: ReactNode;
   details: Partial<Record<MeetingKpiKey, ReactNode>>;
   defaultOpen?: MeetingKpiKey | null;
-  onOpenChange?: (key: MeetingKpiKey | null) => void;
+  onOpenChange?: (key: MeetingKpiKey | 'weekly' | null) => void;
 }) {
-  const [open, setOpen] = useState<MeetingKpiKey | null>(defaultOpen);
+  const [open, setOpen] = useState<MeetingDetailKey | null>(defaultOpen);
   const [scrollToDetail, setScrollToDetail] = useState(false);
   const [simulating, setSimulating] = useState(false);
   const simulateRef = useRef<HTMLButtonElement>(null);
@@ -126,7 +132,8 @@ export function ProjectMeetingSummary({ meeting, scopeLabel, weekly, details, de
     const key = open;
     setOpen(null);
     onOpenChange?.(null);
-    if (key) cardRefs.current[key]?.focus();
+    if (key === 'weekly') rootRef.current?.querySelector<HTMLElement>('[data-acp-weekly-banner] .acp-meeting-kpi__toggle')?.focus();
+    else if (key) cardRefs.current[key]?.focus();
   };
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     // Modais abertos a partir do detalhe ficam em portal fora deste bloco.
@@ -136,7 +143,7 @@ export function ProjectMeetingSummary({ meeting, scopeLabel, weekly, details, de
   };
 
   const cards: Array<{ key: MeetingKpiKey; label?: string; tone: MeetingTone; status: string; value: string; unit?: string; values?: ReactNode; sub: ReactNode; meter: ReactNode; extra?: ReactNode }> = [];
-  const toggle = (key: MeetingKpiKey) => {
+  const toggle = (key: MeetingDetailKey) => {
     const next = open === key ? null : key;
     setOpen(next);
     onOpenChange?.(next);
@@ -219,7 +226,7 @@ export function ProjectMeetingSummary({ meeting, scopeLabel, weekly, details, de
       </div>)}
     </div>
 
-    {open ? <section ref={panelRef} id={`acp-meeting-detail-${open}`} className="acp-meeting-detail" data-acp-meeting-detail={open}
+    {open && open !== 'weekly' ? <section ref={panelRef} id={`acp-meeting-detail-${open}`} className="acp-meeting-detail" data-acp-meeting-detail={open}
       aria-labelledby={`acp-meeting-detail-title-${open}`}>
       <header className="acp-meeting-detail__head">
         <h2 id={`acp-meeting-detail-title-${open}`}>{open === 'time' && time.rental ? 'Dias de locação' : KPI_LABELS[open]}<span> · detalhe</span></h2>
@@ -235,6 +242,19 @@ export function ProjectMeetingSummary({ meeting, scopeLabel, weekly, details, de
           A conta divide o gasto pelo avanço e supõe que o restante custa o mesmo por ponto de avanço.</span>}
       </p> : null}
       <div className="acp-meeting-detail__body">{details[open]}</div>
+    </section> : null}
+
+    {weeklyBanner?.({ open: open === 'weekly', onToggle: () => {
+      toggle('weekly');
+      setScrollToDetail(open !== 'weekly');
+    } })}
+    {open === 'weekly' && weeklyDetail ? <section ref={panelRef} id="acp-meeting-detail-weekly" className="acp-meeting-detail" data-acp-meeting-detail="weekly"
+      aria-labelledby="acp-meeting-detail-title-weekly">
+      <header className="acp-meeting-detail__head">
+        <h2 id="acp-meeting-detail-title-weekly">Meta da semana<span> · detalhe</span></h2>
+        <Button type="button" size="sm" variant="secondary" onClick={close}>Fechar</Button>
+      </header>
+      <div className="acp-meeting-detail__body">{weeklyDetail}</div>
     </section> : null}
 
     {meeting.readout.length || meeting.attention.length ? <div className="acp-meeting-brief">

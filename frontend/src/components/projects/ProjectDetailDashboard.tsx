@@ -394,7 +394,10 @@ export function ProjectDetailDashboard({
   const weeklyTargetOwner: WeeklyTargetOwner | null = groupId
     ? { area: 'acompanhamento', groupId }
     : projectId ? { area: 'acompanhamento', projectId } : null;
-  const weeklyProgressHistory = activeDivisionKey ? undefined : progressData?.dailyProgressHistory ?? progressData?.progressHistory;
+  // Abrir o detalhe troca a leitura para 'full'; até ela chegar, as metas seguem com o histórico já lido.
+  const weeklyProgressData = progressData
+    ?? queryClient.getQueryData<NonNullable<typeof progressDetails.data>>([...detailKey, 'progress', 'history', data.progressRevision]);
+  const weeklyProgressHistory = activeDivisionKey ? undefined : weeklyProgressData?.dailyProgressHistory ?? weeklyProgressData?.progressHistory;
   const progressLoadState = !progressData && !data.rentalTracking
     ? progressDetails.isError
       ? <Alert tone="warning" title="Não foi possível carregar o histórico de avanço."
@@ -556,10 +559,16 @@ export function ProjectDetailDashboard({
           startDate: (data.division ? data.division.mobilizationDate : data.footer.startDate) ?? null
         } : undefined}
         onOpenChange={key => setScopeDetailsOwner(key === 'scope' ? detailOwnerKey : null)}
-        weekly={weeklyTargetOwner && !data.rentalTracking ? activeDivisionKey || progressData
+        weekly={weeklyTargetOwner && !data.rentalTracking ? activeDivisionKey || weeklyProgressData
           ? <ProjectWeeklyTargets view="summary" owner={weeklyTargetOwner} members={data.group?.members} progressHistory={weeklyProgressHistory} />
           : <span role="status">{progressDetails.isError ? 'Metas aguardam o histórico de avanço.' : 'Carregando metas…'}</span>
           : null}
+        weeklyBanner={weeklyTargetOwner && !data.rentalTracking && (activeDivisionKey || weeklyProgressData)
+          ? detail => <ProjectWeeklyTargets view="banner" owner={weeklyTargetOwner} members={data.group?.members} progressHistory={weeklyProgressHistory}
+            canManage={canManageProjectNotes} detailOpen={detail.open} onToggleDetail={detail.onToggle} />
+          : undefined}
+        weeklyDetail={weeklyTargetOwner ? <ProjectWeeklyTargets view="detail" owner={weeklyTargetOwner} members={data.group?.members} progressHistory={weeklyProgressHistory}
+          canManage={canManageProjectNotes} onOpenHistory={() => setWeeklyHistoryOpen(true)} /> : null}
         details={{
           cost: <>
             <ProjectFinancialSnapshot data={data} status={meeting.cost.status} costEntriesAction={!data.presentation && (isGroup || projectId) ? (
@@ -697,8 +706,6 @@ export function ProjectDetailDashboard({
               fallbackProgress={!activeScopeKey && !activeEquipmentKey ? data.progressBreakdown : undefined}
               fallbackServices={!activeScopeKey && !activeEquipmentKey && (data.progressBreakdown ?? projectProgress)?.hasScope ? (data.progressBreakdown ?? projectProgress)?.services : undefined}
             />
-            {weeklyTargetOwner ? <ProjectWeeklyTargets view="spotlight" owner={weeklyTargetOwner} members={data.group?.members} progressHistory={weeklyProgressHistory}
-              canManage={canManageProjectNotes} onOpenHistory={() => setWeeklyHistoryOpen(true)} /> : null}
           </>,
           rdo: <ProjectReportsDetail data={data} reportsAction={(isGroup ? Boolean(data.group?.members.some(member => member.visible !== false)) : Boolean(projectId)) ? (
             <ProjectReportsDialog
