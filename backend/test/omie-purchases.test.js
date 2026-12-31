@@ -109,6 +109,23 @@ for (const [name, invalid] of [
   });
 }
 
+test('página inválida após leitura válida registra metadados sem publicar o snapshot parcial', async t => {
+  const { db, events } = database();
+  const warn = t.mock.method(console, 'warn', () => {});
+  await assert.rejects(syncOmiePurchases({ db, call: async (_path, _method, { pagina }) =>
+    response([title({ codigo_lancamento_omie: pagina, numero_documento: 'nao-registrar' })], {
+      pagina, total_de_paginas: 2, total_de_registros: 2, registros: pagina === 2 ? 0 : 1
+    }) }), /Paginação incompleta.*página 2/);
+  assert.deepEqual(events.map(event => event.type), ['ERROR']);
+  assert.equal(warn.mock.callCount(), 1);
+  const [message] = warn.mock.calls[0].arguments;
+  assert.doesNotMatch(message, /nao-registrar/);
+  assert.deepEqual(JSON.parse(message.slice(message.indexOf('{'))), {
+    reason: 'record_count_mismatch', stage: 'scan', requestedPage: 2, requestedSize: 100,
+    returnedPage: 2, totalPages: 2, totalRecords: 2, declaredRecords: 0, actualRecords: 1
+  });
+});
+
 test('falha na segunda página preserva a versão anterior', async () => {
   const { db, events } = database();
   await assert.rejects(syncOmiePurchases({ db, call: async (_path, _method, { pagina }) => {

@@ -43,15 +43,32 @@ function purchase(row, linked, categoryNames) {
   };
 }
 
-function pageInfo(response, page) {
+// Nunca inclua valores brutos (ou os próprios títulos) no diagnóstico.
+function paginationNumber(value) {
+  if (typeof value !== 'number' && !(typeof value === 'string' && /^-?\d{1,16}$/.test(value))) return null;
+  const number = Number(value);
+  return Number.isSafeInteger(number) ? number : null;
+}
+
+function pageInfo(response, page, size, stage) {
   const count = Number(response?.total_de_registros);
   const pageCount = Number(response?.total_de_paginas);
   const rows = response?.conta_pagar_cadastro;
-  if (Number(response?.pagina) !== page || response?.total_de_registros == null || response?.total_de_paginas == null
-    || !Number.isInteger(pageCount) || pageCount < 0 || !Number.isInteger(count) || count < 0
-    || !Array.isArray(rows) || response.registros == null || Number(response.registros) !== rows.length
-    || (count === 0 ? pageCount > 1 || rows.length !== 0
-      : pageCount === 0 || (rows.length === 0 ? page <= pageCount : pageCount < page))) {
+  let reason;
+  if (Number(response?.pagina) !== page) reason = 'returned_page_mismatch';
+  else if (response?.total_de_registros == null || !Number.isInteger(count) || count < 0) reason = 'invalid_total_records';
+  else if (response?.total_de_paginas == null || !Number.isInteger(pageCount) || pageCount < 0) reason = 'invalid_total_pages';
+  else if (!Array.isArray(rows)) reason = 'missing_rows_array';
+  else if (response.registros == null || Number(response.registros) !== rows.length) reason = 'record_count_mismatch';
+  else if (count === 0 ? pageCount > 1 || rows.length !== 0
+    : pageCount === 0 || (rows.length === 0 ? page <= pageCount : pageCount < page)) reason = 'inconsistent_page_bounds';
+  if (reason) {
+    console.warn(`[omie-sync] compras: paginação rejeitada ${JSON.stringify({
+      reason, stage, requestedPage: page, requestedSize: size,
+      returnedPage: paginationNumber(response?.pagina), totalPages: paginationNumber(response?.total_de_paginas),
+      totalRecords: paginationNumber(response?.total_de_registros), declaredRecords: paginationNumber(response?.registros),
+      actualRecords: Array.isArray(rows) ? rows.length : null
+    })}`);
     throw new Error(`Paginação incompleta de ListarContasPagar na página ${page}; versão anterior preservada.`);
   }
   return { count, pageCount, rows, page };
@@ -73,12 +90,12 @@ export async function readPurchaseSnapshot({ call, linked, categoryNames, existi
     };
     let info;
     try {
-      info = pageInfo(await read('ListarContasPagar', params), page);
+      info = pageInfo(await read('ListarContasPagar', params), page, size, size === 100 ? 'scan' : 'overlap');
     } catch (error) {
       if (page === 1 || !isMissingOmiePage(error)) throw error;
       // O último conjunto de registros pode ter sido excluído entre chamadas.
       // Só aceite o fim antecipado quando uma nova consulta válida o comprova.
-      const latest = pageInfo(await read('ListarContasPagar', { ...params, pagina: 1 }), 1);
+      const latest = pageInfo(await read('ListarContasPagar', { ...params, pagina: 1 }), 1, size, 'confirm_end');
       if (latest.pageCount >= page) throw error;
       info = latest;
     }
